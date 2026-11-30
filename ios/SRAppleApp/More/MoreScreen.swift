@@ -215,7 +215,7 @@ struct MoreScreen: View {
 
     /// What sits in More, as doors.
     enum Item: Hashable {
-        case trips, news, drive, daydream, wildmind, captures, steps, tasks, backlog, messages, landgrab, offline, settings
+        case trips, news, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
         case place(Router.Tab)
 
         /// The door's identifier (`more-<id>`, which the UI tests find it
@@ -244,6 +244,9 @@ struct MoreScreen: View {
         // Captures — dictation and conversations, read on the phone and by
         // the site — are the owner's too, for now.
         if AccessStore.ownerSite { all.append(.captures) }
+        // Keynote mode drives a talk given in Casebook, which is the owner's.
+        // Never in a demo: it moves a real talk.
+        if AccessStore.ownerSite && !SRDemo.isOn { all.append(.keynote) }
         // The family's step board and task list: pages, not tabs, for
         // everyone with the family and the site credential.
         if access.familyBoards { all += [.steps, .tasks, .backlog] }
@@ -298,6 +301,9 @@ struct MoreScreen: View {
         case .captures:
             return HubEntry(id: item.id, icon: "waveform.badge.mic", title: "Captures", status: captureStatus,
                             hint: "Record a thought or a conversation") { router.pushFromHub(CapturesRef()) }
+        case .keynote:
+            return HubEntry(id: item.id, icon: "play.rectangle.fill", title: "Keynote", status: nil,
+                            hint: "Your notes, large, and Next and Back for the talk you are giving") { router.pushFromHub(KeynoteRef()) }
         case .steps:
             return HubEntry(id: item.id, icon: "figure.walk", title: "Steps", status: steps.shown.flatMap(FamilySteps.place),
                             hint: "Today's family step board") { router.pushFromHub(FamilyPage.steps) }

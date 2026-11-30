@@ -20,6 +20,8 @@ enum HubArt {
         case "wildmind": return .wildmind
         // Captures in the red of a recording light.
         case "captures": return .alerts
+        // Keynote mode in the slate of a stage before the lights go up.
+        case "keynote": return settings
         case "steps": return .steps
         case "tasks": return .tasks
         case "backlog": return .backlog
@@ -52,6 +54,7 @@ enum HubArt {
         case "daydream": return .sparkles
         case "wildmind": return .hills
         case "captures": return .waveform
+        case "keynote": return .cards
         case "steps": return .track
         case "tasks": return .checks
         case "backlog": return .cards

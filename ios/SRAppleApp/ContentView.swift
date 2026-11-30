@@ -978,6 +978,7 @@ struct ContentView: View {
             // Captures, the owner's: the list, one capture, someone in them,
             // and their settings.
             .navigationDestination(for: CapturesRef.self) { _ in CapturesScreen() }
+            .navigationDestination(for: KeynoteRef.self) { _ in KeynoteScreen() }
             .navigationDestination(for: CaptureRef.self) { CaptureDetailScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureEntityRef.self) { CaptureEntityScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureSettingsRef.self) { _ in CaptureSettingsScreen() }
