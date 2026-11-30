@@ -34,6 +34,11 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-11-30-keynote-mode", when: "November 2026", title: "Keynote mode", items: [
+            WhatsNewItem(icon: "play.rectangle.fill", title: "Give a talk from your phone",
+                         detail: "Keynote in More follows the keynote you are presenting in Casebook: your notes in large white type on black, and two big buttons, Next and Back.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-11-02-sr-tv", when: "November 2026", title: "Games on the TV", items: [
             WhatsNewItem(icon: "tv", title: "Join the TV",
                          detail: "Scan the QR code on sr. tv with your camera and you're in as yourself, with no name to type. The app waits for the TV to start, then opens the game."),
