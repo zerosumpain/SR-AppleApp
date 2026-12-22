@@ -148,6 +148,12 @@ and `main`**, not on every branch push, and skips the Mac jobs entirely unless t
 change touches `ios/`. A merged pull request is not rebuilt on `main`: it was
 checked as a pull request, and `testflight.yml` archives it on merge.
 
+The simulator check builds the app once (`ios-build`), then runs the tests from
+that build on three runners (`ios-test` 1 to 3), and `ios` is the overall result.
+Parts 1 and 2 are listed UI test classes; part 3 is everything else, so a new test
+class runs without being listed. Each part uploads `ios-simulator-results-<part>`;
+the built app is inside `ios-test-products`.
+
 The required check runs the unit tests and the behavioural UI tests. The
 screenshot walks are separate: `ShowcaseTests` in **Showcase screenshots**
 (`showcase.yml`, by hand or with the `showcase` label on a pull request) and

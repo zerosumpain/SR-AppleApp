@@ -34,6 +34,10 @@ name: Check app and API
 #  5. The Release build is its own job beside the simulator one, not after it,
 #     and the simulator boots while the app compiles.
 #
+# On 2026-12-22 the simulator check was back at 56 minutes, so:
+#
+#  6. The app is built once and its tests run from that build on three runners.
+#
 # The cheap `api` job is unchanged and still runs every time: it is an
 # ubuntu runner at the 1x rate and it is the faster signal.
 on:
@@ -129,16 +133,15 @@ jobs:
       # demo harness does not exist. An unguarded reference is green here and
       # fails only at upload.
       - run: node scripts/check-demo-guard.mjs
-  ios:
+  # The simulator check is three steps on separate runners: `ios-build` compiles
+  # once, `ios-test` runs the suite from that build on three machines, and `ios`
+  # is the one answer. On 2026-12-22 the single job took 56 minutes, 29 of them
+  # the UI tests one after another.
+  ios-build:
     needs: scope
     if: needs.scope.outputs.ios == 'true'
     runs-on: macos-26
-    # Was 110, when this job also ran the screenshot walks (~43 min) and the
-    # Release build (~11) and a green run took ~85. Without them a green run
-    # was ~25, but every game since has added UI tests: green runs now take
-    # 50-59 minutes, and at 60 the suite itself was being cut off. A timeout
-    # is for a wedged simulator, not the suite.
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Verify current Apple toolchain
@@ -150,17 +153,9 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate --spec ios/project.yml
-      # A cold simulator takes ~4 minutes to boot (its data migration alone is
-      # ~1), and nothing needs it until the tests. Boot it now, in the
-      # background, so that happens while the app compiles.
-      - name: Start booting the iPhone simulator
-        run: |
-          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if x["name"].startswith("iPhone")))')
-          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
-          nohup sh -c "xcrun simctl boot '$DEVICE_ID' || true; xcrun simctl bootstatus '$DEVICE_ID' -b" > boot.log 2>&1 &
-      # The iPhone app embeds the Watch app, so the test step below builds it
-      # too; this step builds it on its own first, so a Watch compile error is
-      # reported as one rather than as a failed iPhone test run. Xcode ships
+      # The iPhone app embeds the Watch app, so the next step builds it too;
+      # this step builds it on its own first, so a Watch compile error is
+      # reported as one rather than as a failed iPhone build. Xcode ships
       # platforms separately: if this image lacks watchOS, fetch it once.
       - name: Build the Watch app
         run: |
@@ -169,20 +164,86 @@ jobs:
             xcodebuild -downloadPlatform watchOS
           fi
           xcodebuild build -project ios/SRAppleApp.xcodeproj -scheme SRAppleWatch -destination 'generic/platform=watchOS Simulator' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO | tee watch-build.log
+      # A named simulator, not the generic one, which would compile x86_64 as
+      # well. It is not booted here: only the test runners need it running.
       - name: Build for testing
         run: |
           set -o pipefail
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if x["name"].startswith("iPhone")))')
           xcodebuild build-for-testing -project ios/SRAppleApp.xcodeproj -scheme SRAppleApp -destination "platform=iOS Simulator,id=$DEVICE_ID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO | tee build.log
+      # A tar, because an artifact on its own drops the executable bits.
+      - name: Pack the build for the test runners
+        run: |
+          set -o pipefail
+          ls DerivedData/Build/Products/*.xctestrun
+          tar -cf - DerivedData/Build/Products | gzip -1 > test-products.tar.gz
+          ls -lh test-products.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-products
+          path: test-products.tar.gz
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-build-logs
+          path: |
+            build.log
+            watch-build.log
+          retention-days: 7
+  ios-test:
+    needs: ios-build
+    runs-on: macos-26
+    # A timeout is for a wedged simulator, not the suite.
+    timeout-minutes: 45
+    strategy:
+      # One part failing must not hide what the others would have found.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      # Some unit tests read fixtures from their own source path.
+      - uses: actions/checkout@v4
+      # A cold simulator takes ~4 minutes to boot (its data migration alone is
+      # ~1), so it starts while the build downloads.
+      - name: Start booting the iPhone simulator
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if x["name"].startswith("iPhone")))')
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          nohup sh -c "xcrun simctl boot '$DEVICE_ID' || true; xcrun simctl bootstatus '$DEVICE_ID' -b" > boot.log 2>&1 &
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-test-products
+      # Unpacked at the path it was built at, which the bundles may name.
+      - name: Unpack the build
+        run: tar -xzf test-products.tar.gz && rm test-products.tar.gz
+      # Parts 1 and 2 are named UI test classes; part 3 is EVERYTHING ELSE, the
+      # unit tests included. So a new or renamed class runs in part 3 without
+      # anyone listing it; move classes between parts to keep them level
+      # (~11 minutes of tests each on 2026-12-22).
+      #
       # `ShowcaseTests` and `AppStoreShotsTests` walk the app to photograph it:
       # ~43 minutes, and Showcase's lookups are soft, so they cannot fail a
       # change. They run in `showcase.yml` and `app-store-screenshots.yml`.
       - name: Test on iPhone simulator
         run: |
           set -o pipefail
+          PART1="ReviewDemoUITests CommissionUITests ColoursUITests"
+          PART2="HealthHubTests ChatComposerTests SettingsUITests"
+          ELSEWHERE="ShowcaseTests AppStoreShotsTests"
+          SELECT=()
+          case '${{ matrix.part }}' in
+            1) for t in $PART1; do SELECT+=("-only-testing:SRAppleAppUITests/$t"); done ;;
+            2) for t in $PART2; do SELECT+=("-only-testing:SRAppleAppUITests/$t"); done ;;
+            3) for t in $PART1 $PART2 $ELSEWHERE; do SELECT+=("-skip-testing:SRAppleAppUITests/$t"); done ;;
+            *) echo 'No such part.' >&2; exit 1 ;;
+          esac
+          XCTESTRUN=(DerivedData/Build/Products/*.xctestrun)
+          test "${#XCTESTRUN[@]}" -eq 1
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance dark
-          xcodebuild test-without-building -parallel-testing-enabled NO -project ios/SRAppleApp.xcodeproj -scheme SRAppleApp -destination "platform=iOS Simulator,id=$DEVICE_ID" -derivedDataPath DerivedData -resultBundlePath artifacts/Tests.xcresult \
-            -skip-testing:SRAppleAppUITests/ShowcaseTests -skip-testing:SRAppleAppUITests/AppStoreShotsTests | tee test.log
+          xcodebuild test-without-building -parallel-testing-enabled NO -xctestrun "${XCTESTRUN[0]}" -destination "platform=iOS Simulator,id=$DEVICE_ID" -resultBundlePath artifacts/Tests.xcresult "${SELECT[@]}" | tee test.log
       - name: Export simulator screenshots
         if: ${{ !cancelled() }}
         run: |
@@ -192,22 +253,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ios-simulator-results
+          name: ios-simulator-results-${{ matrix.part }}
           path: |
             boot.log
-            build.log
             test.log
-            watch-build.log
             artifacts/Tests.xcresult
             artifacts/screenshots
-            DerivedData/Build/Products/Debug-iphonesimulator/SRAppleApp.app
           retention-days: 7
+  # One result for the whole simulator check. It must run when a part fails: a
+  # skipped job reads as a pass.
+  ios:
+    needs: [scope, ios-build, ios-test]
+    if: ${{ !cancelled() && needs.scope.outputs.ios == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "build: ${{ needs.ios-build.result }}, tests: ${{ needs.ios-test.result }}"
+          test '${{ needs.ios-build.result }}' = success
+          test '${{ needs.ios-test.result }}' = success
   # The TestFlight archive builds RELEASE; everything above is Debug. The
   # App Review demo runs on fixtures that compile in both, and a reference
   # that exists only in Debug is green above and fails at upload (the
   # Health hub, #29). So compile exactly what the archive compiles — for
   # the simulator, unsigned: the configuration is the point, not the device.
-  # Its own runner, beside `ios` rather than after it: ~11 minutes off the
+  # Its own runner, beside `ios-build` rather than after it: ~11 minutes off the
   # wait for the same Mac minutes.
   release:
     needs: scope
