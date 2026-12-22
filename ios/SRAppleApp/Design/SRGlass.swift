@@ -15,8 +15,8 @@ import UIKit
 /// - **The ground is lit.** The look's paper with one soft light on it
 ///   (`SRGround.swift`) — glass with nothing behind it to bend is just a grey
 ///   panel, and this is what it bends.
-/// - **A flat look has flat cards** (`srFlatGlass`): Posters and Signal keep
-///   glass for what floats, the bars and the tray.
+/// - **A flat look has flat furniture** (`srFlatGlass`): in Posters and Signal
+///   only the system's own bars and buttons are glass.
 /// - **The band survives as smoked glass.** The register rule still
 ///   holds: anything on it asks `SRRegister.ink` for its colour.
 /// - **The voice is rounded.** SF Pro Rounded for figures, headlines and
@@ -36,9 +36,7 @@ extension SR {
         static let bandInset: CGFloat = SR.gutter
         /// A white tint on glass over the ground, so a panel reads as a sheet
         /// lifted off the page rather than a hole in it.
-        /// Over posters it is all but solid: glass takes the colour of whatever
-        /// goes by under it, and there that is a whole bright page.
-        static var paperTint: Color { SRPaint.current.lifted.color(alpha: SRPaint.current.isPosters ? 0.94 : 0.62) }
+        static var paperTint: Color { SRPaint.current.lifted.color(alpha: 0.62) }
         /// The smoked slab. The palette's ink, not black.
         static var inkTint: Color { Color(hex: SR.Fixed.ink, alpha: 0.86) }
         /// A grouped list row over the atmosphere: frosted white, not opaque, so
@@ -72,11 +70,10 @@ extension View {
     /// Every glass surface in the app goes through here, so the fallback is
     /// decided once. `interactive` is for things you press: the glass flexes
     /// and lights under the finger, which is the feedback a flat button never
-    /// had. `floating` is for what the page scrolls under, and stays glass in
-    /// a flat look too.
+    /// had.
     @ViewBuilder
-    func srGlass<S: Shape>(_ kind: SRGlassKind = .paper, in shape: S, interactive: Bool = false, floating: Bool = false) -> some View {
-        if SRPaint.current.isFlat, !floating, kind == .paper || kind == .clear {
+    func srGlass<S: Shape>(_ kind: SRGlassKind = .paper, in shape: S, interactive: Bool = false) -> some View {
+        if SRPaint.current.isFlat, kind == .paper || kind == .clear {
             srFlatGlass(kind, in: shape)
         } else if #available(iOS 26.0, *) {
             self.glassEffect(srGlassValue(kind, interactive: interactive), in: shape)
@@ -91,9 +88,10 @@ extension View {
         }
     }
 
-    /// A card in a flat look: one colour and a hairline. Glass casts a shadow
-    /// however it is tinted, and on a page of one solid colour that shows, cut
-    /// off square where a row or the pinned strip ends.
+    /// A card in a flat look, and the tray: one colour and a hairline. However
+    /// it is tinted, glass casts a shadow and takes some of the colour behind
+    /// it. On a page of one solid colour the shadow shows, cut off square where
+    /// a row or the pinned strip ends, and a cream tray over petrol went khaki.
     private func srFlatGlass<S: Shape>(_ kind: SRGlassKind, in shape: S) -> some View {
         background {
             shape.fill(kind == .paper ? SRPaint.current.lifted.color() : SR.paper)
@@ -122,7 +120,7 @@ private func srGlassValue(_ kind: SRGlassKind, interactive: Bool) -> Glass {
 
 private func srFallbackTint(_ kind: SRGlassKind) -> Color {
     switch kind {
-    case .paper: return SRPaint.current.lifted.color(alpha: SRPaint.current.isPosters ? 0.95 : 0.66)
+    case .paper: return SRPaint.current.lifted.color(alpha: 0.66)
     case .ink: return Color(hex: SR.Fixed.ink, alpha: 0.92)
     case .accent: return SR.accent
     case .clear: return Color(light: 0xFFFFFF, dark: 0x000000, alpha: 0.2)
