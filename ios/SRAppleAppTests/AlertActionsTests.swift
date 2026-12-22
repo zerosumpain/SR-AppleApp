@@ -31,17 +31,18 @@ final class AlertActionsTests: XCTestCase {
         XCTAssertTrue(registered.actions.isEmpty)
     }
 
-    func testNoButtonOpensTheApp() {
-        // A foreground action from a wrist can only be passed on, not done.
+    func testOnlyApprovingAConfirmationOpensTheApp() {
+        // A foreground action from a wrist can only be passed on, not done, so
+        // it is kept for the one thing that needs the phone's own Face ID.
         let actions = AlertActions.categories.flatMap(\.actions)
+        let opening = AlertActions.categories.filter { $0.actions.contains { $0.options.contains(.foreground) } }
+        XCTAssertEqual(opening.map(\.identifier), [AlertActions.confirmCategory])
+        XCTAssertEqual(opening.flatMap(\.actions).filter { $0.options.contains(.foreground) }.map(\.identifier), [AlertActions.approve])
         XCTAssertEqual(
             Set(actions.map(\.identifier)),
             Set([AlertActions.read, AlertActions.clear, AlertActions.approve, AlertActions.reject, AlertActions.reply,
                  AlertActions.familyReply] + AlertActions.familyReactions.map(\.id))
         )
-        for action in actions {
-            XCTAssertFalse(action.options.contains(.foreground), action.identifier)
-        }
     }
 
     // MARK: - Responses
@@ -127,13 +128,25 @@ final class AlertActionsTests: XCTestCase {
         "id": "a1", "category": "chat", "gate": "confirm", "jobId": "job-1", "confirmId": "c-1",
     ]
 
-    func testApproveAnswersTheConfirmationThePushNamed() {
-        let outcome = AlertActions.outcome(action: AlertActions.approve, categoryIdentifier: AlertActions.confirmCategory, userInfo: confirmInfo)
-        XCTAssertEqual(outcome, .answer(GateAnswer(jobId: "job-1", kind: .confirm(id: "c-1", approved: true))))
+    func testApprovingAConfirmationOpensItsCardForFaceID() throws {
+        var info = confirmInfo
+        info["conversationId"] = "conv-1"
+        let outcome = AlertActions.outcome(action: AlertActions.approve, categoryIdentifier: AlertActions.confirmCategory, userInfo: info)
+        XCTAssertEqual(outcome, .approve(try XCTUnwrap(ApproveLink(userInfo: info))))
+        // It is never answered from behind the notification.
+        XCTAssertNil(GateAnswer(action: AlertActions.approve, userInfo: info, text: nil))
+        // A press that names no card still opens somewhere.
+        info["confirmId"] = nil
+        XCTAssertEqual(AlertActions.outcome(action: AlertActions.approve, categoryIdentifier: AlertActions.confirmCategory, userInfo: info), .open(category: "chat"))
+    }
+
+    func testRejectingAConfirmationNeedsNothing() {
+        let outcome = AlertActions.outcome(action: AlertActions.reject, categoryIdentifier: AlertActions.confirmCategory, userInfo: confirmInfo)
+        XCTAssertEqual(outcome, .answer(GateAnswer(jobId: "job-1", kind: .confirm(id: "c-1", approved: false))))
         guard case .answer(let answer) = outcome else { return XCTFail() }
         XCTAssertEqual(answer.path, "api/workflows/orchestrator/chat?jobId=job-1")
         XCTAssertEqual(answer.body["type"] as? String, "confirm_ack")
-        XCTAssertEqual(answer.body["decision"] as? String, "approved")
+        XCTAssertEqual(answer.body["decision"] as? String, "rejected")
     }
 
     func testRejectingAPlanSendsAPlanAck() {
@@ -158,7 +171,7 @@ final class AlertActionsTests: XCTestCase {
         XCTAssertEqual(AlertActions.outcome(action: AlertActions.reply, categoryIdentifier: "", userInfo: info, text: "   "), .ignore)
         var noJob = confirmInfo
         noJob.removeValue(forKey: "jobId")
-        XCTAssertEqual(AlertActions.outcome(action: AlertActions.approve, categoryIdentifier: "", userInfo: noJob), .ignore)
+        XCTAssertEqual(AlertActions.outcome(action: AlertActions.reject, categoryIdentifier: "", userInfo: noJob), .ignore)
     }
 
     func testApprovingNeedsAnUnlockedPhoneAndRejectingDoesNot() throws {

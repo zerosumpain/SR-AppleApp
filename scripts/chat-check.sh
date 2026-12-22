@@ -28,8 +28,8 @@ IMAGE="${CHAT_CHECK_IMAGE:-swift:6.0-jammy}"
 BASE="${CHAT_CHECK_TMP:-${TMPDIR:-/tmp}}"
 APP="$ROOT/ios/SRAppleApp"
 CHAT="$APP/Chat"
-PURE=(Chat/DeskModels.swift Chat/PanelReducer.swift Chat/TurnStream.swift Chat/ChatLink.swift Chat/SpokenText.swift Chat/JkaiEvents.swift Chat/ChatMap.swift Chat/QuickAnswer.swift)
-TESTS=(PanelReducerTests.swift TurnStreamTests.swift ChatLinkTests.swift JkaiEventsTests.swift ChatMapTests.swift QuickAnswerTests.swift)
+PURE=(Chat/DeskModels.swift Chat/PanelReducer.swift Chat/TurnStream.swift Chat/ChatLink.swift Chat/Approval.swift Site/PresenceStatement.swift Chat/SpokenText.swift Chat/JkaiEvents.swift Chat/ChatMap.swift Chat/QuickAnswer.swift)
+TESTS=(PanelReducerTests.swift TurnStreamTests.swift ChatLinkTests.swift ApprovalTests.swift PresenceStatementTests.swift JkaiEventsTests.swift ChatMapTests.swift QuickAnswerTests.swift)
 
 command -v docker >/dev/null || { echo "chat-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null

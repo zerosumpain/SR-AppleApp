@@ -696,6 +696,27 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Chat thread, scrolled")
     }
 
+    /// jkai asks before it sends an email: the card, one value opened in full,
+    /// and the turn carrying on after a yes.
+    @MainActor func testShowcaseChatApproval() {
+        let app = launch()
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("Send Robin an email about Saturday")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "approval-approve"))
+        attach(app, "Showcase — Chat approval")
+
+        app.buttons["approval-approve"].tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Robin has it")).firstMatch)
+        attach(app, "Showcase — Chat approval, answered")
+    }
+
     // MARK: - News
 
     @MainActor func testShowcaseNewsList() {

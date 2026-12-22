@@ -100,6 +100,9 @@ final class JkaiLive: ObservableObject {
         if open[store.conversationId]?.store === store { open[store.conversationId] = nil }
     }
 
+    /// Whether this thread is the one on screen.
+    func isOpen(_ conversationId: String) -> Bool { open[conversationId]?.store != nil }
+
     // MARK: - The connection
 
     func setForeground(_ active: Bool) {

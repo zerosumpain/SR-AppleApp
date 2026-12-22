@@ -1,16 +1,17 @@
 import SwiftUI
 
-// MARK: - The two gates the phone answers
+// MARK: - The gates the phone answers
 //
-// A turn can stop and ask for a plan approval or an answer to a question. Both
-// used to show "Needs the website". They are answered here now, through the
-// same `PATCH /api/workflows/orchestrator/chat` the web uses (`plan_ack`,
-// `clarify_ack`), which has always been on the device lane.
+// A turn can stop and ask for a plan approval, an answer to a question, or a
+// yes to something it wants to do (`Approval.swift`). All three used to show
+// "Needs the website". They are answered here, through the same
+// `PATCH /api/workflows/orchestrator/chat` the web uses (`plan_ack`,
+// `clarify_ack`, `confirm_ack`).
 //
-// The other three stay on the desk, on purpose: `confirm` approves a command
-// the agent wants to RUN, `approval` the same for a tool, and `secret_request`
-// asks for a credential. A thumb on a train is not where those get approved,
-// and an app that could would be one stolen phone from running anything.
+// A `confirm` sends, deletes, unlocks or spends, and stayed on the desk until
+// 2026-12 because an app that could approve one was one stolen phone from
+// running anything. Now that yes needs Face ID and the site checks it
+// (`Site/Presence.swift`), so a phone without its owner still cannot.
 //
 // The stream is still dropped the moment a gate opens — that is what lets the
 // site's WhatsApp escalation fire if nobody answers (see `ChatStore.handle`).

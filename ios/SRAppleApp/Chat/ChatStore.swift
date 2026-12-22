@@ -180,6 +180,8 @@ final class ChatStore: ObservableObject {
     @Published private(set) var transcribing = false
     @Published private(set) var activity = TurnActivity()
     @Published private(set) var blocked: BlockedTurn?
+    /// Something jkai wants to do, waiting on a yes (`ApprovalCard`).
+    @Published private(set) var approval: ApprovalGate?
     /// A plan or a question the phone CAN answer. See `ChatGates.swift`.
     @Published private(set) var plan: PlanGate?
     @Published private(set) var clarify: ClarifyGate?
@@ -419,6 +421,7 @@ final class ChatStore: ObservableObject {
         blocked = nil
         plan = nil
         clarify = nil
+        approval = nil
         failedSend = nil
         message = nil
         activity = TurnActivity()
@@ -604,7 +607,7 @@ final class ChatStore: ObservableObject {
         let local = TurnRejoin.Local(
             busy: sending || streamTask != nil,
             jobId: jobId,
-            gateShown: plan != nil || clarify != nil || blocked != nil,
+            gateShown: plan != nil || clarify != nil || approval != nil || blocked != nil,
             hint: activeTurns.entry(for: conversationId)?.jobId,
             elsewhere: elsewhere != nil
         )
@@ -632,6 +635,7 @@ final class ChatStore: ObservableObject {
             // interrupted turn's partial reply included, as a row of its own.
             plan = nil
             clarify = nil
+            approval = nil
             blocked = nil
             if let job = jobId ?? local.hint { activeTurns.clear(conversationId, jobId: job) }
             jobId = nil
@@ -684,6 +688,7 @@ final class ChatStore: ObservableObject {
     private func attach(_ job: String, gate: ActiveTurnProbe.OpenGate?, turn: ActiveTurnProbe.Turn?, partialText: String) {
         plan = nil
         clarify = nil
+        approval = nil
         blocked = nil
         message = nil
         failedSend = nil
@@ -735,6 +740,7 @@ final class ChatStore: ObservableObject {
             gateOnStream = false
             plan = nil
             clarify = nil
+            approval = nil
             blocked = nil
             jobId = nil
         }
@@ -1108,9 +1114,8 @@ final class ChatStore: ObservableObject {
         return nil
     }
 
-    /// A plan and a question are answered on the phone now; the other three
-    /// still need the desk. A frame this app cannot read falls back to the
-    /// desk card rather than to nothing.
+    /// A plan, a question and an approval are answered on the phone. A frame
+    /// this app cannot read falls back to the desk card rather than to nothing.
     private func openGate(_ frame: SiteClient.StreamFrame) {
         showGate(frame.json)
         park()
@@ -1123,6 +1128,8 @@ final class ChatStore: ObservableObject {
             plan = gate
         } else if type == "clarify", let gate = ClarifyGate(json) {
             clarify = gate
+        } else if type == "confirm", let gate = ApprovalGate(json) {
+            approval = gate
         } else {
             blocked = BlockedTurn(kind: type, detail: (json["prompt"] as? String) ?? "")
         }
@@ -1159,6 +1166,7 @@ final class ChatStore: ObservableObject {
         gateOnStream = false
         plan = nil
         clarify = nil
+        approval = nil
         blocked = nil
         if let job = jobId { activeTurns.clear(conversationId, jobId: job) }
         jobId = nil
@@ -1319,6 +1327,41 @@ final class ChatStore: ObservableObject {
         let answers: [String: String]
     }
 
+    private struct ConfirmAck: Encodable {
+        let type = "confirm_ack"
+        let confirmId: String
+        let decision: String
+        /// Beside a yes only: the signature Face ID opened (`Presence`).
+        let presence: PresenceProof?
+    }
+
+    /// Yes or no to an approval. A yes asks for Face ID first; backing out of
+    /// that leaves the card as it was.
+    func answerApproval(_ yes: Bool) async {
+        guard let gate = approval, let job = jobId, !answering else { return }
+        var proof: PresenceProof?
+        if yes {
+            answering = true
+            defer { answering = false }
+            do {
+                proof = try await Presence.shared.prove(
+                    PresenceStatement.confirm,
+                    PresenceStatement.confirmSubject(jobId: job, confirmId: gate.confirmId),
+                    reason: gate.title
+                )
+            } catch Presence.Failure.cancelled {
+                return
+            } catch {
+                message = error.localizedDescription
+                SRHaptic.bad()
+                return
+            }
+            // Answered elsewhere, or a different card, while the prompt was up.
+            guard approval == gate, jobId == job else { return }
+        }
+        await acknowledge(ConfirmAck(confirmId: gate.confirmId, decision: yes ? "approved" : "rejected", presence: proof))
+    }
+
     func answerPlan(_ decision: String, adjustment: String?) async {
         guard let gate = plan else { return }
         await acknowledge(PlanAck(planId: gate.planId, decision: decision, adjustment: adjustment))
@@ -1354,6 +1397,7 @@ final class ChatStore: ObservableObject {
             // Answered at the desk already, or the turn gave up waiting.
             plan = nil
             clarify = nil
+            approval = nil
             blocked = nil
             activeTurns.clear(conversationId, jobId: job)
             jobId = nil
@@ -1361,6 +1405,9 @@ final class ChatStore: ObservableObject {
             await load()
             return
         } catch {
+            // The site did not believe the yes: its words say why, and the key
+            // is offered again before the next try.
+            if case SiteError.status(403, _) = error, ack is ConfirmAck { Presence.shared.refused() }
             message = error.localizedDescription
             SRHaptic.bad()
             return
@@ -1379,6 +1426,7 @@ final class ChatStore: ObservableObject {
     private func openBubbleAfterGate() {
         plan = nil
         clarify = nil
+        approval = nil
         blocked = nil
         sending = true
         activity = TurnActivity()

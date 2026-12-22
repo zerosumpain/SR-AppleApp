@@ -348,6 +348,12 @@ import Combine
         case .answer(let gate):
             await Self.answer(gate)
             return
+        case .approve(let link):
+            // The one button that opens the app: Face ID cannot be asked for
+            // from behind a notification. Its thread shows the card.
+            Self.pending.approve = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
         case .familyReply(let messageId, let body):
             await Self.replyToFamily(messageId, body)
             return
@@ -503,6 +509,8 @@ import Combine
     var capture: CaptureLink?
     /// A jkai thread, from a tapped chat push.
     var chatThread: String?
+    /// Approve, pressed on a chat push.
+    var approve: ApproveLink?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
     var openAlerts = false
@@ -539,6 +547,12 @@ import Combine
         if let capture {
             router.openCaptures(capture)
             self.capture = nil
+            tab = nil
+        }
+        if let approve {
+            router.approvals.arrived(approve)
+            router.openThread(approve.conversationId)
+            self.approve = nil
             tab = nil
         }
         if let chatThread {
@@ -589,7 +603,7 @@ import Combine
                                 // than guessed at.
                                 battery.sample()
                                 if companion.paired { Task { await companion.sync(); await companion.continueBackfill() } }
-                                Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync() }
+                                Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync(); await Presence.shared.sync() }
                                 Task { await RecordingQueue.shared.flush() }
                                 Task { await CaptureStore.shared.drain() }
                             }

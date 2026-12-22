@@ -267,6 +267,9 @@ enum SRDemoFixtures {
             // A canned turn: the message and its reply are remembered for this
             // demo session, and the stream below plays the reply back.
             return SRDemoSession.shared.startTurn(body: body, clock: clock)
+        case ("PATCH", "api/workflows/orchestrator/chat"):
+            // The yes or no to a card: the rest of the turn plays back.
+            return SRDemoSession.shared.answerCard(jobId: query["jobId"] ?? "", body: body, clock: clock)
         case ("GET", "api/workflows/orchestrator/chat/stream"):
             return SRDemoSession.shared.stream(jobId: query["jobId"] ?? "")
         case ("DELETE", "api/native/account"):

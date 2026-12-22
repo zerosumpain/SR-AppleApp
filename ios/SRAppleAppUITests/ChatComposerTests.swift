@@ -67,6 +67,29 @@ final class ChatComposerTests: XCTestCase {
         add(shot)
     }
 
+    // MARK: - Approvals
+
+    /// A turn that stops to ask is answered here, not on the website: the card
+    /// says what it will do, and a yes lets the turn finish.
+    @MainActor func testAnApprovalIsReadAndAnsweredHere() {
+        let app = openTrainingThread()
+        let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 15))
+        composer.tap()
+        composer.typeText("Send Robin an email")
+        app.buttons["chat-send"].tap()
+
+        let approve = app.buttons["approval-approve"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 15), "the card did not appear")
+        XCTAssertTrue(app.buttons["approval-reject"].exists)
+        XCTAssertTrue(app.staticTexts["robin@example.com"].exists, "the card does not say who it goes to")
+        approve.tap()
+
+        let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Robin has it")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "the turn did not carry on after a yes")
+        XCTAssertFalse(approve.exists, "the card is still there after its answer")
+    }
+
     // MARK: - The richer thread
 
     @MainActor private func openTrainingThread() -> XCUIApplication {

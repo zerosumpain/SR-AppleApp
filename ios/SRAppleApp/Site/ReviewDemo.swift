@@ -163,6 +163,8 @@ final class SRDemoSession: @unchecked Sendable {
     private var sent: [String: [String]] = [:]
     /// Replies waiting to be streamed, by job id.
     private var replies: [String: String] = [:]
+    /// Turns stopped at an approval, by job id: their thread, and nil until answered.
+    private var cards: [String: (conversation: String, answer: String?)] = [:]
     private var turns = 0
     private var tasks: FamilyTasksBoard?
     private var newTasks = 0
@@ -171,6 +173,7 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         sent = [:]
         replies = [:]
+        cards = [:]
         turns = 0
         tasks = nil
         newTasks = 0
@@ -191,6 +194,12 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         turns += 1
         let job = "demo-job-\(turns)"
+        if message.lowercased().contains("email") {
+            // An email is asked about first, as a real one is.
+            cards[job] = (conversation, nil)
+            sent[conversation, default: []].append(Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0)))
+            return "{\"jobId\": \(SRDemoFixtures.s(job))}"
+        }
         replies[job] = reply
         let asked = Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0))
         let answered = Self.message(id: "demo-sent-\(turns)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0))
@@ -203,7 +212,11 @@ final class SRDemoSession: @unchecked Sendable {
     func stream(jobId: String) -> String? {
         lock.lock()
         let reply = replies[jobId]
+        let card = cards[jobId]
         lock.unlock()
+        if let card, card.answer == nil {
+            return Self.events([["type": "connected"], ["type": "status", "text": "Writing the email"], Self.emailCard], from: 1)
+        }
         guard let reply else { return nil }
 
         var frames: [[String: Any]] = [["type": "connected"], ["type": "status", "text": "Demo reply"]]
@@ -213,10 +226,42 @@ final class SRDemoSession: @unchecked Sendable {
             frames.append(["type": "token", "delta": start + 4 < words.count ? chunk + " " : chunk])
         }
         frames.append(["type": "done", "result": ["reply": reply]])
+        // After a card, the numbering carries on from it.
+        return Self.events(frames, from: card == nil ? 1 : 10)
+    }
 
-        return frames.enumerated().map { index, frame in
+    /// `PATCH …/chat?jobId=`: the answer to a card, and what jkai says next.
+    func answerCard(jobId: String, body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        guard let decision = fields["decision"] as? String else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        guard let card = cards[jobId], card.answer == nil else { return nil }
+        let reply = decision == "approved"
+            ? "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
+            : "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
+        cards[jobId] = (card.conversation, decision)
+        replies[jobId] = reply
+        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
+        return #"{"ok":true}"#
+    }
+
+    private static let emailCard: [String: Any] = [
+        "type": "confirm", "confirmId": "demo-card", "prompt": "Send email to robin@example.com?", "destructive": true,
+        "card": [
+            "title": "Send this email?",
+            "rows": [
+                ["label": "To", "value": "robin@example.com"],
+                ["label": "Subject", "value": "Saturday"],
+                ["label": "Message", "value": "Hi Robin,\n\nSaturday works. Shall we meet at the station at 10, and walk along the river to lunch?\n\nSam"],
+            ],
+            "note": "It goes as soon as you say yes.",
+        ],
+    ]
+
+    private static func events(_ frames: [[String: Any]], from first: Int) -> String {
+        frames.enumerated().map { index, frame in
             let data = (try? JSONSerialization.data(withJSONObject: frame)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            return "id: \(index + 1)\ndata: \(data)\n\n"
+            return "id: \(index + first)\ndata: \(data)\n\n"
         }.joined()
     }
 

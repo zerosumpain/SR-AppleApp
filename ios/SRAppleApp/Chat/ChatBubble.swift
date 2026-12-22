@@ -345,7 +345,7 @@ struct BlockedTurnCard: View {
                     .foregroundStyle(SR.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Confirmations and credential prompts are answered at the desk. The turn is waiting there, and a WhatsApp message with the link is on its way.")
+            Text("This one is answered on the website. The turn is waiting there.")
                 .font(SR.body(14))
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

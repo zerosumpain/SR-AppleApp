@@ -45,6 +45,8 @@ final class Router: ObservableObject {
     @Published var pendingRefs: [TurnRef] = []
     /// Files handed in from another app — "Open in SR" on a Share sheet.
     @Published var pendingFiles: [URL] = []
+    /// Approve, pressed on a notification, on its way to the card it is for.
+    @Published var approvals = ApprovalArrival()
 
     /// What the What's new sheet shows, fixed when it is opened: the sheet
     /// marks them seen as it appears, and must not empty itself as it does.
@@ -385,6 +387,8 @@ final class Router: ObservableObject {
     /// pushed on Chat. Nil, or somebody without chat: Chat itself (which
     /// `show` turns into Today for them).
     func openThread(_ id: String?) {
+        // Already reading it, with the notification over the top: stay put.
+        if tab == .chat, let id, JkaiLive.shared.isOpen(id) { return }
         show(.chat)
         guard AccessStore.shared.allows(.chat), let id else { return }
         push(ThreadReference(id: id), on: .chat)

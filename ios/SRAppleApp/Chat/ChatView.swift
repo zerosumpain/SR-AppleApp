@@ -759,12 +759,17 @@ struct ChatScreen: View {
                 store.resume()
                 store.startPresence()
                 Task { await store.rejoin() }
+                answerIfPressed()
             case .background:
                 store.stopPresence()
             default:
                 break
             }
         }
+        // Approve, pressed on this thread's notification: whichever comes last,
+        // the card or the press.
+        .onChange(of: store.approval) { _, _ in answerIfPressed() }
+        .onChange(of: router.approvals) { _, _ in answerIfPressed() }
         // An empty thread's questions come from the server's Today when it has
         // one, and from the day the app knows.
         .task(id: showsStarters) {
@@ -820,7 +825,7 @@ struct ChatScreen: View {
     }
 
     /// What hangs off the last turn.
-    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify }
+    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify, approval }
 
     private var waiting: [Waiting] {
         var out: [Waiting] = []
@@ -831,6 +836,7 @@ struct ChatScreen: View {
         if store.blocked != nil { out.append(.blocked) }
         if store.plan != nil { out.append(.plan) }
         if store.clarify != nil { out.append(.clarify) }
+        if store.approval != nil { out.append(.approval) }
         return out
     }
 
@@ -857,7 +863,23 @@ struct ChatScreen: View {
                     Task { await store.answerClarify(answers) }
                 }
             }
+        case .approval:
+            if let approval = store.approval {
+                ApprovalCard(gate: approval, answering: store.answering) { yes in
+                    atBottom = true
+                    Task { await store.answerApproval(yes) }
+                }
+            }
         }
+    }
+
+    /// Approve was pressed on this card's notification: ask for Face ID now
+    /// that the card is up. Not before the app is — iOS refuses the prompt.
+    private func answerIfPressed() {
+        guard scenePhase == .active, let approval = store.approval,
+              router.approvals.take(approval.confirmId) else { return }
+        atBottom = true
+        Task { await store.answerApproval(true) }
     }
 
     /// The answer a follow-up would be about: the last thing in the thread,
@@ -1039,7 +1061,7 @@ struct ChatScreen: View {
     /// A thread with nothing in it yet, and nothing on its way.
     private var showsStarters: Bool {
         store.messages.isEmpty && !store.loading && !store.sending
-            && store.blocked == nil && store.plan == nil && store.clarify == nil
+            && store.blocked == nil && store.plan == nil && store.clarify == nil && store.approval == nil
     }
 
     // MARK: - Voice

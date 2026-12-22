@@ -336,6 +336,7 @@ struct ConnectionsScreen: View {
     @ObservedObject var connections: ConnectionsStore
     @ObservedObject private var access = AccessStore.shared
     @ObservedObject private var pairing = CodePairing.shared
+    @ObservedObject private var presence = Presence.shared
 
     @State private var scanning = false
     @State private var scanned: PairingPayload?
@@ -488,6 +489,12 @@ struct ConnectionsScreen: View {
             Section {
                 SRRow(title: "Connected", subtitle: site.ownerEmail, icon: "checkmark.circle.fill", tone: SR.good)
                     .srGlassRow()
+                if access.isRealOwner {
+                    SRRow(title: "Approvals", subtitle: presence.standing.sentence, icon: "faceid",
+                          tone: presence.standing == .ready ? SR.good : SR.warn)
+                        .srGlassRow()
+                        .accessibilityIdentifier("settings-approvals")
+                }
                 Button(role: .destructive) { SRHaptic.tap(); site.signOut() } label: {
                     SRRow(title: "Disconnect from the website", icon: "xmark.circle", tone: SR.error)
                 }
