@@ -111,8 +111,11 @@ final class HealthLineTests: XCTestCase {
     func testTheTwoDevicesDisagreeingIsSaidOnTheNight() {
         let f = HomeBody.Facts(figures: [figure("sleep", 7.4, 0.3), figure("rhr", 52, -2)])
         XCTAssertEqual(HealthLine.stops(f, apart: "SpO₂ apart").night.map(\.detail),
-                       ["18m more than your normal · SpO₂ apart", "2 below your normal"])
-        XCTAssertEqual(HealthLine.stops(.init(figures: [figure("sleep", 7.4)]), apart: "SpO₂ apart").night.first?.detail, "SpO₂ apart")
+                       ["18m more than your normal · Watch and strap differ on SpO₂", "2 below your normal"])
+        XCTAssertEqual(HealthLine.stops(.init(figures: [figure("sleep", 7.4)]), apart: "SpO₂ apart").night.first?.detail, "Watch and strap differ on SpO₂")
+        XCTAssertEqual(HealthLine.differ("Breathing apart"), "Watch and strap differ on breathing")
+        XCTAssertEqual(HealthLine.differ("4 readings apart"), "Watch and strap differ on 4 readings")
+        XCTAssertEqual(HealthLine.differ("Devices agree"), "Devices agree", "words this phone does not know are the site's own")
     }
 
     // MARK: - The ways on

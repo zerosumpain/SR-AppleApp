@@ -37,6 +37,7 @@ struct FamilyMapCanvas: View {
                 if let position = person.position {
                     Annotation(person.name, coordinate: position.coordinate, anchor: .center) {
                         FamilyPin(person: person, emphasised: selected == person.subject)
+                            .accessibilityIdentifier("family-pin-\(person.subject)")
                     }
                     .annotationTitles(.hidden)
                 }

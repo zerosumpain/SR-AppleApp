@@ -380,6 +380,7 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Family, Orbit")
         soft(app.selectFamilyTop("Map"), "no Map switch on Family")
         settle(app, on: byId(app, "family-map"), seconds: 3)
+        soft(byId(app, "family-pin-robin").waitForExistence(timeout: 5), "nobody drawn on the family map")
         attach(app, "Showcase — Family, map")
         let expand = byId(app, "family-map-expand")
         if expand.exists {
@@ -388,6 +389,7 @@ final class ShowcaseTests: XCTestCase {
             let full = collapse.waitForExistence(timeout: 5)
             soft(full, "the map did not go full screen")
             settle(app, seconds: 2)
+            soft(byId(app, "family-pin-robin").waitForExistence(timeout: 5), "nobody drawn on the full-screen map")
             attach(app, "Showcase — Family, map full screen")
             // Left open it is over everything the next tests want.
             if full { collapse.tap() }
@@ -412,6 +414,7 @@ final class ShowcaseTests: XCTestCase {
         sam.tap()
         settle(app, seconds: 3)
         soft(byId(app, "family-person-next").waitForExistence(timeout: 5), "no next move on Sam's page")
+        soft(byId(app, "family-pin-sam").waitForExistence(timeout: 5), "Sam is not drawn on Sam's map")
         attach(app, "Showcase — Family, one person")
 
         app.swipeUp()

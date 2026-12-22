@@ -126,16 +126,27 @@ enum HealthLine {
 
     /// Down to and including the heart, then the rest: the day's heart rate is
     /// drawn between the two. `apart` is the site's word for the Watch and the
-    /// strap disagreeing about the night ("SpO₂ apart"). PURE.
+    /// strap disagreeing about the night (`differ`). PURE.
     static func stops(_ f: HomeBody.Facts, apart: String? = nil) -> (night: [HomeBody.Stop], day: [HomeBody.Stop]) {
         let all = HomeBody.page(f).map { stop -> HomeBody.Stop in
             guard stop.kind == .sleep, let apart else { return stop }
             var stop = stop
-            stop.detail = [stop.detail, apart].compactMap { $0 }.joined(separator: " · ")
+            stop.detail = [stop.detail, differ(apart)].compactMap { $0 }.joined(separator: " · ")
             return stop
         }
         let night: Set<HomeBody.Stop.Kind> = [.sleep, .recovery, .hrv, .heart]
         return (all.filter { night.contains($0.kind) }, all.filter { !night.contains($0.kind) })
+    }
+
+    /// The site says "SpO₂ apart", cut to fit a tile's one line. A stop has
+    /// the room to say what is. PURE.
+    static func differ(_ headline: String) -> String {
+        let tail = " apart"
+        guard headline.hasSuffix(tail) else { return headline }
+        let what = String(headline.dropLast(tail.count))
+        // "breathing", but SpO₂ and HRV as they are written.
+        let coined = what.prefix { $0 != " " }.dropFirst().contains(where: \.isUppercase)
+        return "Watch and strap differ on " + (coined ? what : what.prefix(1).lowercased() + what.dropFirst())
     }
 
     // MARK: - The ways on

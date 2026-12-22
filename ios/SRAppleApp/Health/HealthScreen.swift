@@ -204,7 +204,7 @@ struct HealthScreen: View {
             SRHaptic.tap()
             open(stop.kind)
         } label: {
-            SRStopRow(stop: twoLines(stop.drawn))
+            SRStopRow(stop: roomy(stop.drawn))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(stop.spoken)
@@ -212,9 +212,9 @@ struct HealthScreen: View {
     }
 
     /// Room to say that the Watch and the strap disagree as well.
-    private func twoLines(_ stop: SRStop) -> SRStop {
+    private func roomy(_ stop: SRStop) -> SRStop {
         var stop = stop
-        stop.detailLines = 2
+        stop.detailLines = 3
         return stop
     }
 
