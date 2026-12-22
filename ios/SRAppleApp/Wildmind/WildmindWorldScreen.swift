@@ -178,7 +178,7 @@ struct WildmindWorldScreen: View {
             }
             Section("The valley\u{2019}s words") {
                 Button { native = .talk(compose: false) } label: { Label("Talk", systemImage: "text.bubble") }
-                Button { native = .chronicle } label: { Label("Chronicle", systemImage: "book") }
+                Button { native = .chronicle(WildmindWho.main) } label: { Label("Chronicle", systemImage: "book") }
                 Button { native = .inventions } label: { Label("Inventions", systemImage: "lightbulb") }
             }
             Section("Pages") {
