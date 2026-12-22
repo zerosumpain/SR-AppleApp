@@ -38,7 +38,7 @@ enum WhatsNew {
             WhatsNewItem(icon: "text.line.first.and.arrowtriangle.forward", title: "Each page starts with the answer",
                          detail: "Family says who's out and where, Games says whose move it is and More says what's waiting for you. Below that, one line runs down through the rest. Tap whatever you want on it."),
             WhatsNewItem(icon: "figure.walk", title: "Keep scrolling on Home",
-                         detail: "Under today, the line carries on into you: your rings and your steps, with your sleep, recovery and training where the app has them."),
+                         detail: "Under today, the line carries on into you. Your rings and steps are there, and your sleep, recovery and training if the app has them."),
             WhatsNewItem(icon: "circle.dashed", title: "How far away is that?",
                          detail: "The outer ring round the house on Home now says how far away it is."),
             WhatsNewItem(icon: "sparkle", title: "Chat knows your day",

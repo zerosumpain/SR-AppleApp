@@ -470,6 +470,7 @@ struct TodayScreen: View {
         case .sleep: openHealth(HealthRoute.sleep)
         case .week: openHealth(HealthRoute.activities)
         case .recovery: openFigure("recovery")
+        case .hrv: openFigure("hrv")
         case .heart: openFigure("rhr")
         case .rings: router.show(.health)
         case .steps: router.openFamilyPage(.steps)

@@ -24,7 +24,7 @@ struct HealthScreen: View {
     /// Held, not observed: a tab root observing it redrew the whole tab on
     /// every fix and upload (the queue count moves with each one) — the #124
     /// fixes, one tab later. What the tab shows of it is mirrored below, and
-    /// the upload line observes it on its own (`HeartHeader`).
+    /// the upload line observes it on its own (`HeartFoot`).
     let companion: Companion
     @State private var companionPaired: Bool?
     @ObservedObject private var store = HealthStore.shared
