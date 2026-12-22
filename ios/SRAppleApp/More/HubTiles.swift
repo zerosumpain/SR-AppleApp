@@ -79,7 +79,7 @@ enum HubArt {
 /// A door: its picture edge to edge — the hue's gradient, a sheen, its motif
 /// and its mark large and faint — with its mark again as a logo, its name,
 /// and as much of its live line and purpose as its size has room for. A
-/// count sits on it when something waits.
+/// count sits on it when something waits (`MoreLine.counts`).
 ///
 /// `size` is its place in the grid; nil is the one-column list the
 /// accessibility text sizes get, where a door is as tall as its words.

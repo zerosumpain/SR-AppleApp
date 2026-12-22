@@ -189,15 +189,12 @@ final class HometownsTests: XCTestCase {
     func testACountysRowSaysHowTheTownIsDoing() {
         let room = GameRoomSummary(id: "g_1", game: "hometowns", phase: .unknown, hostName: "Alex", durable: true, pace: .async,
                                    myTurn: true, waitingFor: ["Alex"], dueAt: 1_790_000_000_000)
-        XCTAssertEqual(YourGames.status(room, atServer: 1_789_000_000_000), "Your county · something waiting",
-                       "a county has no deadline to count down")
+        XCTAssertEqual(GamesLine.words(.init(room, atServer: 1_789_000_000_000)),
+                       .init(detail: "Your county, hosted by Alex", figure: "Waiting", mine: true), "a county has no deadline to count down")
         var told = room
         told.summary = "Sunnyvale · Town · 2,340 people"
         told.myTurn = false
-        XCTAssertEqual(YourGames.status(told, atServer: nil), "Sunnyvale · Town · 2,340 people")
-        XCTAssertEqual(YourGames.paceLine(told), "A year a day · hosted by Alex")
-        let other = GameRoomSummary(id: "g_2", game: "homestead", phase: .playing, hostName: "Sam", durable: true, pace: .async)
-        XCTAssertEqual(YourGames.paceLine(other), "Over days · hosted by Sam")
+        XCTAssertEqual(GamesLine.words(.init(told, atServer: nil)), .init(detail: "Sunnyvale · Town · 2,340 people"))
     }
 
     func testTheLobbyRowReadsTheSummaryLeniently() throws {

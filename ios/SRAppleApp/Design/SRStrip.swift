@@ -67,8 +67,22 @@ struct SRChipStrip: View {
         // A horizontal scroll view in a stack grows to fill what it is
         // offered; its own height is the chips'.
         .fixedSize(horizontal: false, vertical: true)
+        .modifier(SRNoEdgeBlur())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// iOS 26 blurs what a scroll view has behind the bar. The strip is one too
+/// and touches the bar, so it was given that blur over its own chips, and the
+/// page going by behind them showed through their tops.
+private struct SRNoEdgeBlur: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            content
+        }
     }
 }
 
@@ -82,6 +96,10 @@ extension View {
     /// under it (John, 2026-10-27). Inset, the effect stays the bar's own
     /// height, as on every other tab, and the chips — opaque capsules —
     /// float over the page.
+    ///
+    /// A pull to refresh goes on the page, before this. Put on after it the
+    /// refresh reaches the strip's scroll view as well, which is then laid
+    /// out and never drawn: the blank row Health and Games had.
     func srPinnedStrip<Strip: View>(@ViewBuilder _ strip: () -> Strip) -> some View {
         safeAreaInset(edge: .top, spacing: 0) { strip() }
     }

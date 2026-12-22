@@ -50,6 +50,9 @@ enum HomeBriefing {
         var now: Date
         /// The phone's zone, for "leaves 08:10" and the hour of the day.
         var zone: TimeZone = .current
+        /// What is late, next or failing has been read: only then is having
+        /// none of them something to say.
+        var known = true
         var readiness: Readiness?
         var vitals: [Vital] = []
         var rings: [Ring] = []

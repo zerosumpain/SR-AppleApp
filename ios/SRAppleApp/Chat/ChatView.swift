@@ -1,66 +1,78 @@
 import SwiftUI
 import PhotosUI
 
-/// The Chat page: jkai on one side, the family's messages on the other.
+/// The Chat page: jkai on one side, the family's messages on the other, each
+/// drawn as Home is (John, 2026-12-22: "an overhaul of the chat interface in a
+/// way that adds value").
 ///
-/// It used to open with the website's masthead — a lettered kicker, "PICK ONE
-/// UP, / OR START AGAIN" set in Inter Display across two hand-broken lines, and
-/// a standfirst — and then a search box drawn by hand, and only then a thread.
-/// On a 390×844 screen that is the whole of the first screenful spent on
-/// furniture. A page can afford a masthead because a page is tall and a reader
-/// arrived from somewhere else; a phone app is opened to do one thing, and here
-/// that thing is "get me back into a conversation".
+/// - jkai: a sentence about what is waiting for you, then one line — somewhere
+///   to write, the questions today makes worth asking, and the day's threads,
+///   with the ones running, waiting on you or newly answered marked on it.
+///   Pinned and earlier threads are a tap away at its foot. A question from
+///   the line opens a thread already asking it.
+/// - Family (for everyone with the family boards): the same, with the family's
+///   newest messages, the bat phone and the one-tap lines as its stops. The
+///   side's label carries the unread count, so new family lines are not missed
+///   from jkai's.
 ///
-/// So: an inline title, `.searchable` in the bar, and rows from the first
-/// pixel of content.
-///
-/// 2026-10-27 (John: "the chat page itself is rubbish … jkai should have
-/// quick help buttons and messaging separately"): two sides, picked at the
-/// top, rather than jkai's threads and the family chat shuffled into one list
-/// with a strip of chips over them.
-/// - jkai: "Ask jkai" for a blank thread, four quick-help buttons that start
-///   a thread already asking ("What's on today", "Plan my day"…), then the
-///   threads — pinned, today, and earlier folded away.
-/// - Family (for everyone with the family boards): the family chat's newest
-///   line and "msg family", the bat phone as a big press-and-hold button, and
-///   the one-tap lines as a list down the page. The side's label carries the
-///   unread count, so new family lines are not missed from the jkai side.
+/// Why two sides: 2026-10-27, "jkai should have quick help buttons and
+/// messaging separately". What each says is `ChatLine`'s; a search is of
+/// jkai's whole archive and answers as stops too.
 struct ThreadListScreen: View {
     @StateObject private var store = ThreadListStore()
     @EnvironmentObject private var router: Router
     @ObservedObject private var access = AccessStore.shared
     @ObservedObject private var family = FamilyMessagesStore.shared
-    /// The rows' dots: a turn running, waiting on you, something new.
+    /// The rows' marks: a turn running, waiting on you, something new.
     @ObservedObject private var live = JkaiLive.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var renaming: Conversation?
     @State private var renameDraft = ""
     @State private var deleting: Conversation?
-    /// Threads from before today, folded away until asked for. Not kept:
-    /// the list opens on today every time.
-    @State private var showEarlier = false
-    /// jkai's side or the family's. Not kept either: Chat opens on jkai,
-    /// where "Ask jkai" and the threads are.
+    /// Folds that are open. Not kept: the page opens on today every time.
+    @State private var unfolded: Set<Fold> = []
+    /// jkai's side or the family's. Not kept either: Chat opens on jkai.
     @State private var side: ChatSide = .jkai
-    /// The quick-help button whose thread is being made.
+    /// The question whose thread is being made.
     @State private var starting: String?
+    /// The day has been read, or has had long enough: until then its
+    /// questions keep their places rather than arriving under a thumb.
+    @State private var settled = false
 
-    private var showsFamily: Bool { access.familyBoards && side == .family && store.query.isEmpty }
+    // Read through `ChatDay.facts`; observed so the page redraws with them.
+    @ObservedObject private var today = TodayStore.shared
+    @ObservedObject private var tasks = FamilyTasksStore.shared
+    @ObservedObject private var forecast = FamilyForecastStore.shared
+    @ObservedObject private var corrections = JourneyCorrections.shared
+    @ObservedObject private var trips = TripStore.shared
+    @ObservedObject private var daydream = DaydreamStore.shared
+    @ObservedObject private var flows = FlowAttentionStore.shared
+    @EnvironmentObject private var games: GamesStore
+
+    /// Threads that are not on today's line.
+    private enum Fold: String { case pinned, earlier }
+
+    private var searching: Bool { !store.query.isEmpty }
+    private var showsFamily: Bool { access.familyBoards && side == .family && !searching }
 
     var body: some View {
         List {
-            if access.familyBoards && store.query.isEmpty {
+            if access.familyBoards && !searching {
                 ChatSidePicker(side: $side, unread: family.unreadCount)
-                    .srBareRow()
+                    .padding(.horizontal, SR.gutter)
+                    .padding(.vertical, 8)
+                    .srInkRow()
             }
             if showsFamily {
-                familySide
+                ChatFamilySide()
             } else {
                 jkaiSide
             }
         }
-        // Inset-grouped: on iOS 26 the sections are the rounded sheets the rest
-        // of the system uses, and the atmosphere shows round their edges.
-        .listStyle(.insetGrouped)
+        // Edge to edge: the line runs down the page's own margin, not a card's.
+        .listStyle(.plain)
+        // A row is as tall as what is in it, or the line would have gaps.
+        .environment(\.defaultMinListRowHeight, 1)
         .srGround(.quiet)
         .navigationTitle("Chat")
         // Inline, not large. A large title renders BLANK on this OS with this
@@ -78,11 +90,23 @@ struct ThreadListScreen: View {
             if !query.isEmpty { side = .jkai }
         }
         .srRefreshable {
-            if showsFamily { await family.load() } else { await store.load() }
+            if showsFamily {
+                await family.load()
+            } else {
+                await store.load()
+                await loadDay(fresh: true)
+            }
         }
         .srTabBar()
         .task { if store.conversations.isEmpty { await store.load() } }
         .task { if access.familyBoards && !family.loaded { await family.load() } }
+        // Home keeps the day fresh while it is in front; this is for Chat being
+        // opened first, or come back to.
+        .task(id: scenePhase == .background) { if scenePhase != .background { await loadDay() } }
+        .task {
+            try? await Task.sleep(for: .seconds(2.5))
+            settled = true
+        }
         // `.id(...)` is load-bearing: `ChatScreen` builds its `StateObject` in
         // `init`, and a `StateObject` is created once per VIEW IDENTITY. Pushing
         // a second thread onto the same destination without this keeps the
@@ -132,156 +156,198 @@ struct ThreadListScreen: View {
         }
     }
 
-    // MARK: - jkai
+    private func loadDay(fresh: Bool = false) async {
+        defer { settled = true }
+        let lately = HomeFacts.read.map { Date().timeIntervalSince($0) < 300 } ?? false
+        guard fresh || !lately else { return }
+        await TodayStore.shared.load(fresh: fresh)
+        await HomeFacts.loadBoards()
+    }
+
+    // MARK: - jkai's line
+
+    /// Everything on it, top to bottom.
+    private enum Row: Identifiable {
+        case write
+        case ask(ChatAsk)
+        case heading(String, earlier: Bool)
+        case thread(Conversation, earlier: Bool)
+        case fold(Fold, count: String)
+        /// Nothing where threads would be, and why.
+        case nothing(String, String?)
+        case loading
+
+        var id: String {
+            switch self {
+            case .write: return "write"
+            case .ask(let ask): return "ask-\(ask.id)"
+            case .heading(let title, _): return "heading-\(title)"
+            case .thread(let conversation, _): return conversation.id
+            case .fold(let fold, _): return "fold-\(fold.rawValue)"
+            case .nothing: return "nothing"
+            case .loading: return "loading"
+            }
+        }
+
+        /// Not today's: the line runs on to it dotted.
+        var earlier: Bool {
+            switch self {
+            case .heading(_, let earlier), .thread(_, let earlier): return earlier
+            case .fold: return true
+            default: return false
+            }
+        }
+    }
 
     @ViewBuilder
     private var jkaiSide: some View {
-        if store.query.isEmpty {
-            JkaiHelpPanel(starting: starting, new: startThread, help: startHelp)
-                .srBareRow()
+        let facts = ChatDay.facts(games: games)
+        let rows = searching ? found : line(facts)
+        let spans = LineSpan.run(later: rows.map(\.earlier))
+        if !searching {
+            SRLead(sentence: ChatLine.sentence(facts, name: ChatDay.name, live: marked), identifier: "chat-sentence")
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .srInkRow()
         }
-
-        if !store.pinned.isEmpty && store.query.isEmpty {
-            Section {
-                ForEach(store.pinned) { row($0) }
-            } header: {
-                SRSectionLabel(text: "Pinned")
-            }
-        }
-
-        // A search answers in relevance order, which dates would scramble:
-        // one section. Otherwise today's threads, open, and everything
-        // older folded under one row — the list is for picking today's
-        // conversation back up; the archive is a tap (or a search) away.
-        if store.conversations.isEmpty {
-            if store.loading {
-                HStack { Spacer(); ProgressView().tint(SR.accent); Spacer() }
-                    .srBareRow()
-                    .padding(.vertical, 24)
-            } else {
-                SREmpty(
-                    title: store.query.isEmpty ? "No threads yet" : "Nothing matches that",
-                    icon: store.query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
-                    message: store.query.isEmpty ? "Ask jkai, or pick a quick help above. Threads appear here, alongside everything that came in over WhatsApp." : nil
-                )
-                .srBareRow()
-            }
-        } else if store.query.isEmpty {
-            let groups = store.sections
-            let today = groups.first { $0.id == "today" }
-            let earlier = groups.filter { $0.id != "today" }
-            Section {
-                if let threads = today?.threads, !threads.isEmpty {
-                    ForEach(threads) { listed($0) }
-                } else {
-                    Text("Nothing yet today.")
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkMuted)
-                        .srGlassRow()
-                }
-            } header: {
-                SRSectionLabel(text: "Today", trailing: today.map { "\($0.threads.count)" })
-            }
-            if !earlier.isEmpty {
-                Section {
-                    Button {
-                        SRHaptic.select()
-                        withAnimation(.snappy) { showEarlier.toggle() }
-                    } label: {
-                        HStack {
-                            Text(showEarlier ? "Hide earlier threads" : "Earlier threads")
-                                .font(SR.Text.bodyMedium(15))
-                                .foregroundStyle(SR.ink)
-                            Spacer()
-                            Text("\(earlier.reduce(0) { $0 + $1.threads.count })\(store.hasMore ? "+" : "")")
-                                .font(SR.Text.mono())
-                                .foregroundStyle(SR.inkMuted)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(SR.inkGhost)
-                                .rotationEffect(.degrees(showEarlier ? 90 : 0))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .srGlassRow()
-                    .accessibilityIdentifier("thread-earlier")
-                }
-                if showEarlier {
-                    ForEach(earlier) { group in
-                        Section {
-                            ForEach(group.threads) { conversation in listed(conversation) }
-                        } header: {
-                            SRSectionLabel(text: group.title, trailing: "\(group.threads.count)")
-                        }
-                    }
-                }
-            }
-        } else {
-            Section {
-                ForEach(store.unpinned) { conversation in listed(conversation) }
-            } header: {
-                if !store.unpinned.isEmpty {
-                    SRSectionLabel(text: "Results", trailing: "\(store.unpinned.count)")
-                }
-            }
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            draw(row, span: spans[index]).srInkRow()
         }
         if store.loading && !store.conversations.isEmpty {
-            HStack { Spacer(); ProgressView().tint(SR.accent); Spacer() }
-                .srGlassRow().padding(.vertical, 12)
+            ProgressView().tint(SR.accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .srInkRow()
         }
     }
 
-    /// Declared `-> Void` on purpose, and not written inline.
-    ///
-    /// A closure whose whole body is `Task { … }` INFERS its return type as
-    /// `Task<(), Never>`, and coercing that into the `() -> Void` of an action
-    /// tuple crashed swift-frontend outright — a stack dump, not a diagnostic,
-    /// so the build failed with no file or line in the message. A function
-    /// with a written return type never enters that inference.
-    ///
-    /// `swiftc -parse` cannot see this. It is a type-checker crash, and
-    /// parsing resolves no types at all — which is the honest limit of the
-    /// pre-flight check and the reason the macOS job is the real gate.
-    private func startThread() {
-        SRHaptic.tap()
-        Task {
-            if let fresh = await store.create() { router.chat.append(fresh) }
+    private func line(_ facts: HomeBriefing.Facts) -> [Row] {
+        // Until the day has been read, the ones that are always worth asking.
+        let asks = settled || HomeFacts.read != nil ? ChatLine.asks(facts) : Array(ChatLine.always(facts).prefix(ChatLine.askLimit))
+        var rows: [Row] = [.write] + asks.map(Row.ask)
+        guard !store.conversations.isEmpty else {
+            rows.append(store.loading ? .loading : .nothing("No threads yet", "What you ask appears here, with whatever came in over WhatsApp"))
+            return rows
         }
-    }
+        let now = Date()
+        let moved = store.conversations.filter { $0.isListable(now: now) }.sorted {
+            ($0.movedAt ?? .distantPast) > ($1.movedAt ?? .distantPast)
+        }
+        let day = ChatLine.ordered(moved.filter { ChatLine.onTheLine($0.movedAt, state: state($0), now: now) }, state: state)
+        rows.append(.heading("Today’s threads", earlier: false))
+        rows += day.isEmpty ? [.nothing("Nothing yet today", nil)] : day.map { .thread($0, earlier: false) }
 
-    /// A new thread that opens already asking: the quick help's question is
-    /// SENT, not left in the box like Siri's — it was chosen on screen, from
-    /// words the reader can see, so there is nothing to check first.
-    private func startHelp(_ help: JkaiQuickHelp) {
-        guard starting == nil else { return }
-        SRHaptic.tap()
-        starting = help.id
-        Task {
-            if let fresh = await store.create() {
-                router.chat.append(JkaiQuickStart(conversation: fresh, prompt: help.prompt))
+        let shown = Set(day.map(\.id))
+        let pinned = store.pinned.filter { !shown.contains($0.id) }
+        if !pinned.isEmpty {
+            rows.append(.fold(.pinned, count: "\(pinned.count)"))
+            if unfolded.contains(.pinned) { rows += pinned.map { .thread($0, earlier: true) } }
+        }
+        let groups = ThreadSections.group(store.unpinned.filter { !shown.contains($0.id) }, now: now)
+        if !groups.isEmpty {
+            rows.append(.fold(.earlier, count: "\(groups.reduce(0) { $0 + $1.threads.count })\(store.hasMore ? "+" : "")"))
+            if unfolded.contains(.earlier) {
+                for group in groups {
+                    rows.append(.heading(group.title, earlier: true))
+                    rows += group.threads.map { .thread($0, earlier: true) }
+                }
             }
-            starting = nil
         }
+        return rows
     }
 
-    private func listed(_ conversation: Conversation) -> some View {
-        row(conversation)
-            // Infinite scroll rather than an "Older threads" button: a button
-            // at the end of a list is a control you have to find; the list
-            // simply continuing is what every other iPhone list does.
-            .onAppear {
-                if conversation.id == store.unpinned.last?.id { Task { await store.loadMore() } }
-            }
+    /// A search answers in relevance order, which dates would scramble: one
+    /// run, pinned or not.
+    private var found: [Row] {
+        guard !store.conversations.isEmpty else {
+            return [store.loading ? .loading : .nothing("Nothing matches that", "Try a word from the conversation itself")]
+        }
+        return [.heading("Results", earlier: false)] + store.conversations.map { .thread($0, earlier: false) }
     }
 
     @ViewBuilder
-    private func row(_ conversation: Conversation) -> some View {
-        NavigationLink(value: conversation) {
-            ThreadRow(conversation: conversation, mark: live.mark(for: conversation.id))
+    private func draw(_ row: Row, span: LineSpan) -> some View {
+        switch row {
+        case .write:
+            Button(action: startThread) {
+                ChatOpenRow(title: "Ask jkai anything", icon: "sparkle", hue: .chat, span: span, ramp: ChatInk.page)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New thread")
+            .accessibilityHint("Starts a new jkai thread")
+            .accessibilityIdentifier("thread-new")
+        case .ask(let ask):
+            question(ask, span: span)
+        case .heading(let title, _):
+            SRLineHeading(text: title, span: span, ramp: ChatInk.page)
+        case .thread(let conversation, _):
+            thread(conversation, span: span)
+        case .fold(let fold, let count):
+            folded(fold, count: count, span: span)
+        case .nothing(let title, let detail):
+            SRStopRow(stop: SRStop(mark: .ring(SR.inkGhost), title: title, detail: detail, detailLines: 3), span: span, ramp: ChatInk.page)
+                .accessibilityElement(children: .combine)
+        case .loading:
+            SRLineRow(mark: .ring(SR.inkGhost), span: span, ramp: ChatInk.page) {
+                ProgressView().tint(SR.accent)
+                Spacer(minLength: 0)
+            }
         }
-        .srGlassRow()
+    }
+
+    /// One tap asks it, in a thread of its own: the question is on screen, in
+    /// the words that are sent, so there is nothing to check first.
+    private func question(_ ask: ChatAsk, span: LineSpan) -> some View {
+        let known = settled || HomeFacts.read != nil
+        return Button {
+            start(ask)
+        } label: {
+            SRStopRow(stop: ask.stop(asking: starting == ask.id), span: span, ramp: ChatInk.page)
+                .redacted(reason: known ? [] : .placeholder)
+        }
+        .buttonStyle(.plain)
+        .disabled(starting != nil || !known)
+        .accessibilityLabel([ask.label, ask.why].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityHint("Starts a new jkai thread asking this")
+        .accessibilityIdentifier("thread-help-\(ask.id)")
+    }
+
+    private func folded(_ fold: Fold, count: String, span: LineSpan) -> some View {
+        let open = unfolded.contains(fold)
+        let title = fold == .pinned ? "Pinned" : "Earlier"
+        return Button {
+            SRHaptic.select()
+            withAnimation(.snappy) { if open { unfolded.remove(fold) } else { unfolded.insert(fold) } }
+        } label: {
+            ChatFoldRow(title: title, count: count, open: open, span: span, ramp: ChatInk.page)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title) threads, \(count)")
+        .accessibilityHint(open ? "Folds them away" : "Shows them")
+        .accessibilityIdentifier("thread-\(fold.rawValue)")
+    }
+
+    /// A button that pushes, not a `NavigationLink`: in a row of a list that
+    /// draws a chevron beside the time.
+    private func thread(_ conversation: Conversation, span: LineSpan) -> some View {
+        let state = state(conversation)
+        return Button {
+            SRHaptic.tap()
+            router.chat.append(conversation)
+        } label: {
+            SRStopRow(stop: conversation.stop(state: state), span: span, ramp: ChatInk.page)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(conversation.spoken(state: state))
         .accessibilityIdentifier("thread-\(conversation.id)")
+        // Infinite scroll rather than an "Older threads" button: a button at
+        // the end of a list is a control you have to find; the list simply
+        // continuing is what every other iPhone list does.
+        .onAppear {
+            if conversation.id == store.unpinned.last?.id { Task { await store.loadMore() } }
+        }
         // Leading swipe is the reversible one. Nothing destructive lives on a
         // swipe: a thread deleted by a thumb on the train is gone from the
         // website too, so that costs a long press and a confirmation.
@@ -313,54 +379,56 @@ struct ThreadListScreen: View {
         }
     }
 
-    // MARK: - Family
+    // MARK: - What a thread is doing
 
-    @ViewBuilder
-    private var familySide: some View {
-        // The family's chat: its newest line, and the way in.
-        VStack(spacing: 12) {
-            Button {
-                openFamily()
-            } label: {
-                FamilyThreadRow(latest: family.latestLine, at: family.lastActivityISO, unread: family.unreadCount)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("thread-family")
+    private func state(_ conversation: Conversation) -> ChatLine.State? { live.mark(for: conversation.id)?.state }
 
-            Button {
-                openFamily()
-            } label: {
-                SRButtonLabel(title: "msg family", icon: "person.2.wave.2", fill: true)
-                    .padding(.vertical, 8)
+    /// The threads with something to say for themselves, for the sentence.
+    private var marked: ChatLine.Live {
+        var out = ChatLine.Live()
+        for conversation in store.conversations {
+            let title = Conversation.clip(conversation.displayTitle, max: 40)
+            switch state(conversation) {
+            case .waiting: out.waiting.append(title)
+            case .reply: out.replies.append(title)
+            case .running: out.running.append(title)
+            case nil: break
             }
-            .srButton(.prominent)
-            .controlSize(.large)
-            .accessibilityLabel("Message the family")
-            .accessibilityIdentifier("thread-msg-family")
         }
-        .padding(14)
-        .srGlassCard(.paper)
-        .srBareRow()
+        return out
+    }
 
-        // Big, and guarded: a press and hold, not a tap.
-        BatPhoneButton(size: .large)
-            .srBareRow()
+    // MARK: - Starting one
 
-        Section {
-            FamilyQuickList(identifier: "threads-quick")
-                .srBareRow()
-        } header: {
-            SRSectionLabel(text: "Quick messages", trailing: "One tap sends")
-        } footer: {
-            Text("Each goes to everyone in the family at once. You have five seconds to undo.")
-                .font(SR.Text.secondary(12))
-                .foregroundStyle(SR.inkMuted)
+    /// Declared `-> Void` on purpose, and not written inline.
+    ///
+    /// A closure whose whole body is `Task { … }` INFERS its return type as
+    /// `Task<(), Never>`, and coercing that into the `() -> Void` of an action
+    /// tuple crashed swift-frontend outright — a stack dump, not a diagnostic,
+    /// so the build failed with no file or line in the message. A function
+    /// with a written return type never enters that inference.
+    ///
+    /// `swiftc -parse` cannot see this. It is a type-checker crash, and
+    /// parsing resolves no types at all — which is the honest limit of the
+    /// pre-flight check and the reason the macOS job is the real gate.
+    private func startThread() {
+        SRHaptic.tap()
+        Task {
+            if let fresh = await store.create() { router.chat.append(fresh) }
         }
     }
 
-    private func openFamily() {
+    /// A new thread that opens already asking.
+    private func start(_ ask: ChatAsk) {
+        guard starting == nil else { return }
         SRHaptic.tap()
-        router.chat.append(FamilyPage.messages)
+        starting = ask.id
+        Task {
+            if let fresh = await store.create() {
+                router.chat.append(JkaiQuickStart(conversation: fresh, prompt: ask.prompt))
+            }
+            starting = nil
+        }
     }
 }
 
@@ -421,222 +489,10 @@ struct ChatSidePicker: View {
     }
 }
 
-/// A quick-help button's thread: the new conversation, and what it opens
-/// asking (`ChatScreen(opening:)`).
-struct JkaiQuickHelp: Identifiable, Hashable {
-    let id: String
-    let label: String
-    let icon: String
-    let prompt: String
-
-    /// John, 2026-10-27: "Jkai should have quick help buttons".
-    static let all: [JkaiQuickHelp] = [
-        JkaiQuickHelp(id: "today", label: "What's on today", icon: "calendar",
-                      prompt: "What's on today? Go through my calendar, anything due, and what the family has on."),
-        JkaiQuickHelp(id: "messages", label: "Summarise my messages", icon: "envelope",
-                      prompt: "Summarise my recent messages — email, WhatsApp and msg family — and tell me what needs a reply."),
-        JkaiQuickHelp(id: "plan", label: "Plan my day", icon: "list.bullet.clipboard",
-                      prompt: "Help me plan the rest of my day: what is fixed, what is due, and a sensible order for everything else."),
-        JkaiQuickHelp(id: "health", label: "Ask about health", icon: "heart",
-                      prompt: "How am I doing on health today — sleep, recovery, strain and steps — and is anything worth acting on?"),
-    ]
-}
-
-/// What a quick-help button pushes: the thread it made, and its question.
+/// What a question on the line pushes: the thread it made, and what it asks.
 struct JkaiQuickStart: Hashable {
     let conversation: Conversation
     let prompt: String
-}
-
-/// The top of jkai's side: "Ask jkai" for a blank thread, then the quick
-/// help, two to a row. A quick help is a thread already asking.
-struct JkaiHelpPanel: View {
-    /// The quick help whose thread is being made, if one is.
-    let starting: String?
-    let new: () -> Void
-    let help: (JkaiQuickHelp) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button(action: new) {
-                SRButtonLabel(title: "Ask jkai", icon: "square.and.pencil", fill: true)
-                    .padding(.vertical, 8)
-            }
-            .srButton(.prominent)
-            .controlSize(.large)
-            .accessibilityLabel("New thread")
-            .accessibilityHint("Starts a new jkai thread")
-            .accessibilityIdentifier("thread-new")
-
-            SRSectionLabel(text: "Quick help")
-                .padding(.top, 4)
-                .padding(.horizontal, 4)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(JkaiQuickHelp.all) { item in
-                    tile(item)
-                }
-            }
-        }
-    }
-
-    private func tile(_ item: JkaiQuickHelp) -> some View {
-        Button {
-            help(item)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    if starting == item.id {
-                        ProgressView().tint(SR.accent)
-                    } else {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(SR.accent)
-                    }
-                }
-                .frame(height: 22)
-                .accessibilityHidden(true)
-                Text(item.label)
-                    .font(SR.Text.bodyMedium(15))
-                    .foregroundStyle(SR.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
-            .srGlassCard(.paper, interactive: true)
-            .contentShape(RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(starting != nil)
-        .accessibilityLabel(item.label)
-        .accessibilityHint("Starts a new jkai thread asking this")
-        .accessibilityIdentifier("thread-help-\(item.id)")
-    }
-}
-
-/// One thread. Title, a sub-line of provenance, and the last thing said.
-struct ThreadRow: View {
-    let conversation: Conversation
-    /// One small dot beside the time, at most (`JkaiLive`).
-    var mark: JkaiRowMark?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            // The source, as a glyph in a disc: a thread that came in over
-            // WhatsApp and one started here are different kinds of thing.
-            Image(systemName: conversation.isWhatsApp ? "phone.bubble" : "sparkle")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(conversation.isWhatsApp ? SR.good : SR.accent)
-                .frame(width: 34, height: 34)
-                .background((conversation.isWhatsApp ? SR.good : SR.accent).opacity(0.12), in: Circle())
-                .padding(.top, 2)
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                if conversation.pinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(SR.accent)
-                }
-                Text(conversation.displayTitle)
-                    .font(SR.Text.title())
-                    .foregroundStyle(SR.ink)
-                    .lineLimit(1)
-                if let tag = conversation.originTag {
-                    SRPill(text: tag, tone: SR.inkMuted)
-                }
-                Spacer(minLength: 6)
-                if let mark {
-                    Circle()
-                        .fill(mark == .running ? SR.accent : SR.accentDeep)
-                        .frame(width: 7, height: 7)
-                        .accessibilityLabel(Self.label(mark))
-                        .accessibilityIdentifier("thread-mark-\(mark.rawValue)")
-                }
-                if let updated = conversation.updatedAt {
-                    Text(shortAgo(updated))
-                        .font(SR.Text.mono())
-                        .foregroundStyle(SR.inkMuted)
-                }
-            }
-
-            // Only when it says something the title does not: a thread the
-            // site has not named yet is TITLED by its last line already.
-            if let preview = conversation.oneLinePreview,
-               Conversation.clip(preview) != conversation.displayTitle {
-                Text(preview)
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkMuted)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.leading)
-            }
-        }
-        }
-        .padding(.vertical, 6)
-        .frame(minHeight: SR.tapTarget, alignment: .leading)
-    }
-
-    private static func label(_ mark: JkaiRowMark) -> String {
-        switch mark {
-        case .running: return "jkai is working on this"
-        case .waiting: return "Waiting on you"
-        case .reply: return "New reply"
-        }
-    }
-}
-
-/// The family's chat in the thread list: the people glyph, "Family", and its
-/// latest line — "Karen: Dinner at 7?".
-struct FamilyThreadRow: View {
-    let latest: String?
-    let at: String?
-    /// Lines from other people since msg family was last open on this phone.
-    var unread = 0
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "person.2.wave.2")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(SR.accentDeep)
-                .frame(width: 34, height: 34)
-                .background(SR.accentDeep.opacity(0.12), in: Circle())
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    Text("Family")
-                        .font(SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let at {
-                        Text(shortAgo(at))
-                            .font(SR.Text.mono())
-                            .foregroundStyle(unread > 0 ? SR.accentDeep : SR.inkMuted)
-                    }
-                }
-                HStack(spacing: 8) {
-                    Text(latest ?? "msg family — one line to everyone's phone")
-                        .font(unread > 0 ? SR.Text.bodyMedium(14) : SR.Text.secondary())
-                        .foregroundStyle(unread > 0 ? SR.ink : SR.inkMuted)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if unread > 0 {
-                        Text("\(unread)")
-                            .font(SR.Text.label(12))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .frame(minWidth: 22, minHeight: 22)
-                            .background(Capsule().fill(SR.accentDeep))
-                            .accessibilityLabel("\(unread) new")
-                            .accessibilityIdentifier("thread-family-unread")
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 6)
-        .frame(minHeight: SR.tapTarget, alignment: .leading)
-        .contentShape(Rectangle())
-    }
 }
 
 /// One conversation.
@@ -679,6 +535,8 @@ struct ChatScreen: View {
     /// The server's Today, whose asks seed an empty thread when it has one.
     @ObservedObject private var serverToday = ServerToday.shared
     @ObservedObject private var live = JkaiLive.shared
+    /// For the day an empty thread's questions are about.
+    @EnvironmentObject private var games: GamesStore
     /// The desk drawer, and the turn it opened on (nil: the one being read).
     @State private var deskOpen = false
     @State private var deskFocus: String?
@@ -695,14 +553,13 @@ struct ChatScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if store.hasOlder {
                         Button {
                             Task { await store.loadOlder() }
                         } label: {
                             Text(store.loading ? "Loading…" : "Earlier turns")
-                                .font(SR.Text.label())
-                                .tracking(1.2)
+                                .font(SR.Text.title(14))
                                 .foregroundStyle(SR.accent)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -711,48 +568,12 @@ struct ChatScreen: View {
                         .disabled(store.loading)
                     }
 
-                    ForEach(store.messages) { message in
-                        ChatBubble(
-                            message: message,
-                            openDesk: { openDesk(at: message.id) },
-                            live: message.id == store.liveMessageId,
-                            speaking: speech.speakingId == message.id
-                        )
-                            .id(message.id)
-                            .onAppear { deskVisibility.onScreen.insert(message.id) }
-                            .onDisappear { deskVisibility.onScreen.remove(message.id) }
-                    }
-
-                    if !store.activity.isEmpty {
-                        TurnActivityPanel(activity: store.activity)
-                    }
-
-                    if let elsewhere = store.elsewhere {
-                        ElsewhereTurnLine(turn: elsewhere)
-                    }
-
-                    if let blocked = store.blocked {
-                        BlockedTurnCard(blocked: blocked, conversationId: conversation.id)
-                    }
-
-                    if let plan = store.plan {
-                        PlanCard(plan: plan, answering: store.answering) { decision, adjustment in
-                            atBottom = true
-                            Task { await store.answerPlan(decision, adjustment: adjustment) }
-                        }
-                    }
-
-                    if let clarify = store.clarify {
-                        ClarifyCard(gate: clarify, answering: store.answering) { answers in
-                            atBottom = true
-                            Task { await store.answerClarify(answers) }
-                        }
-                    }
+                    transcript
 
                     if showsStarters {
-                        StarterPrompts(asks: serverToday.asks) { prompt in
+                        ChatStarters(asks: ChatStarters.asks(server: serverToday.asks, day: ChatLine.asks(ChatDay.facts(games: games)))) { ask in
                             atBottom = true
-                            Task { await store.send(prompt) }
+                            Task { await store.send(ask.prompt) }
                         }
                     }
 
@@ -764,8 +585,7 @@ struct ChatScreen: View {
                     // the app having stopped.
                     Color.clear.frame(height: 1).id(bottomAnchor)
                 }
-                .padding(.horizontal, SR.gutter)
-                .padding(.top, 16)
+                .padding(.top, 8)
                 .padding(.bottom, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -945,9 +765,135 @@ struct ChatScreen: View {
                 break
             }
         }
-        // An empty thread's starters come from the server's Today, when it has one.
+        // An empty thread's questions come from the server's Today when it has
+        // one, and from the day the app knows.
         .task(id: showsStarters) {
-            if showsStarters { await serverToday.load() }
+            guard showsStarters else { return }
+            await serverToday.load()
+            if HomeFacts.read == nil { await HomeFacts.loadBoards() }
+        }
+    }
+
+    // MARK: - The transcript
+
+    /// The conversation on its rail (`ChatLine.rail`), then whatever hangs off
+    /// its last turn: one running on another device, or a card that needs you.
+    @ViewBuilder
+    private var transcript: some View {
+        let messages = store.messages, liveId = store.liveMessageId
+        let cards = waiting
+        let turns = messages.map { $0.turn(live: $0.id == liveId) }
+        let rail = ChatLine.rail(turns, after: cards.count)
+        let headed = ChatLine.headed(turns, today: Calendar.current.startOfDay(for: Date()))
+        let newest = newestAnswer
+        let pages = ChatDay.pages
+
+        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+            let previous = index > 0 ? messages[index - 1] : nil
+            let spans = rail.turns[index]
+            VStack(alignment: .leading, spacing: 0) {
+                // Something new starts here: a gap, and its day when that is
+                // not the one above.
+                if headed[index], let day = turns[index].day {
+                    dayHeading(FamilyMessageTools.dayTitle(day, now: Date()))
+                } else if index > 0, spans.first?.above == LineSpan.Length.none {
+                    Color.clear.frame(height: 14)
+                }
+                ChatBubble(
+                    message: message,
+                    spans: spans,
+                    activity: message.id == liveId ? store.activity : nil,
+                    unasked: previous.map { !$0.isUser } ?? true,
+                    next: message.id == liveId ? [] : message.next(newest: message.id == newest, pages: pages),
+                    act: { act($0, at: message.id) },
+                    speaking: speech.speakingId == message.id
+                )
+            }
+            .id(message.id)
+            .onAppear { deskVisibility.onScreen.insert(message.id) }
+            .onDisappear { deskVisibility.onScreen.remove(message.id) }
+        }
+
+        ForEach(Array(cards.enumerated()), id: \.element) { index, card in
+            ChatRailRow(mark: card == .elsewhere || card == .working ? .working : .waiting, span: rail.after[index]) { draw(card) }
+        }
+    }
+
+    /// What hangs off the last turn.
+    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify }
+
+    private var waiting: [Waiting] {
+        var out: [Waiting] = []
+        // Normally the live answer's own first row; on its own only when the
+        // answer it belongs to is not on screen yet.
+        if !store.activity.isEmpty && store.liveMessageId == nil { out.append(.working) }
+        if store.elsewhere != nil { out.append(.elsewhere) }
+        if store.blocked != nil { out.append(.blocked) }
+        if store.plan != nil { out.append(.plan) }
+        if store.clarify != nil { out.append(.clarify) }
+        return out
+    }
+
+    @ViewBuilder
+    private func draw(_ card: Waiting) -> some View {
+        switch card {
+        case .working:
+            TurnActivityPanel(activity: store.activity)
+        case .elsewhere:
+            if let elsewhere = store.elsewhere { ElsewhereTurnLine(turn: elsewhere) }
+        case .blocked:
+            if let blocked = store.blocked { BlockedTurnCard(blocked: blocked, conversationId: conversation.id) }
+        case .plan:
+            if let plan = store.plan {
+                PlanCard(plan: plan, answering: store.answering) { decision, adjustment in
+                    atBottom = true
+                    Task { await store.answerPlan(decision, adjustment: adjustment) }
+                }
+            }
+        case .clarify:
+            if let clarify = store.clarify {
+                ClarifyCard(gate: clarify, answering: store.answering) { answers in
+                    atBottom = true
+                    Task { await store.answerClarify(answers) }
+                }
+            }
+        }
+    }
+
+    /// The answer a follow-up would be about: the last thing in the thread,
+    /// with nothing running and nothing else waiting on you.
+    private var newestAnswer: String? {
+        guard !store.sending, waiting.isEmpty, let last = store.messages.last, !last.isUser else { return nil }
+        return last.id
+    }
+
+    /// "Yesterday", "Mon 30 Nov": the first piece of a day says which it was.
+    private func dayHeading(_ day: String) -> some View {
+        Text(day)
+            .font(SR.Text.label(13))
+            .foregroundStyle(SR.inkMuted)
+            .padding(.leading, ChatRailRow<EmptyView>.words)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A tap under an answer. What it says is what is sent; anything longer
+    /// than its label goes in the box to be read first.
+    private func act(_ tap: ChatNext, at id: String) {
+        switch tap.act {
+        case .send(let text):
+            guard !store.sending else { return }
+            atBottom = true
+            Task { await store.send(text) }
+        case .compose(let text):
+            askFromDesk(text)
+        case .page(let page):
+            ChatDay.open(page, router)
+        case .link(let href):
+            if let url = DeskLinks.resolve(href, origin: SiteClient.shared.origin) { openURL(url) }
+        case .desk:
+            openDesk(at: id)
         }
     }
 

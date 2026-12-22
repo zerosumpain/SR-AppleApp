@@ -269,10 +269,15 @@ On strangeramblings.com, open **/welcome** (or, for the owner, **Admin → Acces
 The **Chat** and **News** tabs are native SwiftUI, not a web view. They read
 `/api/native/*` on strangeramblings.com over a paired device token.
 
-- **Chat** — the thread ledger with search across the whole archive, paged
-  history, send, and a live SSE stream carrying tokens, reasoning and tool-step
-  summaries. Markdown and fenced code render natively; a stop button cancels the
-  turn. Attachments are listed, not composed — the phone does not upload.
+- **Chat** — opens on a sentence about the day and questions built from it
+  (`ChatLine.asks`: a late task, a raised heart rate, what is next in the
+  diary), then today's threads on the same line, with earlier ones and a search
+  of the whole archive a tap away. In a conversation, paged history, send, and a
+  live SSE stream carrying tokens, reasoning and tool-step summaries: the line
+  links the question, what jkai looked up and the answer, which ends with two or
+  three next taps. Markdown and fenced code render natively; a stop button
+  cancels the turn. The **Family** side is the family's messages, drawn the same
+  way.
 - **News** — the five desk views (top, new, best, for you, saved), source and
   heat detail, cross-wire "also on" evidence, correlation against the knowledge
   base, and all four row actions (save, keep in graph, link in note, commission
@@ -365,6 +370,15 @@ ink band, component cards). The rules every screen follows:
   go) are pure and tested on Linux; `HomeLinePage` draws. **Settings → Home**
   switches off what may come up. The bat phone is at Home's top left, where
   every other place has the house.
+- **Every other tab is drawn the same way** (2026-12-22): a sentence that
+  answers what the tab is opened for, then one line down through its stops.
+  Pictures stay where they earn it: the rings on Health, the Orbit on Family,
+  the art on Games and More. Home's own line carries on past today into your
+  body (`HomeBody`). What a page says is a pure file with tests that run on
+  Linux (`ChatLine`, `HealthLine`, `FamilyLine`, `GamesLine`, `MoreLine`);
+  `Design/SRLine.swift` draws them all. A page whose rows all exist has one path
+  behind it (`srLine`); in a `List`, where they come and go, each row draws its
+  own length (`LineSpan`).
 - **The bell is loud when it has to be:** filled, in the accent, with the
   unread count, and it rings once every five seconds until read (not with
   Reduce Motion). An unread alert at the loudest level takes the place of

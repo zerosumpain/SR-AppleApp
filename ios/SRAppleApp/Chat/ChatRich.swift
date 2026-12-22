@@ -458,7 +458,7 @@ struct ArtifactSheet<Content: View>: View {
 
 // MARK: - Sources
 
-/// "3 sources", under an answer. One line; the list is a tap away.
+/// "3 sources", with what an answer looked up. One line; the list is a tap away.
 struct SourcesLine: View {
     let sources: [ChatSource]
     @State private var open = false
@@ -471,12 +471,12 @@ struct SourcesLine: View {
             HStack(spacing: 6) {
                 Image(systemName: "text.book.closed").font(.system(size: 11))
                 Text(sources.count == 1 ? "1 source" : "\(sources.count) sources")
-                    .font(SR.Text.label())
-                    .tracking(1)
+                    .font(SR.Text.title(14))
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
             }
             .foregroundStyle(SR.accent)
-            .frame(minHeight: 32)
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $open) {
@@ -528,107 +528,5 @@ private struct SourceRow: View {
         } else {
             content
         }
-    }
-}
-
-// MARK: - Folded steps
-
-/// "4 steps", folded. What ran is there for whoever wants it, and out of the
-/// way of whoever wanted the answer.
-struct FoldedSteps: View {
-    let steps: [ToolStep]
-    @State private var open = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(label)
-                        .font(SR.Text.label())
-                        .tracking(1)
-                    if steps.contains(where: \.failed) {
-                        Image(systemName: "exclamationmark.circle")
-                            .font(.system(size: 11))
-                            .foregroundStyle(SR.error)
-                    }
-                }
-                .foregroundStyle(SR.inkMuted)
-                .frame(minHeight: 32)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(open ? "Hide steps" : "Show \(label)")
-
-            if open { ToolStepList(steps: steps) }
-        }
-    }
-
-    private var label: String { steps.count == 1 ? "1 step" : "\(steps.count) steps" }
-}
-
-// MARK: - An empty thread
-
-/// Ways in, on a thread with nothing in it. The server's Today asks when it
-/// has them (`ServerToday`: the web's own starters, built from what is
-/// waiting), else the four below, the web's older fixed ones. One tap sends.
-///
-/// Rows of text, not tiles. The web shows them as a hero because a desk has a
-/// screen to fill; a phone has the keyboard coming up under them.
-struct StarterPrompts: View {
-    var asks: [PanelAsk] = []
-    let send: (String) -> Void
-
-    struct Prompt: Identifiable {
-        let label: String
-        let icon: String
-        let text: String
-        var id: String { label }
-    }
-
-    static let prompts: [Prompt] = [
-        Prompt(label: "Check the house", icon: "house", text: "Give me a quick status of my home — is everything secure, and is anything off or needing attention?"),
-        Prompt(label: "Today's health", icon: "heart", text: "Summarise my health data for today — sleep, recovery and strain."),
-        Prompt(label: "What's running?", icon: "bolt", text: "What workflows and scheduled tasks do I have running right now?"),
-        Prompt(label: "What can you do?", icon: "sparkle", text: "What can you help me with? Give me a short tour of your capabilities."),
-    ]
-
-    private var shown: [Prompt] {
-        guard !asks.isEmpty else { return Self.prompts }
-        return asks.prefix(4).map { Prompt(label: $0.label, icon: "sparkle", text: $0.detail) }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            SRLabel(text: "Start with")
-                .padding(.bottom, 6)
-            ForEach(shown) { prompt in
-                Button {
-                    SRHaptic.tap()
-                    send(prompt.text)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: prompt.icon)
-                            .font(.system(size: 14))
-                            .foregroundStyle(SR.accent)
-                            .frame(width: 22)
-                        Text(prompt.label)
-                            .font(SR.Text.body())
-                            .foregroundStyle(SR.ink)
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(SR.inkMuted)
-                    }
-                    .frame(minHeight: SR.tapTarget)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(prompt.text)
-            }
-        }
-        .padding(.top, 24)
     }
 }

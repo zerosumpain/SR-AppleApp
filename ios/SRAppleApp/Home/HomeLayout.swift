@@ -197,8 +197,8 @@ enum HomeTileKind: String, CaseIterable, Identifiable, Codable {
     /// What it brings up, for Settings → Home.
     var bringsUp: String {
         switch self {
-        case .health: return "Readiness, last night and your rings, in the line at the top"
-        case .steps: return "Your steps so far, in the line at the top"
+        case .health: return "Readiness and last night at the top; sleep, recovery, rings and training at the foot"
+        case .steps: return "Your steps so far, at the top and at the foot"
         case .diary: return "What is next, and when to leave for it"
         case .moves: return "Who is about to set off or get home"
         case .trips: return "The next stop, or the days until you go"

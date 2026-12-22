@@ -84,79 +84,49 @@ extension ISO8601DateFormatter {
     }()
 }
 
-/// "Out on a route" on the Family tab: each live walk this phone may follow.
-struct LiveWalksCard: View {
-    @ObservedObject var store: LiveWalksStore
+/// "Out on a route" on the Family tab's line: each live walk this phone may
+/// follow.
+struct LiveWalkStops: View {
+    let walks: [LiveWalk]
 
     var body: some View {
-        if !store.walks.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                SRSectionLabel(text: "Out on a route", trailing: "\(store.walks.count)")
-                    .padding(.horizontal, 4)
-                VStack(spacing: 0) {
-                    ForEach(store.walks) { w in
-                        NavigationLink(value: LiveWalkRef(id: w.id, title: "\(w.name) · \(w.routeName)")) {
-                            HStack(spacing: 12) {
-                                Image(systemName: Sport.icon(w.sport))
-                                    .foregroundStyle(SR.accent)
-                                    .frame(width: 26)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(w.name) · \(w.routeName)").font(SR.Text.title()).foregroundStyle(SR.ink)
-                                    Text(w.line).font(SR.Text.mono(13)).foregroundStyle(SR.inkSecondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(SR.inkMuted)
-                            }
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 14)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("live-walk-\(w.id)")
-                    }
-                }
-                .srGlassCard(.paper)
+        ForEach(walks) { w in
+            NavigationLink(value: LiveWalkRef(id: w.id, title: "\(w.name) · \(w.routeName)")) {
+                SRStopRow(stop: SRStop(mark: .symbol(Sport.icon(w.sport), .steps), title: "\(w.name) is out on \(w.routeName)",
+                                       detail: w.line, titleLines: 2, detailLines: 2))
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("Follows them on the map")
+            .accessibilityIdentifier("live-walk-\(w.id)")
         }
     }
 }
 
-/// "Routes sent to you" on the Family tab: a route the owner sent this phone,
-/// ready to follow — and to share live, like any other.
-struct RouteGiftsCard: View {
+/// Routes the owner sent this phone, ready to follow, and to share live like
+/// any other.
+struct RouteGiftStops: View {
     @ObservedObject var store: RouteGiftsStore
     @State private var following: PlannedRouteDetail?
 
     var body: some View {
-        if !store.gifts.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                SRSectionLabel(text: "Routes sent to you", trailing: "\(store.gifts.count)")
-                    .padding(.horizontal, 4)
-                VStack(spacing: 0) {
-                    ForEach(store.gifts) { g in
-                        HStack(spacing: 12) {
-                            Image(systemName: Sport.icon(g.route.sport)).foregroundStyle(SR.accent).frame(width: 26)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(g.route.name).font(SR.Text.title()).foregroundStyle(SR.ink)
-                                Text(g.route.summaryLine).font(SR.Text.mono(13)).foregroundStyle(SR.inkSecondary)
-                            }
-                            Spacer()
-                            Button("Follow") { following = g.route }
-                                .srButton(.regular)
-                                .accessibilityIdentifier("gift-follow-\(g.id)")
-                        }
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 14)
-                        .contextMenu {
-                            Button(role: .destructive) { Task { await store.dismiss(g.id) } } label: {
-                                Label("Remove", systemImage: "trash")
-                            }
-                        }
+        VStack(spacing: 0) {
+            ForEach(store.gifts) { g in
+                SRLineRow(mark: .symbol(Sport.icon(g.route.sport), .trips)) {
+                    HStack(spacing: 13) {
+                        SRStopWords(title: g.route.name, detail: "Sent to you, \(g.route.summaryLine)", titleLines: 2, detailLines: 2)
+                        Spacer(minLength: 0)
+                        Button("Follow") { following = g.route }
+                            .srButton(.regular)
+                            .accessibilityIdentifier("gift-follow-\(g.id)")
                     }
                 }
-                .srGlassCard(.paper)
+                .contextMenu {
+                    Button(role: .destructive) { Task { await store.dismiss(g.id) } } label: {
+                        Label("Remove", systemImage: "trash")
+                    }
+                }
             }
-            .fullScreenCover(item: $following) { FollowRouteScreen(detail: $0) }
         }
+        .fullScreenCover(item: $following) { FollowRouteScreen(detail: $0) }
     }
 }

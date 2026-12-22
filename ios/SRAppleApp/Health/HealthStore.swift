@@ -8,16 +8,24 @@ import Combine
 /// four chances to fail differently.
 @MainActor
 final class HealthStore: ObservableObject {
+    /// One answer for Home's tail and the Health tab: whichever asks first,
+    /// the other opens on figures rather than on a spinner.
+    static let shared = HealthStore()
+
     @Published private(set) var summary: HealthSummary?
     @Published private(set) var loading = false
     @Published private(set) var unavailable = false
     @Published var message: String?
 
     private let client = SiteClient.shared
+    private let reading = SharedRead()
 
     func load(fresh: Bool = false) async {
         guard AccessStore.ownerSite else { return }
-        guard !loading else { return }
+        await reading.join(again: fresh) { await self.read(fresh: fresh) }
+    }
+
+    private func read(fresh: Bool) async {
         loading = true
         defer { loading = false }
         do {

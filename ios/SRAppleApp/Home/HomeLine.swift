@@ -11,25 +11,6 @@ import Foundation
 // Foundation only and pure, so every rule is a unit test the Linux harness
 // runs (`scripts/home-check.sh`).
 
-/// The top of Home, in words: "Good afternoon, Alex. You're primed at 72 after
-/// 7h 24m asleep, with 8,412 steps so far."
-struct HomeSentence: Equatable {
-    enum Weight: Equatable { case plain, strong, good, bad }
-
-    struct Run: Equatable {
-        let text: String
-        let weight: Weight
-
-        init(_ text: String, _ weight: Weight = .plain) {
-            self.text = text
-            self.weight = weight
-        }
-    }
-
-    let runs: [Run]
-    var spoken: String { runs.map(\.text).joined() }
-}
-
 /// One stop on the line.
 struct HomeStop: Equatable, Identifiable {
     enum When: Equatable {
@@ -86,42 +67,42 @@ enum HomeLine {
 
     /// `quiet`: nothing on the line today. `shows` is the reader's switches.
     static func sentence(_ f: HomeBriefing.Facts, name: String?, household: Household?, quiet: Bool,
-                         shows: (HomeInsight.Source) -> Bool = { _ in true }) -> HomeSentence {
+                         shows: (HomeInsight.Source) -> Bool = { _ in true }) -> LineSentence {
         let hour = self.hour(f)
         let part = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
         let first = name?.split(separator: " ").first.map(String.init)
-        let greeting = HomeSentence.Run(first.map { "\(part), \($0)." } ?? "\(part).")
+        let greeting = LineSentence.Run(first.map { "\(part), \($0)." } ?? "\(part).")
         let evening = hour >= 18 || hour < 5
         if evening, quiet, let settled = settled(f, household, shows: shows) {
-            return HomeSentence(runs: [greeting, .init(" ")] + settled)
+            return LineSentence(runs: [greeting, .init(" ")] + settled)
         }
         let body = you(f, shows: shows) ?? whereabouts(household)
-        return HomeSentence(runs: body.map { [greeting, .init(" ")] + $0 } ?? [greeting])
+        return LineSentence(runs: body.map { [greeting, .init(" ")] + $0 } ?? [greeting])
     }
 
     /// The end of a quiet day. Only when everybody sharing is home, and it
     /// never speaks for somebody who is not sharing.
     private static func settled(_ f: HomeBriefing.Facts, _ household: Household?,
-                                shows: (HomeInsight.Source) -> Bool) -> [HomeSentence.Run]? {
+                                shows: (HomeInsight.Source) -> Bool) -> [LineSentence.Run]? {
         guard let h = household, h.sharing >= 2, h.home == h.sharing else { return nil }
-        let who = HomeSentence.Run(h.missing == 0 ? "Everyone is home" : "Everyone sharing is home", .strong)
-        guard shows(.rings), ringsClosed(f) else { return [who, .init(" and nothing needs you.")] }
+        let who = LineSentence.Run(h.missing == 0 ? "Everyone is home" : "Everyone sharing is home", .strong)
+        guard shows(.rings), ringsClosed(f.rings) else { return [who, .init(" and nothing needs you.")] }
         return [who, .init(", nothing needs you, and "), .init("your rings are closed", .good), .init(".")]
     }
 
     /// You, in one sentence: readiness, last night and today's steps, or as
     /// much of that as this phone knows.
-    private static func you(_ f: HomeBriefing.Facts, shows: (HomeInsight.Source) -> Bool) -> [HomeSentence.Run]? {
+    private static func you(_ f: HomeBriefing.Facts, shows: (HomeInsight.Source) -> Bool) -> [LineSentence.Run]? {
         let readiness = shows(.readiness) ? f.readiness : nil
         let night = shows(.sleep) ? f.vitals.first { $0.key == "sleep" && $0.value > 0 }?.shown : nil
         let mine = f.steps.first(where: \.me)?.steps ?? 0
-        let steps: HomeSentence.Run? = shows(.steps) && mine >= stepsWorthSaying
+        let steps: LineSentence.Run? = shows(.steps) && mine >= stepsWorthSaying
             ? .init("\(HomeBriefing.grouped(mine)) steps", .strong) : nil
 
         if let readiness {
             let score = Int(readiness.score.rounded())
             let label = readiness.label.lowercased()
-            var runs: [HomeSentence.Run] = label == "primed"
+            var runs: [LineSentence.Run] = label == "primed"
                 ? [.init("You’re "), .init("primed at \(score)", .good)]
                 : [.init("Readiness is "), .init("\(score)", score < 40 ? .bad : .strong)]
             if let night { runs += [.init(" after "), .init(night, .strong), .init(" asleep")] }
@@ -132,28 +113,36 @@ enum HomeLine {
             guard let steps else { return [.init("You slept "), .init(night, .strong), .init(".")] }
             return [.init("You slept "), .init(night, .strong), .init(" and have walked "), steps, .init(" so far.")]
         }
-        let ring = shows(.rings) ? moveRing(f) : nil
-        if let steps {
-            return [.init("You’ve walked "), steps, .init(" so far")] + (ring.map { [.init(" and ")] + $0 } ?? []) + [.init(".")]
-        }
-        return ring.map { [HomeSentence.Run($0[0].text.uppercasedFirst)] + $0.dropFirst() + [.init(".")] }
+        return moving(shows(.rings) ? f.rings : [], steps: shows(.steps) ? mine : 0)
     }
 
-    /// "your Move ring is 64% there", from a phone with rings and no site.
-    private static func moveRing(_ f: HomeBriefing.Facts) -> [HomeSentence.Run]? {
-        guard let move = f.rings.first(where: { $0.key == "move" }), move.goal > 0 else { return nil }
-        if ringsClosed(f) { return [.init("your rings are "), .init("all closed", .good)] }
+    /// From a phone with no site behind it: how far you have walked, and how
+    /// the Move ring is getting on. Nil with neither. Health opens on it too.
+    static func moving(_ rings: [HomeBriefing.Ring], steps: Int) -> [LineSentence.Run]? {
+        let ring = moveRing(rings)
+        guard steps >= stepsWorthSaying else {
+            return ring.map { [LineSentence.Run($0[0].text.uppercasedFirst, $0[0].weight)] + $0.dropFirst() + [.init(".")] }
+        }
+        var runs: [LineSentence.Run] = [.init("You’ve walked "), .init("\(HomeBriefing.grouped(steps)) steps", .strong), .init(" so far")]
+        if let ring { runs += [.init(" and ")] + ring }
+        return runs + [.init(".")]
+    }
+
+    /// "your Move ring is 64% there".
+    private static func moveRing(_ rings: [HomeBriefing.Ring]) -> [LineSentence.Run]? {
+        guard let move = rings.first(where: { $0.key == "move" }), move.goal > 0 else { return nil }
+        if ringsClosed(rings) { return [.init("your rings are "), .init("all closed", .good)] }
         if move.fraction >= 1 { return [.init("your Move ring is "), .init("closed", .good)] }
         return [.init("your Move ring is "), .init("\(Int((move.fraction * 100).rounded(.down)))% there", .strong)]
     }
 
-    private static func ringsClosed(_ f: HomeBriefing.Facts) -> Bool {
-        let rings = f.rings.filter { $0.goal > 0 }
+    private static func ringsClosed(_ all: [HomeBriefing.Ring]) -> Bool {
+        let rings = all.filter { $0.goal > 0 }
         return rings.contains { $0.key == "move" } && rings.allSatisfy { $0.fraction >= 1 }
     }
 
     /// Nothing known about you: the family, then.
-    private static func whereabouts(_ household: Household?) -> [HomeSentence.Run]? {
+    private static func whereabouts(_ household: Household?) -> [LineSentence.Run]? {
         guard let h = household, h.sharing > 0 else { return nil }
         switch h.out.count {
         case 0:
@@ -388,7 +377,7 @@ enum HomeLine {
         return calendar
     }
 
-    private static func hour(_ f: HomeBriefing.Facts) -> Int { calendar(f).component(.hour, from: f.now) }
+    static func hour(_ f: HomeBriefing.Facts) -> Int { calendar(f).component(.hour, from: f.now) }
 
     private static func isTomorrow(_ date: Date, _ f: HomeBriefing.Facts, _ calendar: Calendar) -> Bool {
         calendar.date(byAdding: .day, value: 1, to: f.now).map { calendar.isDate(date, inSameDayAs: $0) } ?? false
@@ -397,6 +386,6 @@ enum HomeLine {
     private static func clock(_ date: Date, _ f: HomeBriefing.Facts) -> String { HomeBriefing.clock(date, f.zone) }
 }
 
-private extension String {
+extension String {
     var uppercasedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

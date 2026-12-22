@@ -5,6 +5,32 @@ import XCTest
 /// rows pack — and the family pictures' geometry.
 final class HomeTests: XCTestCase {
 
+    // MARK: - Whose figures
+
+    /// The stores are kept from page to page, so the owner looking at the app
+    /// as Sam still holds their own sleep and news. Neither is Sam's to see.
+    @MainActor func testTheOwnersFiguresAreNobodyElses() throws {
+        try XCTSkipIf(SRDemo.isShowcase, "the -SRDemo harness is on for the whole process")
+        XCTAssertFalse(AccessStore.ownerSite, "the tests’ phone is not the owner’s")
+        let health = try JSONDecoder().decode(TodayHealth.self, from: Data(#"""
+        {"isMock": false, "strap": "", "generatedAt": "2026-12-22T08:00:00Z",
+         "readiness": {"score": 72, "label": "Primed", "recommendation": "Go"},
+         "figures": [{"key": "recovery", "label": "Recovery", "value": 64, "unit": "%", "display": "64", "caption": "today"},
+                     {"key": "sleep", "label": "Sleep", "value": 7.4, "unit": "h", "display": "7h 24m", "caption": "last night"}]}
+        """#.utf8))
+        let news = try JSONDecoder().decode(TodayNews.self, from: Data(#"""
+        {"updatedAt": null, "unseen": 4, "stories": [{"key": "a", "title": "A story", "sourceLabel": "BBC", "url": null, "heat": null}]}
+        """#.utf8))
+        let facts = HomeFacts.gather(now: Date(), health: health, rings: nil, news: news, household: nil,
+                                     flows: FlowAttentionStore.shared, games: GamesStore())
+        XCTAssertNil(facts.readiness)
+        XCTAssertTrue(facts.vitals.isEmpty)
+        XCTAssertEqual(facts.newsUnseen, 0)
+        XCTAssertNil(facts.topStory)
+        XCTAssertTrue(facts.failingFlows.isEmpty)
+        XCTAssertTrue(HomeFacts.body(.init(), health: health, facts: facts).figures.isEmpty)
+    }
+
     // MARK: - Which tiles exist
 
     func testTheOwnerHasEveryTile() {

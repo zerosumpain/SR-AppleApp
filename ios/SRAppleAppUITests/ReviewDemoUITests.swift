@@ -62,7 +62,7 @@ final class ReviewDemoUITests: XCTestCase {
         // Chat: a message gets a canned reply.
         XCTAssertTrue(app.openTab("Chat"))
         let thread = byId(app, "thread-demo-thread-training")
-        XCTAssertTrue(thread.waitForExistence(timeout: 15), "no demo threads")
+        XCTAssertTrue(app.scrollDown(to: thread), "no demo threads")
         thread.tap()
         let composer = byId(app, "chat-composer")
         XCTAssertTrue(composer.waitForExistence(timeout: 15))

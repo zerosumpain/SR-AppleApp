@@ -141,6 +141,27 @@ final class FamilyTests: XCTestCase {
         return try person(#"{"subject":"\#(name.lowercased())","name":"\#(name)","self":\#(isSelf),"status":"\#(status)","line":"\#(line)","batteryPct":80,"lastSeenAt":"2026-09-27T08:10:00Z","position":{"lat":\#(lat),"lon":\#(lon),"at":"2026-09-27T08:10:00Z"},"today":null\#(walk)}"#)
     }
 
+    /// The Family page's sentence, from the words the site sends.
+    @MainActor func testTheFamilysSentenceInTheSitesOwnWords() throws {
+        func ago(_ minutes: Double) -> String { ISO8601DateFormatter().string(from: Date().addingTimeInterval(-minutes * 60)) }
+        func one(_ name: String, _ line: String, _ status: String, _ minutes: Double, me: Bool = false, at lat: Double) -> String {
+            #"{"subject":"\#(name.lowercased())","name":"\#(name)","self":\#(me),"status":"\#(status)","line":"\#(line)","batteryPct":80,"lastSeenAt":"\#(ago(minutes))","position":{"lat":\#(lat),"lon":0,"at":"\#(ago(minutes))"},"today":null}"#
+        }
+        func said(_ people: [String]) throws -> String {
+            let json = #"{"generatedAt":"2026-12-22T09:00:00Z","viewer":"owner","people":[\#(people.joined(separator: ","))]}"#
+            return FamilyLine.sentence(FamilyLine.places(try JSONDecoder().decode(HouseholdView.self, from: Data(json.utf8)))).spoken
+        }
+        let alex = one("Alex", "At home · location just now", "home", 1, me: true, at: 51)
+        // Half an hour without a word is "unknown" to the site. A phone lying
+        // still sends nothing: under two hours it is taken to be there yet.
+        XCTAssertEqual(try said([alex, one("Sam", "Last at home · location 47m ago", "unknown", 47, at: 51)]), "Everyone is home.")
+        XCTAssertEqual(try said([alex, one("Sam", "Last at School · location 1h ago", "unknown", 70, at: 52)]), "Sam is at School. You’re home.")
+        XCTAssertEqual(try said([alex, one("Sam", "Last at home · location 9h ago", "unknown", 540, at: 51)]), "Sam was last at home. You’re home.")
+        XCTAssertEqual(try said([alex, one("Sam", "2.5 km from home · location 12m ago", "out", 12, at: 52)]), "Sam is 2.5 km from home. You’re home.")
+        XCTAssertEqual(try said([alex, one("Sam", "Last 4 km from home · location 3h ago", "unknown", 180, at: 52)]),
+                       "Sam was last 4 km from home. You’re home.")
+    }
+
     func testTheSitesPlaceIsReadFromTheLine() throws {
         XCTAssertEqual(try at("Sam", "At School · seen 6m ago").placeName, "School")
         XCTAssertEqual(try at("Alex", "Bethesda Terrace · seen 2m ago").placeName, "Bethesda Terrace")
@@ -148,6 +169,9 @@ final class FamilyTests: XCTestCase {
         XCTAssertEqual(try at("Kit", "Last at The Reservoir · 2h ago", status: "unknown").placeName, "The Reservoir")
         XCTAssertNil(try at("Pat", "Not sharing their location.", status: "off").placeName)
         XCTAssertEqual(try at("Sam", "At School · seen 6m ago").seenLine, "Seen 6m ago")
+        // Nowhere the site has a name for, now and a while ago.
+        XCTAssertEqual(try at("Sam", "2.5 km from home · location 12m ago").placeName, "2.5 km from home")
+        XCTAssertEqual(try at("Kit", "Last 4 km from home · location 3h ago", status: "unknown").placeName, "4 km from home")
     }
 
     func testTheDemoHouseholdGroupsYouFirstThenHome() {

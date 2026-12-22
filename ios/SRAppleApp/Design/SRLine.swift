@@ -1,0 +1,529 @@
+import SwiftUI
+
+// The app's one shape, drawn (John, 2026-12-22, of Home: "i want the same
+// design system approach to flow through"): a sentence at the top of a page,
+// and one line running down through its stops. What each page says is decided
+// in pure code (`LineModel.swift` and the page's own file); these views only
+// draw it, so a stop on Chat or Health is the stop Home draws, to the point.
+//
+// The line itself is drawn one of two ways. A page whose rows are all there
+// has one path, through where every mark really landed (`srLine`). A list or a
+// transcript makes and drops its rows as it scrolls, so there each row draws
+// its own length and they meet edge to edge (`LineSpan`).
+
+// MARK: - The sentence
+
+/// The top of a page in words, wrapping as one sentence.
+struct SRLead: View {
+    let sentence: LineSentence
+    let identifier: String
+    var size: CGFloat = 25
+
+    var body: some View {
+        words
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(sentence.spoken)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(identifier)
+    }
+
+    private var words: Text {
+        sentence.runs.reduce(Text(verbatim: "")) { text, run in
+            text + Text(verbatim: run.text)
+                .font(SRType.rounded(size, run.weight == .plain ? .semibold : .heavy, .title2))
+                .foregroundColor(Self.colour(run.weight))
+        }
+    }
+
+    private static func colour(_ weight: LineSentence.Weight) -> Color {
+        switch weight {
+        case .plain: return SR.inkSecondary
+        case .strong: return SR.ink
+        case .good: return SR.good
+        case .bad: return SR.error
+        }
+    }
+}
+
+// MARK: - A stop
+
+/// Where a stop sits on the line, drawn.
+enum SRStopMark {
+    /// Something that is happening, or waiting.
+    case dot(Color)
+    /// Not today, or nothing to do.
+    case ring(Color)
+    /// A place that is always there: its own symbol on its own colour.
+    case symbol(String, SR.Hue)
+    /// Today's rings, as far round as each has got.
+    case goals([Double])
+    /// Somebody's.
+    case face(id: String, subject: String?, name: String, faces: FamilyFaces)
+}
+
+struct SRStopMarkView: View {
+    let mark: SRStopMark
+
+    var body: some View {
+        switch mark {
+        case .dot(let colour):
+            Circle()
+                .fill(colour)
+                .overlay(Circle().stroke(SR.paper, lineWidth: 2.5))
+                .frame(width: 18, height: 18)
+                .accessibilityHidden(true)
+        case .ring(let colour):
+            Circle()
+                .fill(SR.paper)
+                .overlay(Circle().strokeBorder(colour, lineWidth: 4))
+                .frame(width: 18, height: 18)
+                .accessibilityHidden(true)
+        case .symbol(let name, let hue):
+            Image(systemName: name)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(hue.onFill)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(hue.gradient))
+                .overlay(Circle().stroke(SR.paper, lineWidth: 1.5))
+                .accessibilityHidden(true)
+        case .goals(let shares):
+            SRGoalRings(shares: shares)
+                .frame(width: 30, height: 30)
+        case .face(let id, let subject, let name, let faces):
+            FamilyFace(subject: subject, id: id, name: name, size: 28, faces: faces)
+        }
+    }
+}
+
+/// Today's rings small enough to be a mark: outermost first, as they nest.
+struct SRGoalRings: View {
+    let shares: [Double]
+
+    /// Move, Exercise, Stand, wherever they are drawn on paper.
+    static var tints: [Color] { [SR.Hue.move.base, SR.Hue.steps.base, SR.Hue.trips.base] }
+
+    var body: some View {
+        Canvas { context, size in
+            let tints = Self.tints
+            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(SR.paper))
+            for (index, share) in shares.prefix(3).enumerated() {
+                let radius = min(size.width, size.height) / 2 - 2 - CGFloat(index) * 4.4
+                let centre = CGPoint(x: size.width / 2, y: size.height / 2)
+                let whole = Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
+                context.stroke(whole, with: .color(tints[index].opacity(0.22)), lineWidth: 3.2)
+                guard share > 0.01 else { continue }
+                var done = Path()
+                done.addArc(center: centre, radius: radius, startAngle: .degrees(-90),
+                            endAngle: .degrees(-90 + 360 * min(1, share)), clockwise: false)
+                context.stroke(done, with: .color(tints[index]), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A stop's tiny picture, under its figure.
+struct SRTrend: View {
+    let trend: LineTrend
+    let colour: Color
+
+    var body: some View {
+        Canvas { context, size in
+            switch trend {
+            case .days(let values):
+                let points = LineTrend.points(values, in: size, inset: 2.5)
+                guard let first = points.first, let last = points.last else { return }
+                var path = Path()
+                path.move(to: first)
+                for point in points.dropFirst() { path.addLine(to: point) }
+                context.stroke(path, with: .color(colour.opacity(0.55)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(colour))
+            case .bars(let values):
+                let bars = LineTrend.bars(values, in: size)
+                for (index, bar) in bars.enumerated() {
+                    context.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(index == bars.count - 1 ? colour : colour.opacity(0.4)))
+                }
+            case .goals(let shares):
+                for (index, share) in shares.prefix(3).enumerated() {
+                    let track = CGRect(x: 0, y: CGFloat(index) * 5.5, width: size.width, height: 3)
+                    let tint = SRGoalRings.tints[index]
+                    context.fill(Path(roundedRect: track, cornerRadius: 1.5), with: .color(tint.opacity(0.22)))
+                    let done = CGRect(x: 0, y: track.minY, width: max(3, track.width * min(1, max(0, share))), height: 3)
+                    context.fill(Path(roundedRect: done, cornerRadius: 1.5), with: .color(tint))
+                }
+            }
+        }
+        .frame(width: 56, height: 15)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One stop, in the words and colours it is drawn with. A page keeps its own
+/// pure model of what its stops are; this is only how one looks.
+struct SRStop {
+    let mark: SRStopMark
+    let title: String
+    /// A small symbol after the title: a pinned thread's pin.
+    var badge: String? = nil
+    var detail: String? = nil
+    /// At the right: "16:32", "Late", "52 bpm".
+    var figure: String? = nil
+    var figureColour: Color = SR.ink
+    var trend: LineTrend? = nil
+    var trendColour: Color = SR.accent
+    /// Lines the title and the detail may each run to.
+    var titleLines = 1
+    var detailLines = 1
+    /// Not today: the line runs to it dotted.
+    var later = false
+    /// The colour the line has turned by here; nil leaves it to the page's ramp.
+    var tint: Color? = nil
+}
+
+enum SRLine {
+    /// How far in from the edge the line runs.
+    static let rail: CGFloat = 38
+    /// Where the words beside it start.
+    static let words: CGFloat = rail + 28
+    /// The page's right-hand edge.
+    static let trailing: CGFloat = 24
+}
+
+/// A stop, drawn: its mark on the line, what it is, a word more, and a figure
+/// with its trend. Not a button: the page wraps it in whatever a tap does, in
+/// the `.plain` style, because a press style that shrinks the row pulls its
+/// mark off the line.
+struct SRStopRow: View {
+    let stop: SRStop
+    var span: LineSpan? = nil
+    var ramp: [Color] = []
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var large: Bool { typeSize.isAccessibilitySize }
+
+    var body: some View {
+        SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp) {
+            HStack(spacing: 13) {
+                VStack(alignment: .leading, spacing: 1) {
+                    SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
+                                titleLines: stop.titleLines, detailLines: stop.detailLines)
+                    // No room beside the title at the largest sizes: under it.
+                    if large { figure }
+                }
+                Spacer(minLength: 0)
+                if !large, stop.figure != nil || stop.trend != nil {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        figure
+                        if let trend = stop.trend { SRTrend(trend: trend, colour: stop.trendColour) }
+                    }
+                    .layoutPriority(1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var figure: some View {
+        if let text = stop.figure {
+            Text(text)
+                .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
+                .foregroundStyle(stop.figureColour)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+}
+
+/// A stop's words: what it is, and a line more. Its own view for the rows with
+/// something other than a figure at the end (faces, a countdown, a chart).
+struct SRStopWords: View {
+    let title: String
+    var badge: String? = nil
+    var detail: String? = nil
+    var titleLines = 1
+    var detailLines = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 1) {
+            heading
+                .font(SRType.rounded(17, .bold, .headline))
+                .foregroundStyle(SR.ink)
+                .lineLimit(large ? max(3, titleLines) : titleLines)
+            if let detail {
+                Text(detail)
+                    .font(SR.Text.secondary(14))
+                    .foregroundStyle(SR.inkSecondary)
+                    .lineLimit(large ? max(3, detailLines) : detailLines)
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var heading: Text {
+        guard let badge else { return Text(verbatim: title) }
+        return Text(verbatim: title + " ")
+            + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
+    }
+}
+
+/// An answer under a sentence or a stop: "See the alert", "Join".
+struct SRAnswer: View {
+    let title: String
+    var ink: Color = SR.ink
+    var fill: Color = SR.surface
+    var busy = false
+
+    var body: some View {
+        Text(title)
+            .font(SR.Text.title(16))
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small).tint(ink) } }
+            .padding(.horizontal, 20)
+            .frame(minHeight: SR.tapTarget)
+            .background(Capsule().fill(fill))
+            .contentShape(Capsule())
+    }
+}
+
+/// Anything beside the line: a mark, and `content` where a stop's words go.
+struct SRLineRow<Content: View>: View {
+    let mark: SRStopMark?
+    var later = false
+    var tint: Color? = nil
+    /// Set where rows draw their own length of the line.
+    var span: LineSpan? = nil
+    var ramp: [Color] = []
+    var alignment: VerticalAlignment = .center
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 60
+
+    var body: some View {
+        HStack(alignment: alignment, spacing: 13) {
+            Group {
+                if let mark { SRStopMarkView(mark: mark) } else { Color.clear }
+            }
+            .frame(width: 30, height: 30)
+            .anchorPreference(key: SRLineAnchors.self, value: .center) { anchor in
+                mark == nil ? [] : [.init(anchor: anchor, later: later, tint: tint)]
+            }
+            content
+        }
+        .padding(.leading, SRLine.rail - 15)
+        .padding(.trailing, SRLine.trailing)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: mark == nil ? nil : height, alignment: .leading)
+        .transformAnchorPreference(key: SRLineAnchors.self, value: .top) { points, top in
+            for index in points.indices { points[index].top = top }
+        }
+        .modifier(SRSpanBehind(span: span, ramp: ramp))
+        .contentShape(Rectangle())
+    }
+}
+
+/// A few quiet words between two stretches of the line: what is under them.
+struct SRLineHeading: View {
+    let text: String
+    var span: LineSpan? = nil
+    var ramp: [Color] = []
+
+    var body: some View {
+        Text(text)
+            .font(SR.Text.label(13))
+            .foregroundStyle(SR.inkMuted)
+            .padding(.leading, SRLine.words)
+            .padding(.trailing, SRLine.trailing)
+            .padding(.top, 18)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(SRSpanBehind(span: span, ramp: ramp))
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - The line, one path
+
+/// Where the line starts and where each stop's mark landed, top to bottom.
+struct SRLineAnchors: PreferenceKey {
+    struct Point {
+        let anchor: Anchor<CGPoint>
+        var later = false
+        /// What the line leaves from: the house on Home, the rings on Health.
+        var start = false
+        var tint: Color? = nil
+        /// The top of this stop's row, where its words may begin.
+        var top: Anchor<CGPoint>? = nil
+    }
+
+    static let defaultValue: [Point] = []
+
+    static func reduce(value: inout [Point], nextValue: () -> [Point]) { value += nextValue() }
+}
+
+extension View {
+    /// One line behind this page, through every mark on it.
+    func srLine(_ ramp: [Color]) -> some View {
+        backgroundPreferenceValue(SRLineAnchors.self) { anchors in
+            GeometryReader { geo in
+                SRThread(points: anchors.map { point in
+                    .init(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
+                }, ramp: ramp)
+            }
+        }
+    }
+
+    /// The line leaves from here.
+    func srLineStart(_ from: Anchor<CGPoint>.Source = .center) -> some View {
+        anchorPreference(key: SRLineAnchors.self, value: from) { [.init(anchor: $0, start: true)] }
+    }
+}
+
+/// The line itself: out of where it starts, over to the edge, and down through
+/// every stop; dotted on the way to anything that is not today. Behind
+/// everything, still, and one drawing.
+struct SRThread: View {
+    struct Point: Equatable {
+        let at: CGPoint
+        let later: Bool
+        let start: Bool
+        let tint: Color?
+        /// The top of its row; nil for a mark with no row of its own.
+        var top: CGFloat? = nil
+    }
+
+    let points: [Point]
+    /// Its colours from the start to the last stop that has none of its own;
+    /// from there down it turns each stop's as it passes.
+    let ramp: [Color]
+
+    static let width: CGFloat = 3.5
+
+    var body: some View {
+        let stops = points.filter { !$0.start }
+        let from = points.first(where: \.start)?.at
+        Canvas { context, _ in
+            guard let first = stops.first, let last = stops.last else { return }
+            var path = Path()
+            if let from {
+                let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
+                                                 top: first.top ?? first.at.y - 30)
+                path.move(to: from)
+                path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
+                path.addLine(to: first.at)
+            } else {
+                path.move(to: first.at)
+            }
+            var dots = Path()
+            for (a, b) in zip(stops, stops.dropFirst()) {
+                if b.later {
+                    dots.move(to: CGPoint(x: a.at.x, y: a.at.y + 20))
+                    dots.addLine(to: CGPoint(x: b.at.x, y: b.at.y - 14))
+                } else {
+                    // On from something days away: pick the line up there.
+                    if a.later { path.move(to: a.at) }
+                    path.addLine(to: b.at)
+                }
+            }
+            let top = from ?? first.at
+            let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
+            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: colours(stops, top: top.y, end: end.y)),
+                                                                 startPoint: top, endPoint: end)
+            context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
+            context.stroke(dots, with: .color(SR.Hue.trips.base), style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func colours(_ stops: [Point], top: CGFloat, end: CGFloat) -> [Gradient.Stop] {
+        let tall = max(1, end - top)
+        let tinted = stops.filter { $0.tint != nil }
+        // Nothing tinted: the ramp is the whole line.
+        let rampEnd = tinted.isEmpty ? 1 : min(1, max(0.05, ((stops.last { $0.tint == nil }?.at.y ?? top) - top) / tall))
+        let steps = max(1, ramp.count - 1)
+        var all = ramp.enumerated().map { Gradient.Stop(color: $0.element, location: rampEnd * CGFloat($0.offset) / CGFloat(steps)) }
+        for stop in tinted {
+            guard let tint = stop.tint else { continue }
+            all.append(.init(color: tint, location: min(1, max(all.last?.location ?? 0, (stop.at.y - top) / tall))))
+        }
+        return all
+    }
+}
+
+// MARK: - The line, a row at a time
+
+/// One row's own length of the line, behind it.
+struct SRSpanBehind: ViewModifier {
+    let span: LineSpan?
+    let ramp: [Color]
+
+    func body(content: Content) -> some View {
+        if let span {
+            content.backgroundPreferenceValue(SRLineAnchors.self) { anchors in
+                GeometryReader { geo in
+                    SRSpanLine(span: span, mark: anchors.first.map { geo[$0.anchor] }, ramp: ramp)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+struct SRSpanLine: View {
+    let span: LineSpan
+    /// Where this row's mark is; nil for a row the line only passes.
+    let mark: CGPoint?
+    let ramp: [Color]
+
+    var body: some View {
+        Canvas { context, size in
+            let x = mark?.x ?? SRLine.rail, y = mark?.y ?? size.height / 2
+            // Every row's share of one gradient: where two meet, both are the
+            // same colour, however tall either is.
+            let shading = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: ramp.isEmpty ? [SR.accent, SR.accent] : ramp),
+                startPoint: CGPoint(x: x, y: -CGFloat(span.index) * size.height),
+                endPoint: CGPoint(x: x, y: CGFloat(max(1, span.count) - span.index) * size.height)
+            )
+            var solid = Path(), dots = Path()
+            // A row it only passes, dotted, is one run from edge to edge.
+            let passing = mark == nil && span.above == .dotted && span.below == .dotted
+            if passing {
+                dots.move(to: CGPoint(x: x, y: 4.5))
+                dots.addLine(to: CGPoint(x: x, y: max(4.5, size.height - 4.5)))
+            }
+            switch span.above {
+            case .none: break
+            case .solid:
+                solid.move(to: CGPoint(x: x, y: 0))
+                solid.addLine(to: CGPoint(x: x, y: y))
+            case .dotted where passing: break
+            case .dotted:
+                // Half a gap in from the edge, as the row above starts its own.
+                dots.move(to: CGPoint(x: x, y: 4.5))
+                dots.addLine(to: CGPoint(x: x, y: max(4.5, y - 14)))
+            }
+            switch span.below {
+            case .none: break
+            case .solid:
+                solid.move(to: CGPoint(x: x, y: y))
+                solid.addLine(to: CGPoint(x: x, y: size.height))
+            case .dotted where passing: break
+            case .dotted:
+                // From the foot up, so the gap across the join is one gap.
+                dots.move(to: CGPoint(x: x, y: size.height - 4.5))
+                dots.addLine(to: CGPoint(x: x, y: min(size.height - 4.5, y + 16)))
+            }
+            // Square ends: the row above and the row below carry on from them.
+            context.stroke(solid, with: shading, style: StrokeStyle(lineWidth: SRThread.width, lineCap: .butt))
+            context.stroke(dots, with: shading, style: StrokeStyle(lineWidth: SRThread.width, lineCap: .round, dash: [0.1, 9]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

@@ -100,7 +100,8 @@ final class AppStoreShotsTests: XCTestCase {
         require(app.tray, "the tray")
         XCTAssertTrue(app.openTab("Chat"), "no way to the Chat tab")
         let thread = byId(app, "thread-demo-thread-training")
-        require(thread, "the training thread in the list")
+        // Under the day's questions.
+        XCTAssertTrue(app.scrollDown(to: thread), "the training thread in the list")
         thread.tap()
         require(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "42.1 km")).firstMatch,
                 "the week 6 reply in the thread")
