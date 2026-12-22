@@ -22,6 +22,9 @@ enum FamilyLine {
         /// "seen 3m ago".
         var seen: String? = nil
         var battery: Int? = nil
+        /// Not heard from for two hours, when the Orbit greys them: this is
+        /// where they were.
+        var lost = false
 
         var called: String { me ? "You" : name }
     }
@@ -44,6 +47,16 @@ enum FamilyLine {
         var id: String { kind == .absent ? "absent" : name.lowercased() }
         /// Everybody in it on the move: a journey, not a place.
         var moving: Bool { !people.isEmpty && people.allSatisfy { $0.moving != nil } }
+
+        /// "at School", "near Station Road" or, where the site has no place of
+        /// its own to name, how far off they are: "2.5 km from home".
+        var whereabouts: String {
+            name.hasSuffix(" from home") ? name : "\(kind == .near ? "near" : "at") \(name)"
+        }
+
+        /// Whoever is here now, and whoever was when they were last heard from.
+        var here: Place { Place(name: name, kind: kind, people: people.filter { !$0.lost }) }
+        var gone: Place { Place(name: kind == .home ? "home" : name, kind: .last, people: people.filter(\.lost)) }
     }
 
     // MARK: - The sentence
@@ -51,12 +64,14 @@ enum FamilyLine {
     /// "Sam is at School and Robin is travelling. You’re home." PURE.
     ///
     /// Where somebody was last is not where they are: they are named only when
-    /// nobody else is out, and otherwise left to their stop.
+    /// nobody else is out, and otherwise left to their stop. That goes for
+    /// home too: "Everyone is home" is never nine hours old.
     static func sentence(_ places: [Place]) -> LineSentence {
         let placed = places.filter { $0.kind != .absent && !$0.people.isEmpty }
-        let home = placed.first { $0.kind == .home }?.people ?? []
-        let away = placed.filter { $0.kind != .home && $0.kind != .last }
-        let lost = placed.filter { $0.kind == .last }
+        let here = placed.filter { $0.kind != .last }.map(\.here).filter { !$0.people.isEmpty }
+        let lost = placed.map { $0.kind == .last ? $0 : $0.gone }.filter { !$0.people.isEmpty }
+        let home = here.first { $0.kind == .home }?.people ?? []
+        let away = here.filter { $0.kind != .home }
         let named = away.isEmpty ? lost : away
         // Nobody speaks for these: not sharing, or lost and not named.
         let unknown = places.filter { $0.kind == .absent }.reduce(0) { $0 + $1.people.count }
@@ -70,15 +85,16 @@ enum FamilyLine {
     }
 
     private static func out(_ away: [Place], everyone: Bool) -> [LineSentence.Run] {
-        let people = away.flatMap(\.people)
-        if away.count == 1, everyone, people.count > 1, !away[0].moving, away[0].kind == .at || away[0].kind == .near {
-            return [.init("Everyone is \(away[0].kind == .near ? "near" : "at") \(away[0].name)", .strong)]
+        let people = away.flatMap(\.people), lost = away[0].kind == .last
+        if away.count == 1, everyone, people.count > 1, !away[0].moving, away[0].kind != .out {
+            return [.init("Everyone \(lost ? "was last" : "is") \(away[0].whereabouts)", .strong)]
         }
         if away.count <= 2 {
             return [.init(phrase(away[0]), .strong)] + (away.count == 2 ? [.init(" and "), .init(phrase(away[1]), .strong)] : [])
         }
         // Three places are a list nobody reads: the line under it has them.
-        return [.init(people.count <= 3 ? "\(listed(people.map(\.called))) are out" : "\(people.count) people are out", .strong)]
+        let who = people.count <= 3 ? listed(people.map(\.called)) : "\(people.count) people"
+        return [.init(lost ? "\(who) have been quiet for a while" : "\(who) are out", .strong)]
     }
 
     private static func indoors(_ home: [Person], unknown: Int) -> [LineSentence.Run] {
@@ -99,12 +115,11 @@ enum FamilyLine {
             return "\(being(place.people)) \(ways.count == 1 ? ways.first ?? "on the move" : "on the move")"
         }
         switch place.kind {
-        case .near: return "\(being(place.people)) near \(place.name)"
         case .out, .absent: return "\(being(place.people)) out"
         case .last:
             let you = place.people.count > 1 || place.people.first?.me == true
-            return "\(listed(place.people.map(\.called))) \(you ? "were" : "was") last at \(place.name)"
-        case .home, .at: return "\(being(place.people)) at \(place.name)"
+            return "\(listed(place.people.map(\.called))) \(you ? "were" : "was") last \(place.whereabouts)"
+        case .home, .at, .near: return "\(being(place.people)) \(place.whereabouts)"
         }
     }
 
@@ -121,6 +136,13 @@ enum FamilyLine {
     }
 
     // MARK: - A place
+
+    /// "seen 12m ago", from the site's "Location 12m ago". PURE.
+    static func seen(_ said: String?) -> String? {
+        guard let said, let first = said.first else { return nil }
+        let text = first.lowercased() + said.dropFirst()
+        return text.hasPrefix("location ") ? "seen " + text.dropFirst("location ".count) : text
+    }
 
     /// Under a place's name: who, and for one person how they are. A battery
     /// is only worth the room when it is about to matter. PURE.

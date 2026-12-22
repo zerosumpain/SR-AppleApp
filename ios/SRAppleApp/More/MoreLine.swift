@@ -18,6 +18,7 @@ enum MoreLine {
         var failing: [String] = []
         /// Tasks done and waiting for this parent.
         var toConfirm = 0
+        /// This person's, and anybody's: not the ones that are somebody else's.
         var toDo = 0
         var nextTask: String? = nil
         /// The next trip's open questions, most important first, and its name.
@@ -40,8 +41,13 @@ enum MoreLine {
         var phrase: String? = nil
         let title: String
         let detail: String
-        let figure: String
+        /// How many things it is. Nil is one going on now.
+        var count: Int? = nil
         var tone: HomeInsight.Tone = .plain
+
+        var figure: String { count.map { "\($0)" } ?? "Now" }
+        /// What the sentence counts it as.
+        var things: Int { phrase == nil ? 0 : count ?? 0 }
     }
 
     /// Stops shown at once: the doors are what the page is for.
@@ -51,47 +57,47 @@ enum MoreLine {
     static func waiting(_ f: Facts) -> [Waiting] {
         var out: [Waiting] = []
         if f.recording {
-            out.append(Waiting(id: "recording", door: "captures", title: "Recording", detail: "Open Captures to stop or keep it", figure: "Now", tone: .bad))
+            out.append(Waiting(id: "recording", door: "captures", title: "Recording", detail: "Open Captures to stop or keep it", tone: .bad))
         }
         if !f.asking.isEmpty {
             out.append(Waiting(id: "asking", door: "flows", phrase: "\(counted(f.asking.count, "flow")) with a question",
                                title: f.asking.count == 1 ? "A flow has a question" : "Flows have questions",
-                               detail: named(f.asking), figure: "\(f.asking.count)", tone: .warn))
+                               detail: named(f.asking), count: f.asking.count, tone: .warn))
         }
         if !f.failing.isEmpty {
             out.append(Waiting(id: "failing", door: "flows", phrase: "\(counted(f.failing.count, "flow")) failing",
                                title: f.failing.count == 1 ? "Flow failing" : "Flows failing",
-                               detail: named(f.failing), figure: "\(f.failing.count)", tone: .bad))
+                               detail: named(f.failing), count: f.failing.count, tone: .bad))
         }
         if f.toConfirm > 0 {
             out.append(Waiting(id: "confirm", door: "tasks", phrase: "\(counted(f.toConfirm, "task")) to confirm", title: "Tasks to confirm",
-                               detail: "Done, and waiting for a parent", figure: "\(f.toConfirm)"))
+                               detail: "Done, and waiting for a parent", count: f.toConfirm))
         }
         if let first = f.questions.first {
             let trip = f.trip ?? "Your trip"
             out.append(Waiting(id: "questions", door: "trips", phrase: "\(counted(f.questions.count, "question")) about \(f.trip ?? "your trip")",
                                title: f.questions.count == 1 ? "\(trip) has a question" : "\(trip) has questions",
-                               detail: first, figure: "\(f.questions.count)"))
+                               detail: first, count: f.questions.count))
         }
         if f.ideas > 0 {
             out.append(Waiting(id: "ideas", door: "daydream", phrase: "\(counted(f.ideas, "idea")) to decide", title: "Ideas to decide",
-                               detail: "What jkai spotted in your days", figure: "\(f.ideas)"))
+                               detail: "What jkai spotted in your days", count: f.ideas))
         }
         if f.followUps > 0 {
             out.append(Waiting(id: "follow-ups", door: "captures", phrase: "\(counted(f.followUps, "follow-up")) to decide", title: "Follow-ups to decide",
-                               detail: "From what you recorded", figure: "\(f.followUps)"))
+                               detail: "From what you recorded", count: f.followUps))
         }
         if f.toDo > 0 {
             out.append(Waiting(id: "to-do", door: "tasks", phrase: "\(counted(f.toDo, "task")) to do", title: "Tasks to do",
-                               detail: f.nextTask.map { "Next: \($0)" } ?? "On the family’s list", figure: "\(f.toDo)"))
+                               detail: f.nextTask.map { "Next: \($0)" } ?? "On the family’s list", count: f.toDo))
         }
         if f.forMe > 0 {
             out.append(Waiting(id: "for-me", door: "backlog", phrase: "\(counted(f.forMe, "pick")) for you", title: "Picked for you",
-                               detail: "On the family’s backlog", figure: "\(f.forMe)"))
+                               detail: "On the family’s backlog", count: f.forMe))
         }
         if f.unsent > 0 {
             out.append(Waiting(id: "unsent", door: "captures", title: f.unsent == 1 ? "Recording to send" : "Recordings to send",
-                               detail: "Still on this iPhone", figure: "\(f.unsent)"))
+                               detail: "Still on this iPhone", count: f.unsent))
         }
         return out
     }
@@ -102,21 +108,23 @@ enum MoreLine {
         waiting.count <= most ? waiting : Array(waiting.prefix(most - 1))
     }
 
-    /// Where the others are, so the stops and the sentence's count agree:
-    /// their doors say the same. PURE.
+    /// Where the others are, so the figures on the stops and this add up to
+    /// the sentence's: their doors say the same. PURE.
     static func rest(_ waiting: [Waiting]) -> String? {
-        let left = waiting.dropFirst(shown(waiting).count).filter { $0.phrase != nil }.count
+        let left = waiting.dropFirst(shown(waiting).count).reduce(0) { $0 + $1.things }
         return left == 0 ? nil : "\(left) more on the doors below"
     }
 
-    /// "You have 1 task to confirm and 2 ideas to decide." PURE.
-    static func sentence(_ waiting: [Waiting]) -> LineSentence {
+    /// "You have 1 task to confirm and 2 ideas to decide." `known` is false
+    /// until everything has been read: nothing is not said before then. PURE.
+    static func sentence(_ waiting: [Waiting], known: Bool = true) -> LineSentence {
         let phrases = waiting.compactMap(\.phrase)
         switch phrases.count {
+        case 0 where !known: return LineSentence(runs: [.init("Everything else is here.")])
         case 0: return LineSentence(runs: [.init("Nothing is waiting on you here.")])
         case 1: return LineSentence(runs: [.init("You have "), .init(phrases[0], .strong), .init(".")])
         case 2: return LineSentence(runs: [.init("You have "), .init(phrases[0], .strong), .init(" and "), .init(phrases[1], .strong), .init(".")])
-        default: return LineSentence(runs: [.init("\(phrases.count) things", .strong), .init(" are waiting on you.")])
+        default: return LineSentence(runs: [.init("\(waiting.reduce(0) { $0 + $1.things }) things", .strong), .init(" are waiting on you.")])
         }
     }
 

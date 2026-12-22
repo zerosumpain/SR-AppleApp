@@ -10,10 +10,9 @@ import SwiftUI
 @MainActor
 enum ChatDay {
     static func facts(now: Date = Date(), games: GamesStore) -> HomeBriefing.Facts {
-        let owner = AccessStore.ownerSite
-        return HomeFacts.gather(now: now, health: owner ? TodayStore.shared.payload?.health : nil, rings: ActivityRingsStore.shared.rings,
-                                news: owner ? TodayStore.shared.payload?.news : nil, household: FamilyStore.current?.view,
-                                flows: FlowAttentionStore.shared, games: games)
+        HomeFacts.gather(now: now, health: TodayStore.shared.payload?.health, rings: ActivityRingsStore.shared.rings,
+                         news: TodayStore.shared.payload?.news, household: FamilyStore.current?.view,
+                         flows: FlowAttentionStore.shared, games: games)
     }
 
     /// Whose phone this is, for the sentence.
@@ -139,7 +138,8 @@ struct ChatFamilySide: View {
         let after = 1 + threads.count
         let ramp = ChatInk.family
 
-        SRLead(sentence: ChatLine.family(unread: family.unreadCount, latest: family.latestLine, ago: family.lastActivityISO.map(Self.ago)),
+        SRLead(sentence: ChatLine.family(unread: family.unreadCount, latest: family.latestLine, ago: family.lastActivityISO.map(Self.ago),
+                                         known: family.feed != nil),
                identifier: "chat-family-sentence")
             .padding(.horizontal, 24)
             .padding(.top, 8)
@@ -516,7 +516,8 @@ extension ChatMessage {
     /// As the rail sees it. `live` while it is being written: its first row is
     /// then what the turn is doing.
     func turn(live: Bool) -> ChatLine.Turn {
-        .init(mine: isUser, looked: live || lookedAtSomething, said: hasAnswer || !live)
+        .init(mine: isUser, looked: live || lookedAtSomething, said: hasAnswer || !live,
+              day: createdAt.flatMap(parseTimestamp).map { Calendar.current.startOfDay(for: $0) })
     }
 
     /// What there is to do with this answer.

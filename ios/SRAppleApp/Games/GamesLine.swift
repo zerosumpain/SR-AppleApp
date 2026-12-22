@@ -28,6 +28,9 @@ enum GamesLine {
         var stage: Stage = .playing
         /// It is waiting on me.
         var mine = false
+        /// The site says whose move it is. Only a game played over days does:
+        /// chess, or a lobby with somebody in it, may be waiting on me unsaid.
+        var tells = true
         /// A Hometowns county has no turns, only things waiting in it.
         var county = false
         /// "21 h left". Nil until the site's clock is known: no promise of time.
@@ -54,10 +57,11 @@ enum GamesLine {
             return LineSentence(runs: [.init(start, first.weight)] + waiting.dropFirst() + [.init(".")])
         }
         let open = rooms.filter(\.open)
+        let nobody = open.allSatisfy(\.tells) ? ", and nobody is waiting on you." : "."
         switch open.count {
         case 0: return LineSentence(runs: [.init("No games on the go. Pick one and ask somebody in.")])
-        case 1: return LineSentence(runs: [.init(open[0].game, .strong), .init(" is on the go, and nobody is waiting on you.")])
-        default: return LineSentence(runs: [.init("\(open.count) games", .strong), .init(" are on the go, and nobody is waiting on you.")])
+        case 1: return LineSentence(runs: [.init(open[0].game, .strong), .init(" is on the go\(nobody)")])
+        default: return LineSentence(runs: [.init("\(open.count) games", .strong), .init(" are on the go\(nobody)")])
         }
     }
 

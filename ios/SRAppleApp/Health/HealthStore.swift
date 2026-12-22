@@ -18,10 +18,14 @@ final class HealthStore: ObservableObject {
     @Published var message: String?
 
     private let client = SiteClient.shared
+    private let reading = SharedRead()
 
     func load(fresh: Bool = false) async {
         guard AccessStore.ownerSite else { return }
-        guard !loading else { return }
+        await reading.join(again: fresh) { await self.read(fresh: fresh) }
+    }
+
+    private func read(fresh: Bool) async {
         loading = true
         defer { loading = false }
         do {

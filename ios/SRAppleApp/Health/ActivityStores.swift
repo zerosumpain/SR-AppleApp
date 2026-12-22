@@ -71,6 +71,7 @@ final class ActivitiesStore: ObservableObject {
 
     let pageSize: Int
     private let client = SiteClient.shared
+    private let reading = SharedRead()
 
     init(pageSize: Int = 30) {
         self.pageSize = pageSize
@@ -79,7 +80,11 @@ final class ActivitiesStore: ObservableObject {
     var hasMore: Bool { nextBefore != nil }
 
     func load() async {
-        guard AccessStore.ownerSite, state != .loading else { return }
+        guard AccessStore.ownerSite else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
         state = .loading
         do {
             let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize))

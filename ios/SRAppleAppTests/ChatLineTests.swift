@@ -58,6 +58,24 @@ final class ChatLineTests: XCTestCase {
                        "Good afternoon, Alex. 3 tasks are late and “Morning brief” is failing. Shall we sort it?")
     }
 
+    func testOneMoreIsNotSeveral() {
+        var f = facts()
+        f.tasks = late()
+        f.tasks?.overdue = 2
+        XCTAssertTrue(ChatLine.asks(f)[0].prompt.contains("There is another late one after it."), ChatLine.asks(f)[0].prompt)
+        f.tasks?.overdue = 3
+        XCTAssertTrue(ChatLine.asks(f)[0].prompt.contains("There are 2 more late ones after it."), ChatLine.asks(f)[0].prompt)
+        f.tasks?.overdue = 1
+        XCTAssertFalse(ChatLine.asks(f)[0].prompt.contains("after it."), ChatLine.asks(f)[0].prompt)
+    }
+
+    /// Nothing has answered yet, or could: that is not a quiet day.
+    func testNotKnowingIsNotNothing() {
+        var f = facts(hour: 9)
+        f.known = false
+        XCTAssertEqual(ChatLine.sentence(f, name: "Sam", live: .init()).spoken, "Good morning, Sam. Ask me anything.")
+    }
+
     func testAQuietDayIsAnOffer() {
         XCTAssertEqual(ChatLine.sentence(facts(hour: 9), name: "Sam", live: .init()).spoken, "Good morning, Sam. Nothing is pressing. Ask me anything.")
     }
@@ -189,6 +207,27 @@ final class ChatLineTests: XCTestCase {
         XCTAssertEqual(ChatLine.rail([], after: 1).after, [LineSpan(above: .none, below: .none)])
     }
 
+    /// jkai writes every morning and nobody answers: three pieces, each with
+    /// its day over it.
+    func testUnansweredMorningsAreEachTheirOwnDay() {
+        let day = { (n: Double) in Date(timeIntervalSince1970: 1_800_000_000 + n * 86_400) }
+        let mornings = (0..<3).map { ChatLine.Turn(mine: false, day: day(Double($0))) }
+        XCTAssertEqual(ChatLine.rail(mornings).turns.map { $0[0].above }, [.none, .none, .none])
+        XCTAssertEqual(ChatLine.headed(mornings, today: day(2)), [true, true, true])
+        XCTAssertEqual(ChatLine.headed(Array(mornings.suffix(1)), today: day(2)), [false], "a thread that is all today's says nothing")
+        XCTAssertEqual(ChatLine.headed([.init(mine: true, day: day(1)), .init(mine: false, day: day(1)), .init(mine: true, day: day(1))], today: day(2)),
+                       [true, false, false])
+    }
+
+    /// Midnight between a question and its answer leaves them one piece, and
+    /// the next question says which day it is.
+    func testMidnightDoesNotPartAQuestionFromItsAnswer() {
+        let one = Date(timeIntervalSince1970: 1_800_000_000), two = one.addingTimeInterval(86_400)
+        let turns = [ChatLine.Turn(mine: true, day: one), .init(mine: false, day: two), .init(mine: true, day: two), .init(mine: false, day: two)]
+        XCTAssertEqual(ChatLine.rail(turns).turns.map { $0[0].above }, [.none, .solid, .none, .solid])
+        XCTAssertEqual(ChatLine.headed(turns, today: two), [true, false, true, false])
+    }
+
     func testATurnStillWorkingHasOneRow() {
         XCTAssertEqual(ChatLine.Turn(mine: false, looked: true, said: false).rows, 1)
         XCTAssertEqual(ChatLine.Turn(mine: false, looked: false, said: false).rows, 1, "an answer is never no rows at all")
@@ -279,5 +318,7 @@ final class ChatLineTests: XCTestCase {
         XCTAssertEqual(ChatLine.family(unread: 0, latest: "Sam: Dinner at 7?", ago: "2 h ago").spoken, "You’re up to date. Sam had the last word, 2 h ago.")
         XCTAssertEqual(ChatLine.family(unread: 0, latest: "You: On my way", ago: nil).spoken, "You’re up to date. You had the last word.")
         XCTAssertEqual(ChatLine.family(unread: 0, latest: nil, ago: nil).spoken, "Nobody has said anything yet. Start with hello.")
+        XCTAssertEqual(ChatLine.family(unread: 0, latest: nil, ago: nil, known: false).spoken, "Write to everyone at once.")
+        XCTAssertEqual(ChatLine.family(unread: 1, latest: "You: On my way", ago: nil).spoken, "One new message.", "a new one is never your own")
     }
 }

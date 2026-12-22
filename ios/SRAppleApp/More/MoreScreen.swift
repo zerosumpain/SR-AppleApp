@@ -60,6 +60,8 @@ struct MoreScreen: View {
     /// when everything has been read: a stop arriving for each answer would
     /// push the doors down under the thumb every time.
     @State private var waiting: [MoreLine.Waiting] = []
+    /// It has all been read, this visit.
+    @State private var settled = false
 
     /// News, for whoever has it (John, 2026-10-05).
     private var showsNews: Bool { access.allows(.news) }
@@ -136,6 +138,8 @@ struct MoreScreen: View {
                 await captures.load()
                 if !flows.loaded { await flows.load() }
             }
+            guard !Task.isCancelled else { return }
+            settled = true
             withAnimation(.snappy) { waiting = MoreLine.waiting(facts) }
         }
         .srRefreshable {
@@ -149,6 +153,7 @@ struct MoreScreen: View {
                 await captures.load()
                 await flows.load()
             }
+            settled = true
             withAnimation(.snappy) { waiting = MoreLine.waiting(facts) }
         }
     }
@@ -160,7 +165,7 @@ struct MoreScreen: View {
         let doors = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let mine = waiting.filter { doors[$0.door] != nil }
         return VStack(alignment: .leading, spacing: 0) {
-            SRLead(sentence: MoreLine.sentence(mine), identifier: "more-sentence")
+            SRLead(sentence: MoreLine.sentence(mine, known: known), identifier: "more-sentence")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SRLine.trailing)
                 .padding(.top, 12)
@@ -210,6 +215,12 @@ struct MoreScreen: View {
         }
     }
 
+    /// Whether nothing waiting is the truth, or only a read that failed.
+    private var known: Bool {
+        settled && (!access.familyBoards || (tasks.board != nil && backlog.board != nil))
+            && (!AccessStore.ownerSite || (flows.loaded && captures.error == nil))
+    }
+
     private var facts: MoreLine.Facts {
         var f = MoreLine.Facts()
         f.recording = recorder.recording
@@ -219,7 +230,8 @@ struct MoreScreen: View {
             // A parent's list is what is waiting for their yes; their own
             // tasks count once there is none.
             f.toConfirm = summary.parent ? summary.awaiting : 0
-            f.toDo = f.toConfirm > 0 ? 0 : summary.toDo
+            f.toDo = f.toConfirm > 0 ? 0 : tasks.board.map { FamilyTaskRules.mine($0).count } ?? 0
+            // Theirs first, then anybody's.
             f.nextTask = summary.next.first?.title
         }
         if let next = trips.upcoming() {

@@ -48,6 +48,7 @@ struct HealthScreen: View {
     /// this phone's rings, steps and heart rate, and the family.
     @ObservedObject private var access = AccessStore.shared
     @EnvironmentObject private var router: Router
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .title2) private var leadHeight: CGFloat = 104
 
     /// The strip under the bar: the areas of /health, a tap from the top —
@@ -131,6 +132,9 @@ struct HealthScreen: View {
         }
         // A note rated here stays put while the tab is read; it goes once left.
         .onDisappear { feedback.settleHeld() }
+        // Home stops the rings when the app leaves the front, whichever tab
+        // was on it, and only Home's own task would start them again.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { rings.start() } }
         .task {
             // The rings are local and answer at once; then the sentence and
             // the figures, one small request; then everything else together,

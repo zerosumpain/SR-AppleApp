@@ -16,7 +16,8 @@ extension GamesLine.Room {
         var left: String?
         if let due = room.dueAt, let now { left = GameDeadline.left(until: due, atServer: now) }
         self.init(game: GameNames.title(room.game), host: room.hostName, stage: Self.stage(room.phase), mine: room.myTurn,
-                  county: room.game == GameKind.hometowns.rawValue, left: left, waitingFor: room.waitingFor, summary: room.summary)
+                  tells: room.durable && room.phase != .lobby, county: room.game == GameKind.hometowns.rawValue, left: left,
+                  waitingFor: room.waitingFor, summary: room.summary)
     }
 
     private static func stage(_ phase: GamePhase) -> Stage {

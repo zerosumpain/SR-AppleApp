@@ -175,6 +175,9 @@ struct FamilyPin: View {
             } else {
                 Text(person.initial)
                     .font(SR.monoBold(emphasised ? 15 : 13))
+                    // The largest text sizes left "…" in a pin that does not grow.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
                     .foregroundStyle(SR.paper)
                     .frame(width: size, height: size)
                     .background(Self.tone(for: person), in: Circle())

@@ -18,16 +18,24 @@ extension FamilyLine {
 
     private static func kind(_ group: FamilyPlace) -> Place.Kind {
         if group.isHome { return .home }
-        if group.people.allSatisfy({ $0.status == "unknown" }) { return .last }
+        if group.people.allSatisfy(lost) { return .last }
         if group.name == "Out" { return .out }
         // "At" is the site's word for one of its saved places; any other name
-        // is a street it found nearby.
-        return group.people.contains { $0.line.hasPrefix("At ") } ? .at : .near
+        // is a spot nearby, or how far from home they are.
+        return group.people.contains { $0.line.hasPrefix("At ") || $0.line.hasPrefix("Last at ") } ? .at : .near
+    }
+
+    /// The site says "unknown" after half an hour, and a phone lying still
+    /// sends nothing for longer than that. Two hours is where the Orbit stops
+    /// believing it, so it is where this does.
+    private static func lost(_ p: FamilyPerson) -> Bool {
+        let seen = p.freshness()
+        return p.status == "unknown" && (seen == .stale || seen == .unknown)
     }
 
     private static func person(_ p: FamilyPerson) -> Person {
-        let seen = p.seenLine.map { $0.prefix(1).lowercased() + $0.dropFirst() }
-        return Person(subject: p.subject, name: HomeFacts.first(p.name), me: p.isSelf, moving: p.moving?.verb, seen: seen, battery: p.batteryPct)
+        Person(subject: p.subject, name: HomeFacts.first(p.name), me: p.isSelf, moving: p.moving?.verb, seen: seen(p.seenLine),
+               battery: p.batteryPct, lost: lost(p))
     }
 }
 
@@ -205,6 +213,10 @@ struct FamilyFaceStack: View {
         HStack(spacing: -size * 0.33) {
             ForEach(Array(people.prefix(Self.most).enumerated()), id: \.element.subject) { index, person in
                 FamilyFace(subject: person.subject, id: person.subject, name: person.name, size: size, faces: faces)
+                    // Greyed as the Orbit greys them, with the page's colour
+                    // over the face: a clear one would show the next through it.
+                    .saturation(person.lost ? 0.4 : 1)
+                    .overlay { if person.lost { Circle().fill(SR.paper.opacity(0.45)) } }
                     // The first on top, the rest dealt under it.
                     .zIndex(Double(Self.most - index))
             }

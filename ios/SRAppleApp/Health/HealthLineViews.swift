@@ -51,7 +51,9 @@ struct HealthRingsHead: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityAction(named: "Ask jkai about today", askJkai)
+        .accessibilityActions {
+            if AccessStore.shared.allows(.chat) { Button("Ask jkai about today", action: askJkai) }
+        }
         .accessibilityIdentifier("health-readiness")
     }
 
@@ -196,11 +198,17 @@ struct HealthHeartStop: View {
                 HStack(alignment: .firstTextBaseline, spacing: 13) {
                     SRStopWords(title: "Heart rate", detail: range)
                     Spacer(minLength: 0)
-                    if let now = timeline?.points.last {
-                        Text("\(Int(now.bpm.rounded())) bpm")
-                            .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
-                            .foregroundStyle(SR.ink)
-                            .fixedSize()
+                    if let last = timeline?.points.last {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(Int(last.bpm.rounded())) bpm")
+                                .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
+                                .foregroundStyle(SR.ink)
+                            // As of the last upload, which may be hours ago.
+                            Text(HomeBriefing.clock(last.at, .current))
+                                .font(SR.Text.mono())
+                                .foregroundStyle(SR.inkMuted)
+                        }
+                        .fixedSize()
                     }
                 }
                 .accessibilityElement(children: .combine)

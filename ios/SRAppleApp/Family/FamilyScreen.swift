@@ -359,6 +359,7 @@ struct FamilyFullMap: View {
         }
         .onAppear { tracks = showTracks }
         .onChange(of: tracks) { _, on in showTracks = on }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("family-map-full")
     }
 }

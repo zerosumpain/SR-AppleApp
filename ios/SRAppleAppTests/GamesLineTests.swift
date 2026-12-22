@@ -46,6 +46,13 @@ final class GamesLineTests: XCTestCase {
         XCTAssertEqual(said(), "No games on the go. Pick one and ask somebody in.")
     }
 
+    /// The site says whose move it is only in a game played over days.
+    func testAGameThatDoesNotSayWhoseMoveItIsIsNotSaidToWaitForNobody() {
+        XCTAssertEqual(said(rooms: [.init(game: "Chess", host: "Sam", tells: false)]), "Chess is on the go.")
+        XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam"), .init(game: "Azul", host: "Sam", stage: .lobby, tells: false)]),
+                       "2 games are on the go.")
+    }
+
     func testAFinishedGameIsNotOnTheGo() {
         XCTAssertEqual(said(rooms: [.init(game: "Azul", host: "Sam", stage: .finished), .init(game: "Azul", host: "Sam", stage: .closed, mine: true)]),
                        "No games on the go. Pick one and ask somebody in.")

@@ -61,7 +61,10 @@ enum HealthLine {
     /// The two things furthest from your normal, anything bad first. Said
     /// plainly when nothing is, and not at all when nothing could be compared.
     private static func standsOut(_ f: HomeBody.Facts) -> [LineSentence.Run] {
-        let all = [sleep(f), heart(f), hrv(f)].compactMap { $0 }
+        // Recovery is mostly HRV: with the one worth saying, the other is the
+        // same news twice.
+        let recovery = recovery(f), told = (recovery?.size ?? 0) >= 1
+        let all = [sleep(f), recovery, heart(f), told ? nil : hrv(f)].compactMap { $0 }
         guard !all.isEmpty else { return [] }
         let odd = all.filter { $0.size >= 1 }.sorted { a, b in
             a.good == b.good ? a.size > b.size : b.good
@@ -86,6 +89,16 @@ enum HealthLine {
         guard let by = against("sleep", f) else { return nil }
         return Odd(lead: "you slept ", amount: "\(HomeBriefing.hours(abs(by))) \(by > 0 ? "more" : "less")", tail: " than usual",
                    good: by > 0, size: abs(by) / 0.75)
+    }
+
+    /// Under a third is the strap's own red, whatever is usual for you. Else
+    /// a drop of twelve, which is what colours its stop, or a rise of twenty.
+    private static func recovery(_ f: HomeBody.Facts) -> Odd? {
+        guard let r = f.figures.first(where: { $0.key == "recovery" && $0.value > 0 }) else { return nil }
+        let by = r.against
+        if r.value < 34 { return Odd(lead: "your recovery is only ", amount: r.shown, good: false, size: max(1, abs(by ?? 0) / 12)) }
+        guard let by else { return nil }
+        return Odd(lead: "your recovery is ", amount: beside(by), good: by > 0, size: abs(by) / (by < 0 ? 12 : 20))
     }
 
     /// Four beats. Lower is the body recovering.

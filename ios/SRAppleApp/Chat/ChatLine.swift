@@ -110,7 +110,7 @@ enum ChatLine {
         var runs: [LineSentence.Run] = [.init(first.map { "\(part), \($0). " } ?? "\(part). ")]
         let clauses = live.isEmpty ? pressing(f) : jkais(live)
         guard !clauses.isEmpty else {
-            return LineSentence(runs: runs + [.init("Nothing is pressing. "), .init("Ask me anything.", .strong)])
+            return LineSentence(runs: runs + (f.known ? [.init("Nothing is pressing. ")] : []) + [.init("Ask me anything.", .strong)])
         }
         for (index, clause) in clauses.enumerated() {
             if index > 0 { runs.append(.init(index == clauses.count - 1 ? " and " : ", ")) }
@@ -179,7 +179,8 @@ enum ChatLine {
     private static func task(_ f: HomeBriefing.Facts) -> ChatAsk? {
         guard let tasks = f.tasks, tasks.overdue > 0, let title = tasks.overdueTitle else { return nil }
         let since = tasks.overdueSince.map { " since \($0)" } ?? ""
-        let others = tasks.overdue > 1 ? " There are \(tasks.overdue - 1) more late ones after it." : ""
+        let others = tasks.overdue <= 1 ? "" : tasks.overdue == 2 ? " There is another late one after it."
+            : " There are \(tasks.overdue - 1) more late ones after it."
         return ChatAsk(id: "task", label: "Sort \(quoted(title))", why: "Late\(since)",
                        prompt: "The family task \(quoted(title)) has been late\(since). Help me sort it: who could do it, and when does it fit today?\(others)",
                        icon: "checklist", source: .tasks)
@@ -353,8 +354,32 @@ enum ChatLine {
         var looked = false
         /// It has an answer to show: a turn still working may have none yet.
         var said = true
+        /// The day it was said, as its midnight.
+        var day: Date? = nil
 
         var rows: Int { mine ? 1 : max(1, (looked ? 1 : 0) + (said ? 1 : 0)) }
+    }
+
+    /// A question after an answer starts a new piece, and so does another day,
+    /// when jkai writes on three mornings and nobody answers. Midnight passing
+    /// between a question and its answer does not.
+    private static func starts(_ turns: [Turn], _ index: Int) -> Bool {
+        guard index > 0 else { return true }
+        let turn = turns[index], above = turns[index - 1]
+        guard turn.mine == above.mine else { return turn.mine }
+        guard let day = turn.day, let before = above.day else { return false }
+        return day != before
+    }
+
+    /// Which turns have their day over them: the first piece of each day, and
+    /// none in a thread that is all today's. PURE.
+    static func headed(_ turns: [Turn], today: Date) -> [Bool] {
+        var said = today
+        return turns.indices.map { index in
+            guard starts(turns, index), let day = turns[index].day, day != said else { return false }
+            said = day
+            return true
+        }
     }
 
     /// Every row of a conversation as its length of the rail. A question, what
@@ -365,8 +390,7 @@ enum ChatLine {
     static func rail(_ turns: [Turn], after: Int = 0) -> (turns: [[LineSpan]], after: [LineSpan]) {
         var pieces: [Int] = []
         for (index, turn) in turns.enumerated() {
-            let starts = index == 0 || (turn.mine && !turns[index - 1].mine)
-            if starts { pieces.append(0) }
+            if starts(turns, index) { pieces.append(0) }
             pieces[pieces.count - 1] += turn.rows
         }
         if after > 0 {
@@ -541,20 +565,24 @@ enum ChatLine {
     // MARK: - The family's side
 
     /// The family's chat, in a sentence. `latest` is "Sam: Dinner at 7?", or
-    /// "You: …"; `ago` is how long since.
-    static func family(unread: Int, latest: String?, ago: String?) -> LineSentence {
+    /// "You: …"; `ago` is how long since. `known` is false until it has been
+    /// read: nobody is said to be silent before then.
+    static func family(unread: Int, latest: String?, ago: String?, known: Bool = true) -> LineSentence {
         let parts = latest.flatMap { line -> (who: String, said: String)? in
             guard let colon = line.range(of: ": ") else { return nil }
             return (String(line[..<colon.lowerBound]), String(line[colon.upperBound...]))
         }
         guard let parts else {
+            guard known else { return LineSentence(runs: [.init("Write to "), .init("everyone", .strong), .init(" at once.")]) }
             return LineSentence(runs: [.init("Nobody has said anything yet. "), .init("Start with hello.", .strong)])
         }
         let who = parts.who.split(separator: " ").first.map(String.init) ?? parts.who
         let mine = parts.who == "You"
         if unread > 0 {
-            return LineSentence(runs: [.init(unread == 1 ? "One new message" : "\(unread) new messages", .strong),
-                                       .init(unread == 1 ? " from " : ", the latest from "), .init(who, .strong), .init(".")])
+            let count = LineSentence.Run(unread == 1 ? "One new message" : "\(unread) new messages", .strong)
+            // The latest is yours, sent over the top of them: they are somebody else's.
+            guard !mine else { return LineSentence(runs: [count, .init(".")]) }
+            return LineSentence(runs: [count, .init(unread == 1 ? " from " : ", the latest from "), .init(who, .strong), .init(".")])
         }
         let when = ago.map { ", \($0)" } ?? ""
         let last = "\(mine ? "You" : who) had the last word\(when)."

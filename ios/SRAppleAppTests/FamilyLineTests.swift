@@ -6,8 +6,9 @@ import XCTest
 /// Foundation only: `scripts/home-check.sh` runs this file on Linux too.
 final class FamilyLineTests: XCTestCase {
 
-    private func person(_ name: String, me: Bool = false, moving: String? = nil, seen: String? = nil, battery: Int? = nil) -> FamilyLine.Person {
-        .init(subject: name.lowercased(), name: name, me: me, moving: moving, seen: seen, battery: battery)
+    private func person(_ name: String, me: Bool = false, moving: String? = nil, seen: String? = nil, battery: Int? = nil,
+                        lost: Bool = false) -> FamilyLine.Person {
+        .init(subject: name.lowercased(), name: name, me: me, moving: moving, seen: seen, battery: battery, lost: lost)
     }
 
     private func place(_ name: String, _ kind: FamilyLine.Place.Kind, _ people: [FamilyLine.Person]) -> FamilyLine.Place {
@@ -74,6 +75,32 @@ final class FamilyLineTests: XCTestCase {
         XCTAssertEqual(said([place("School", [person("Sam"), person("Jo")]), lost]), "Sam and Jo are at School.")
     }
 
+    /// The last word from a phone at home is where it was, not where it is.
+    func testEveryoneHomeIsNeverHoursOld() {
+        let kit = person("Kit", lost: true), robin = person("Robin", lost: true)
+        XCTAssertEqual(said([place("Home", .home, [you, person("Sam"), kit])]), "Kit was last at home. Everyone else is home.")
+        XCTAssertEqual(said([place("Home", .home, [you, robin, kit])]), "Robin and Kit were last at home. You’re home.")
+        XCTAssertEqual(said([place("Home", .home, [person("Alex", me: true, lost: true), kit])]), "Everyone was last at home.")
+        XCTAssertEqual(said([place("Home", .home, [you, person("Jo"), kit]), place("School", [person("Sam")])]),
+                       "Sam is at School. You and Jo are home.", "with somebody out, Kit is left to the stop")
+        XCTAssertEqual(said([place("School", [person("Sam"), kit]), place("Home", .home, [you])]), "Sam is at School. You’re home.")
+    }
+
+    /// Lost in three places is not out in three places.
+    func testSeveralLostAreNotSaidToBeOut() {
+        let lost = ["Sam", "Robin", "Kit"].map { place("\($0)’s", .last, [person($0, lost: true)]) }
+        XCTAssertEqual(said([place("Home", .home, [you])] + lost), "Sam, Robin and Kit have been quiet for a while. You’re home.")
+    }
+
+    /// The site has no name for most of the places people go: it says how far
+    /// from home they are.
+    func testADistanceIsNotAPlace() {
+        XCTAssertEqual(said([place("Home", .home, [you]), place("2.5 km from home", .near, [person("Sam")])]), "Sam is 2.5 km from home. You’re home.")
+        XCTAssertEqual(said([place("Home", .home, [you]), place("4 km from home", .last, [person("Kit", lost: true)])]),
+                       "Kit was last 4 km from home. You’re home.")
+        XCTAssertEqual(said([place("12 km from home", .near, [you, person("Sam")])]), "Everyone is 12 km from home.")
+    }
+
     func testNobodyPlaced() {
         XCTAssertEqual(said([]), "Nobody is sharing a place yet.")
         XCTAssertEqual(said([hidden]), "Nobody is sharing a place yet.")
@@ -86,6 +113,13 @@ final class FamilyLineTests: XCTestCase {
         XCTAssertEqual(FamilyLine.detail(place("School", [person("Sam", seen: "seen 3m ago", battery: 64)])), "Sam, seen 3m ago")
         XCTAssertEqual(FamilyLine.detail(place("Town", [person("Robin", moving: "walking", seen: "seen now", battery: 8)])),
                        "Robin, walking, seen now, 8% battery")
+    }
+
+    func testTheSitesLocationIsASighting() {
+        XCTAssertEqual(FamilyLine.seen("Location 12m ago"), "seen 12m ago")
+        XCTAssertEqual(FamilyLine.seen("Location just now"), "seen just now")
+        XCTAssertEqual(FamilyLine.seen("Seen 6m ago"), "seen 6m ago")
+        XCTAssertNil(FamilyLine.seen(nil))
     }
 
     func testAPlaceKeepsItsNameWhoeverIsInIt() {

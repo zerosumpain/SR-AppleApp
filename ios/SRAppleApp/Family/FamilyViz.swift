@@ -368,7 +368,8 @@ struct FamilyOrbitModel: Equatable {
             parts.append(facing && !youAreHome ? "with you" : "at home")
         } else {
             parts.append("\(FamilyOrbitMath.formatKm(person.km)) \(direction(person.bearing, heading: heading))")
-            if let place = person.place {
+            // "2.5 km from home" is the distance over again, not a place.
+            if let place = person.place, !place.hasSuffix(" from home") {
                 // Somebody at home while you are out: home is where they are.
                 if place != "Home" { parts.append("near \(place)") } else if facing { parts.append("at home") }
             }

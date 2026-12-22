@@ -782,7 +782,9 @@ struct ChatScreen: View {
     private var transcript: some View {
         let messages = store.messages, liveId = store.liveMessageId
         let cards = waiting
-        let rail = ChatLine.rail(messages.map { $0.turn(live: $0.id == liveId) }, after: cards.count)
+        let turns = messages.map { $0.turn(live: $0.id == liveId) }
+        let rail = ChatLine.rail(turns, after: cards.count)
+        let headed = ChatLine.headed(turns, today: Calendar.current.startOfDay(for: Date()))
         let newest = newestAnswer
         let pages = ChatDay.pages
 
@@ -792,12 +794,10 @@ struct ChatScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Something new starts here: a gap, and its day when that is
                 // not the one above.
-                if spans.first.map({ $0.above == .none }) ?? false {
-                    if let day = Self.day(message, after: previous) {
-                        dayHeading(day)
-                    } else if index > 0 {
-                        Color.clear.frame(height: 14)
-                    }
+                if headed[index], let day = turns[index].day {
+                    dayHeading(FamilyMessageTools.dayTitle(day, now: Date()))
+                } else if index > 0, spans.first?.above == LineSpan.Length.none {
+                    Color.clear.frame(height: 14)
                 }
                 ChatBubble(
                     message: message,
@@ -867,18 +867,7 @@ struct ChatScreen: View {
         return last.id
     }
 
-    /// "Yesterday", "Mon 30 Nov": the first turn of a day says which it was. A
-    /// thread that is all today's says nothing.
-    private static func day(_ message: ChatMessage, after previous: ChatMessage?, now: Date = Date()) -> String? {
-        guard let date = message.createdAt.flatMap(parseTimestamp) else { return nil }
-        if let before = previous?.createdAt.flatMap(parseTimestamp) {
-            guard !Calendar.current.isDate(date, inSameDayAs: before) else { return nil }
-        } else if Calendar.current.isDate(date, inSameDayAs: now) {
-            return nil
-        }
-        return FamilyMessageTools.dayTitle(date, now: now)
-    }
-
+    /// "Yesterday", "Mon 30 Nov": the first piece of a day says which it was.
     private func dayHeading(_ day: String) -> some View {
         Text(day)
             .font(SR.Text.label(13))

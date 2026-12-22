@@ -45,6 +45,24 @@ final class HealthLineTests: XCTestCase {
         XCTAssertEqual(said(20, all), "Readiness is 20 today. You slept 2h less than usual and your HRV is 30 below normal.")
     }
 
+    /// Its stop is coloured, so the sentence over it cannot say all is well.
+    func testALowRecoveryIsFarFromNormal() {
+        let usual = [60.0, 66, 64, 62], ordinary = figure("sleep", 7.4, 0.3)
+        XCTAssertEqual(said(45, [ordinary, .init(key: "recovery", value: 31, shown: "31%", delta: nil, series: usual + [31])]),
+                       "Readiness is 45 today. Your recovery is only 31%.")
+        XCTAssertEqual(said(45, [ordinary, .init(key: "recovery", value: 31, shown: "31%", delta: nil)]),
+                       "Readiness is 45 today. Your recovery is only 31%.", "red is red with nothing to hold it against")
+        XCTAssertEqual(said(58, [ordinary, figure("recovery", 48, nil, series: usual + [48])]), "Readiness is 58 today. Your recovery is 15 below normal.")
+        XCTAssertEqual(said(58, [ordinary, figure("recovery", 70, nil, series: usual + [70])]), "Readiness is 58 today. Nothing is far from your normal.")
+    }
+
+    /// HRV is most of what recovery is made of.
+    func testRecoveryAndHRVAreNotTwoPiecesOfNews() {
+        let low = figure("hrv", 30, nil, series: [60, 60, 60, 60, 30])
+        XCTAssertEqual(said(40, [figure("recovery", 40, nil, series: [66, 64, 62, 60, 40]), low]), "Readiness is 40 today. Your recovery is 23 below normal.")
+        XCTAssertEqual(said(40, [figure("recovery", 60, nil, series: [66, 64, 62, 60, 60]), low]), "Readiness is 40 today. Your HRV is 30 below normal.")
+    }
+
     /// The site's change in HRV is a per cent against yesterday: 5 of those is
     /// not 5 milliseconds against your normal.
     func testHRVIsHeldAgainstItsOwnDays() {

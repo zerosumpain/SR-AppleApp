@@ -384,13 +384,17 @@ final class ShowcaseTests: XCTestCase {
         let expand = byId(app, "family-map-expand")
         if expand.exists {
             expand.tap()
-            soft(byId(app, "family-map-collapse").waitForExistence(timeout: 5), "the map did not go full screen")
+            let collapse = byId(app, "family-map-collapse")
+            let full = collapse.waitForExistence(timeout: 5)
+            soft(full, "the map did not go full screen")
+            settle(app, seconds: 2)
             attach(app, "Showcase — Family, map full screen")
-            byId(app, "family-map-collapse").tap()
+            // Left open it is over everything the next tests want.
+            if full { collapse.tap() }
         } else {
             soft(false, "no expand button on the map")
         }
-        app.selectFamilyTop("Orbit")
+        soft(app.selectFamilyTop("Orbit"), "no Orbit switch on Family")
 
         // A pile opens its people below at a tap — for three seconds — and
         // then Sam's card is a link. No settling in between: it folds.
