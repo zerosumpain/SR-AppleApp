@@ -23,6 +23,21 @@ struct WaitingScreen: View {
     @State private var drafts: [String: String] = [:]
     /// The one a tapped alert was about is no longer waiting.
     @State private var gone = false
+    /// The private form is up. The page's and not the row's: a list that comes
+    /// back without it must not take away what he is typing.
+    @State private var filling: Filling?
+
+    private struct Filling: Identifiable {
+        let item: WaitingItem
+        let form: KeyAsk
+        var id: String { item.id }
+    }
+
+    /// Whether what asked for this is still waiting. A connection that has come
+    /// back by itself is left to the site, which says so when the form is saved.
+    private func wanted(_ one: Filling) -> Bool {
+        !one.form.isRequest || store.list?.items.contains { $0.id == one.item.id } != false
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -47,7 +62,7 @@ struct WaitingScreen: View {
                     }
                     if let message = store.message { aside(message) }
                 }
-                .srLine([SR.accent, SR.Hue.daydream.base, SR.Hue.trips.base])
+                .srLine([SR.accent, SR.Hue.daydream.onPage, SR.Hue.trips.onPage])
                 .animation(.snappy, value: store.answered)
                 .padding(.bottom, 32)
             }
@@ -61,6 +76,11 @@ struct WaitingScreen: View {
             // Approve, pressed on a notification while this page was up: its
             // card may be newer than the list.
             .onChange(of: router.approvals) { _, _ in
+                arrive(proxy)
+                Task { await store.load(again: true) }
+            }
+            .onChange(of: router.keyTapped) { _, tapped in
+                guard tapped != nil else { return }
                 arrive(proxy)
                 Task { await store.load(again: true) }
             }
@@ -84,6 +104,9 @@ struct WaitingScreen: View {
             await store.refresh()
         }
         .onDisappear { store.closed() }
+        .sheet(item: $filling) { one in
+            KeyForm(ask: one.form, wanted: wanted(one)) { store.filled(one.item, $0) }
+        }
         .commissionSheet()
     }
 
@@ -97,7 +120,8 @@ struct WaitingScreen: View {
                 row(item).id(item.id)
                 if isOpen(item) {
                     SRLineRow(mark: nil) {
-                        WaitingBody(item: item, draft: draft(item.id), note: note(item), answered: { answer($0, to: item) })
+                        WaitingBody(item: item, draft: draft(item.id), note: note(item), fill: { filling = Filling(item: item, form: $0) },
+                                    answered: { answer($0, to: item) })
                     }
                     .padding(.bottom, 14)
                     .transition(.opacity)
@@ -130,7 +154,7 @@ struct WaitingScreen: View {
             SRHaptic.tap()
             Task { await store.moreIdeas() }
         } label: {
-            SRStopRow(stop: SRStop(mark: .ring(WaitingItem.Kind.idea.hue.base), title: store.findingIdeas ? "Finding more…" : "More ideas",
+            SRStopRow(stop: SRStop(mark: .ring(WaitingItem.Kind.idea.hue.onPage), title: store.findingIdeas ? "Finding more…" : "More ideas",
                                    detail: "\(list.moreIdeas) more, best first", later: true))
         }
         .buttonStyle(.plain)
@@ -173,13 +197,21 @@ struct WaitingScreen: View {
     }
 
     /// The list has come, or the app has come back: open the one there is a
-    /// reason to, and finish an Approve that was pressed on a notification.
+    /// reason to, and finish what a notification was pressed for.
     private func arrive(_ proxy: ScrollViewProxy) {
         guard let list = store.list else { return }
         if !chosen, let first = target.flatMap({ id in list.items.first { $0.id == id }?.id }) ?? WaitingWords.firstOpen(list) {
             chosen = true
             open = first
             if first == target { proxy.scrollTo(first, anchor: .top) }
+        }
+        // "jkai needs a key", from a turn with no thread to open it in.
+        for item in list.items {
+            guard case .key(let ask)? = item.card, let tapped = router.keyTapped, tapped.requestId == ask.requestId else { continue }
+            router.keyTapped = nil
+            open = item.id
+            proxy.scrollTo(item.id, anchor: .top)
+            filling = Filling(item: item, form: ask)
         }
         // iOS refuses the prompt from behind another app.
         guard scenePhase == .active else { return }
@@ -249,6 +281,8 @@ struct WaitingBody: View {
     let item: WaitingItem
     @Binding var draft: String
     let note: DaydreamNote?
+    /// Opens the private form.
+    let fill: (KeyAsk) -> Void
     let answered: (WaitingAnswer) -> Void
     @ObservedObject private var store = WaitingStore.shared
     @EnvironmentObject private var router: Router
@@ -268,6 +302,7 @@ struct WaitingBody: View {
             } else {
                 if !item.rows.isEmpty { ApprovalRows(rows: item.rows) }
                 if let asks = item.answers.first(where: { $0.text != nil }) { box(asks.text ?? "") }
+                if let form = item.form { enter(form) }
                 if !item.answers.isEmpty { buttons }
                 if item.writing || item.answers.contains(where: { $0.op == busy && $0.busy != nil }) { working }
             }
@@ -296,6 +331,8 @@ struct WaitingBody: View {
             }
         case .clarify(let gate):
             ClarifyCard(gate: gate, answering: busy != nil) { answers in Task { await store.tell(item, gate, answers) } }
+        case .key(let ask):
+            KeyAskCard(ask: ask, answering: busy != nil) { fill(ask) } reject: { Task { await store.refuse(item, ask) } }
         }
     }
 
@@ -310,6 +347,20 @@ struct WaitingBody: View {
             .srGlass(.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .disabled(busy != nil)
             .accessibilityIdentifier("waiting-text")
+    }
+
+    /// Where a new password goes in. Never typed on this page, which jkai can
+    /// be asked about.
+    private func enter(_ form: KeyAsk) -> some View {
+        Button {
+            SRHaptic.tap()
+            fill(form)
+        } label: {
+            SRAnswer(title: "Enter it here", icon: "key.fill", ink: SR.paper, fill: SR.accent)
+        }
+        .buttonStyle(SRPressStyle())
+        .accessibilityHint("Opens a private form")
+        .accessibilityIdentifier("waiting-form")
     }
 
     private var buttons: some View {
@@ -351,7 +402,7 @@ struct WaitingBody: View {
     @ViewBuilder
     private var links: some View {
         let all = WaitingLinks(item: item)
-        let only = item.answers.isEmpty && item.card == nil && note == nil
+        let only = item.answers.isEmpty && item.card == nil && item.form == nil && note == nil
         if !all.isEmpty {
             VStack(alignment: .leading, spacing: only ? 8 : 0) {
                 ForEach(all.links) { link in

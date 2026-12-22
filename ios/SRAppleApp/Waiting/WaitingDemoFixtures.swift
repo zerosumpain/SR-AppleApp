@@ -95,11 +95,11 @@ final class WaitingDemo: @unchecked Sendable {
         ]
         // Not in the App Store's pictures, where no connection has lapsed.
         if !SRDemo.isStoreShots {
-            all.append(row("link:gmail:2", "connection", "stopped", "Gmail needs signing in again", "Sign in to Google again from the site. It takes about a minute.",
-                           at: clock.iso(minutesAgo: 60 * 26),
-                           rows: [("What it said", "Google stopped accepting the site's sign-in, so mail steps are paused."),
-                                  ("What to do", "Sign in to Google again from the site. It takes about a minute.")],
-                           ["link": ["label": "Sign in on the website", "url": "https://strangeramblings.com/admin/connections"]]))
+            let howTo = "Sign in with the same address. It takes about a minute."
+            all.append(row("link:gmail:2", "connection", "stopped", "Gmail needs signing in again", howTo, at: clock.iso(minutesAgo: 60 * 26),
+                           rows: [("What it said", "Google stopped accepting the site's sign-in, so mail steps are paused."), ("What to do", howTo)],
+                           ["link": ["label": "Sign in to Google", "url": "https://strangeramblings.com/api/gmail/connect"]]))
+            if let calendar = droppedCalendar(clock) { all.append(calendar) }
         }
         all += [
             row("flow-build:\(SRDemoFixtures.questionSlug)", "flow", "stopped", "Hourly jokes", SRDemoFixtures.demoQuestion, at: clock.iso(minutesAgo: 3),
@@ -119,6 +119,16 @@ final class WaitingDemo: @unchecked Sendable {
                 ["version": "3"]),
         ]
         return all
+    }
+
+    /// `-SRDemoKeys`: the calendar on the Connections list, with the same form.
+    private static func droppedCalendar(_ clock: SRDemoFixtures.DemoClock) -> Row? {
+        guard SRDemo.isKeysShot, !SRDemoSession.shared.isRepaired(SRDemoFixtures.demoCalendarId),
+              let form = (fields(Data(SRDemoFixtures.demoCalendarItem(clock).utf8))["fix"] as? [String: Any])?["form"] as? [String: Any],
+              let why = form["why"] as? String, let todo = form["note"] as? String else { return nil }
+        return row("link:\(SRDemoFixtures.demoCalendarId)", "connection", "stopped", "Apple Calendar needs signing in again", why, at: clock.iso(minutesAgo: 95),
+                   rows: [("What it said", "Apple turned down the password the site reads your calendars with."), ("What to do", todo)],
+                   ["form": form, "link": ["label": "Do it on the website instead", "url": "https://strangeramblings.com/admin/connections"]])
     }
 
     private static func whenever(_ clock: SRDemoFixtures.DemoClock) -> [Row] {

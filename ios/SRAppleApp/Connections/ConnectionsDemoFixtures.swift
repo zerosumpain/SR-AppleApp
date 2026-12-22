@@ -21,14 +21,16 @@ extension SRDemoFixtures {
         """
     }
 
+    static let demoCalendarId = "integration:apple-calendar:3"
+
     /// `-SRDemoKeys`: as SR-Main sends it (`fixFor`).
     static func demoCalendarItem(_ clock: DemoClock) -> String {
         """
-        {"id": "integration:apple-calendar:3", "label": "Apple Calendar", "group": "Integrations", "status": "auth_expired",
+        {"id": "\(demoCalendarId)", "label": "Apple Calendar", "group": "Integrations", "status": "auth_expired",
          "detail": "Apple turned down the password the site reads your calendars with.",
          "fixHint": null, "fixUrl": "https://strangeramblings.com/admin/connections",
          "since": \(s(clock.iso(minutesAgo: 95))),
-         "fix": {"form": {"id": "integration:apple-calendar:3", "connection": "integration:apple-calendar:3",
+         "fix": {"form": {"id": "\(demoCalendarId)", "connection": "\(demoCalendarId)",
            "title": "New Apple Calendar password",
            "why": "Apple has stopped accepting the password the site reads your calendars with. That happens to every one of these when your Apple password changes.",
            "where": "caldav.icloud.com",
@@ -45,7 +47,7 @@ extension SRDemoFixtures {
     /// banner would sit across every shot.
     private static func demoConnections(_ clock: DemoClock) -> [String] {
         if SRDemo.isStoreShots { return [] }
-        let calendar = SRDemo.isKeysShot && !SRDemoSession.shared.isRepaired("integration:apple-calendar:3")
+        let calendar = SRDemo.isKeysShot && !SRDemoSession.shared.isRepaired(demoCalendarId)
         return (calendar ? [demoCalendarItem(clock)] : []) + [demoConnectionItem(clock)]
     }
 

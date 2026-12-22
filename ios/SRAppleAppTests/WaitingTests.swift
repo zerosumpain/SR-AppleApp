@@ -191,8 +191,32 @@ final class WaitingTests: XCTestCase {
         guard case .clarify? = question.card else { return XCTFail("not a question") }
         XCTAssertEqual(WaitingWords.title(question, open: true), "jkai has 2 questions")
 
+        let key = try gate("secret_request", #"{"type": "secret_request", "requestId": "r1", "form": {"id": "r1", "jobId": "j", "requestId": "r1", "title": "Key for Tide tables", "fields": [{"name": "api_key", "label": "API key", "secret": true}]}}"#)
+        guard case .key(let ask)? = key.card else { return XCTFail("not a key") }
+        XCTAssertEqual(ask.subject, "j:r1")
+        XCTAssertEqual(WaitingWords.title(key, open: true), "jkai needs a key")
+
         // A stop the app has no card for is still a row that goes somewhere.
-        XCTAssertNil(try gate("secret_request", #"{"type": "secret_request", "requestId": "r1"}"#).card)
+        let older = try gate("secret_request", #"{"type": "secret_request", "requestId": "r1"}"#)
+        XCTAssertNil(older.card)
+        XCTAssertTrue(older.opens)
+    }
+
+    /// A dropped connection brings its own form. One this build cannot read
+    /// leaves the page on the site.
+    func testAConnectionBringsItsForm() throws {
+        func dropped(_ form: String) throws -> WaitingItem {
+            try list(#"{"items": [{"id": "link:apple-calendar", "kind": "connection", "part": "stopped", "title": "Apple Calendar needs signing in again", "rows": [], "answers": [], "link": {"label": "Do it on the website instead", "url": "https://example.com/admin/connections"}, "form": \#(form)}]}"#).items[0]
+        }
+        let mended = try dropped(#"{"id": "apple-calendar", "connection": "apple-calendar", "title": "New Apple Calendar password", "fields": [{"name": "password", "label": "App-specific password", "secret": true}]}"#)
+        XCTAssertEqual(mended.form?.subject, "apple-calendar")
+        XCTAssertEqual(mended.form?.isRequest, false)
+        XCTAssertTrue(mended.opens)
+        XCTAssertNil(mended.card, "nobody is holding for it")
+
+        let unread = try dropped(#"{"id": "apple-calendar", "fields": "soon"}"#)
+        XCTAssertNil(unread.form)
+        XCTAssertEqual(unread.link?.label, "Do it on the website instead")
     }
 
     /// Opened, the line under the title goes when it is only the start of what

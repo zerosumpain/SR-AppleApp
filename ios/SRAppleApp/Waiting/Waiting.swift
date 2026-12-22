@@ -139,12 +139,14 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
     var note: String?
     var flow: String?
     var link: Web?
+    /// A new key or password mends it, typed into the private form.
+    var form: KeyAsk?
 
-    private enum Key: String, CodingKey { case id, kind, part, title, detail, at, rows, answers, writing, version, gate, thread, note, flow, link }
+    private enum Key: String, CodingKey { case id, kind, part, title, detail, at, rows, answers, writing, version, gate, thread, note, flow, link, form }
 
     init(id: String, kind: Kind, part: Part, title: String, detail: String? = nil, at: String? = nil, rows: [Row] = [],
          answers: [WaitingAnswer] = [], writing: Bool = false, version: String? = nil, gate: Gate? = nil, thread: String? = nil, note: String? = nil,
-         flow: String? = nil, link: Web? = nil) {
+         flow: String? = nil, link: Web? = nil, form: KeyAsk? = nil) {
         self.id = id
         self.kind = kind
         self.part = part
@@ -160,6 +162,7 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
         self.note = note
         self.flow = flow
         self.link = link
+        self.form = form
     }
 
     init(from decoder: Decoder) throws {
@@ -179,11 +182,14 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
         note = try c.decodeIfPresent(String.self, forKey: .note)
         flow = try c.decodeIfPresent(String.self, forKey: .flow)
         link = try c.decodeIfPresent(Web.self, forKey: .link)
+        // A form this build cannot read leaves the page on the site, which
+        // comes with it.
+        form = try? c.decodeIfPresent(KeyAsk.self, forKey: .form)
     }
 
     /// Whether there is anything to open it for. One with nothing but a page
     /// of its own goes straight there.
-    var opens: Bool { gate != nil || note != nil || !rows.isEmpty || !answers.isEmpty }
+    var opens: Bool { gate != nil || note != nil || form != nil || !rows.isEmpty || !answers.isEmpty }
 
     /// The line under the title. Opened, it goes when it is only the start of
     /// something said in full underneath. PURE.
@@ -201,6 +207,7 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
         case approval(ApprovalGate)
         case plan(PlanGate)
         case clarify(ClarifyGate)
+        case key(KeyAsk)
     }
 
     var card: Card? {
@@ -209,6 +216,7 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
         case "confirm": return ApprovalGate(frame).map(Card.approval)
         case "plan": return PlanGate(frame).map(Card.plan)
         case "clarify": return ClarifyGate(frame).map(Card.clarify)
+        case "secret_request": return KeyAsk(frame: frame).map(Card.key)
         default: return nil
         }
     }
@@ -329,6 +337,7 @@ enum WaitingWords {
         switch card {
         case .approval: return "jkai needs a yes or no"
         case .plan: return "jkai has a plan"
+        case .key(let ask): return ask.changesReach ? "jkai wants to change a key" : "jkai needs a key"
         case .clarify(let gate): return gate.questions.count == 1 ? "jkai has a question" : "jkai has \(gate.questions.count) questions"
         }
     }

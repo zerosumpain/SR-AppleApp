@@ -197,6 +197,28 @@ final class WaitingStore: ObservableObject {
         await acknowledge(item, "answer", done: "Answered. jkai is carrying on.") { .clarify(id: question.clarifyId, answers: answers) }
     }
 
+    /// No to a key jkai asked for.
+    func refuse(_ item: WaitingItem, _ ask: KeyAsk) async {
+        _ = await giving(item, "no") {
+            _ = try await KeyPost.send(.refusing(ask))
+            self.said[item.id] = Self.without
+            return true
+        }
+    }
+
+    /// The private form over the page was left, and how. It has said its own
+    /// piece already; the row keeps it.
+    func filled(_ item: WaitingItem, _ outcome: KeyOutcome) {
+        switch outcome {
+        case .saved(let words): said[item.id] = words
+        case .refused: said[item.id] = Self.without
+        case .cancelled: return
+        }
+        asides[item.id] = nil
+    }
+
+    private static let without = "Turned down. jkai is carrying on without it."
+
     /// A turn that has stopped is answered the way its own thread answers it.
     private func acknowledge(_ item: WaitingItem, _ op: String, done: String, _ build: @escaping () async throws -> GateAck) async {
         guard let job = item.gate?.jobId else { return }
