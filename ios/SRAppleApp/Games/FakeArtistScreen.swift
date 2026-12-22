@@ -566,7 +566,7 @@ struct FakeArtistSeats: View {
                 if drawing || voted {
                     Image(systemName: drawing ? "pencil" : "checkmark")
                         .font(.system(size: 9, weight: .heavy))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                         .frame(width: 15, height: 15)
                         .background(Circle().fill(drawing ? SR.ink : SR.good))
                         .overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5))
@@ -778,7 +778,7 @@ struct FakeArtistVotePanel: View {
                 if mine {
                     Label("YOUR VOTE", systemImage: "hand.point.left.fill")
                         .font(SR.Text.label())
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(SR.accent))
@@ -861,7 +861,7 @@ struct FakeArtistGuessPanel: View {
                     Button { store.sendGuess() } label: {
                         Image(systemName: "paperplane.fill")
                             .font(SR.Text.title(20))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(SR.paper)
                             .frame(width: 56, height: 56)
                             .background(Circle().fill(store.canSendGuess ? SR.accent : SR.inkGhost))
                             .contentShape(Circle())
@@ -1201,7 +1201,7 @@ struct FakeArtistHistory: View {
         return HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon(past.outcome))
                 .font(SR.Text.title())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(fakeWon ? Color.white : SR.paper)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(fakeWon ? FakeArtistPalette.mask : SR.good))
                 .accessibilityHidden(true)

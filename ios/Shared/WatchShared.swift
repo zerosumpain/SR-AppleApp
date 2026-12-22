@@ -72,7 +72,7 @@ struct WatchSnapshot: Codable, Equatable {
     /// Whether a question may be started from the wrist (this person has chat).
     let canAsk: Bool
     /// The reader's palette, chosen on the phone (Settings → Colours). Nil
-    /// from a phone older than palettes; the Watch then wears Prism.
+    /// from a phone older than palettes; the Watch then wears Daylight.
     var palette: WatchPalette? = nil
 
     static let empty = WatchSnapshot(
@@ -127,9 +127,11 @@ struct WatchPalette: Codable, Equatable, Hashable {
     var recovery: UInt32
     var readiness: UInt32
 
-    static let prism = WatchPalette(
-        ground: 0x0B0A1C, cream: 0xF4F3FB, accent: 0xA194FF, good: 0x4ADE80, warn: 0xFFC24B, bad: 0xFF6B85,
-        move: 0xFF5FA2, recovery: 0x3DDC84, readiness: 0xA194FF
+    /// What a new phone wears (Daylight's night: the wrist is always dark), for
+    /// a Watch the phone has not spoken to yet. `PaletteTests` holds it to that.
+    static let daylight = WatchPalette(
+        ground: 0x090D22, cream: 0xF1F3FF, accent: 0xAEB9FF, good: 0x66DDA0, warn: 0xFFCB6B, bad: 0xFF8093,
+        move: 0xFF9BB4, recovery: 0x6FE0AC, readiness: 0xAEB9FF
     )
 }
 

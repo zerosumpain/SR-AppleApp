@@ -44,12 +44,14 @@ struct TileArtBadge: View {
             .background {
                 ZStack {
                     shape.fill(hue.gradient)
-                    shape.fill(RadialGradient(colors: [Color.white.opacity(0.32), Color.clear],
-                                              center: .topLeading, startRadius: 0, endRadius: side))
+                    if !SRPaint.current.isFlat {
+                        shape.fill(RadialGradient(colors: [Color.white.opacity(0.32), Color.clear],
+                                                  center: .topLeading, startRadius: 0, endRadius: side))
+                    }
                 }
             }
             .overlay(shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
-            .shadow(color: hue.base.opacity(0.25), radius: 6, y: 3)
+            .shadow(color: hue.shade(0.25), radius: 6, y: 3)
             .accessibilityHidden(true)
     }
 }
@@ -80,9 +82,12 @@ struct TileArtBackdrop: View {
     var body: some View {
         ZStack(alignment: .trailing) {
             hue.gradient
-            // A sheen top-left: the gradient alone reads as flat paint.
-            RadialGradient(colors: [Color.white.opacity(0.28), Color.clear],
-                           center: .topLeading, startRadius: 0, endRadius: 220)
+            // A sheen top-left: the gradient alone reads as flat paint. Which
+            // is just what a flat look wants.
+            if !SRPaint.current.isFlat {
+                RadialGradient(colors: [Color.white.opacity(0.28), Color.clear],
+                               center: .topLeading, startRadius: 0, endRadius: 220)
+            }
             GamesTileMotifView(motif: motif, tint: hue.onFill)
             Image(systemName: symbol)
                 .font(.system(size: symbolSide, weight: .bold))

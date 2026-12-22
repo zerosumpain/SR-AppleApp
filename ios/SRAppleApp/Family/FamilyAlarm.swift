@@ -592,6 +592,7 @@ struct RaiseAlarmSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(SR.good)
+            .srOnAccent()
             .accessibilityIdentifier("family-alarm-stand-down")
         }
         .padding(16)

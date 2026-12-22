@@ -51,11 +51,13 @@ enum ChatDay {
     }
 }
 
-/// The colours the line runs through on the Chat page and in a thread.
+/// The colours the line runs through on the Chat page and in a thread: the
+/// look's own where it has some, as on every other page.
 enum ChatInk {
-    static var page: [Color] { [SR.Hue.chat.base, SR.accent, SR.Hue.messages.base] }
-    static var family: [Color] { [SR.Hue.messages.base, SR.Hue.family.base, SR.accent] }
-    static var turn: [Color] { [SR.accent, SR.Hue.chat.base] }
+    static var page: [Color] { SRPaint.current.thread ?? [SR.Hue.chat.onPage, SR.accent, SR.Hue.messages.onPage] }
+    static var family: [Color] { SRPaint.current.thread ?? [SR.Hue.messages.onPage, SR.Hue.family.onPage, SR.accent] }
+    /// One turn's short length of it: from what you asked to jkai's answer.
+    static var turn: [Color] { [SR.accent, SR.Hue.chat.onPage] }
 }
 
 // MARK: - The page
@@ -145,7 +147,7 @@ struct ChatFamilySide: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .srInkRow()
+            .srInkRow(poster: 0)
 
         Button {
             SRHaptic.tap()
@@ -156,7 +158,7 @@ struct ChatFamilySide: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Message the family")
         .accessibilityIdentifier("thread-msg-family")
-        .srInkRow()
+        .srInkRow(poster: 0)
 
         ForEach(Array(threads.enumerated()), id: \.element.id) { index, message in
             let stop = stop(message, faces: faces)
@@ -170,17 +172,17 @@ struct ChatFamilySide: View {
             .accessibilityLabel([stop.title, stop.figure, stop.detail].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Opens the conversation")
             .accessibilityIdentifier("thread-family-\(message.id)")
-            .srInkRow()
+            .srInkRow(poster: 1)
         }
 
         SRLineHeading(text: "If you need them", span: spans[after], ramp: ramp)
-            .srInkRow()
+            .srInkRow(poster: 2)
         BatPhoneButton(size: .line(spans[after + 1], ramp))
-            .srInkRow()
+            .srInkRow(poster: 2)
         SRLineHeading(text: "One tap sends to everyone", span: spans[after + 2], ramp: ramp)
-            .srInkRow()
+            .srInkRow(poster: 2)
         FamilyQuickList(lines: quick, spans: Array(spans.suffix(quick.count)), ramp: ramp, identifier: "threads-quick")
-            .srInkRow()
+            .srInkRow(poster: 2)
         Text("You have five seconds to undo one.")
             .font(SR.Text.secondary(13))
             .foregroundStyle(SR.inkMuted)
@@ -188,7 +190,7 @@ struct ChatFamilySide: View {
             .padding(.trailing, SRLine.trailing)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .srInkRow()
+            .srInkRow(poster: 2)
     }
 
     /// One conversation: who started it, what was said last, and when. Its
@@ -246,7 +248,7 @@ extension Conversation {
         case .running: colour = SR.accent
         case nil: colour = SR.inkMuted
         }
-        let mark: SRStopMark = state != nil ? .dot(colour) : isWhatsApp ? .symbol("phone.bubble", .messages) : .ring(SR.Hue.chat.base)
+        let mark: SRStopMark = state != nil ? .dot(colour) : isWhatsApp ? .symbol("phone.bubble", .messages) : .ring(SR.Hue.chat.onPage)
         // The preview only when it says something the title does not: a thread
         // the site has not named yet is TITLED by its last line already.
         let said = oneLinePreview.flatMap { Conversation.clip($0) == displayTitle ? nil : $0 }
@@ -335,22 +337,22 @@ struct ChatRailRow<Content: View>: View {
                 .accessibilityHidden(true)
         case .lookedUp(let failed):
             Circle().fill(SR.paper)
-                .overlay(Circle().strokeBorder(failed ? SR.warn : SR.Hue.chat.base, lineWidth: 3))
+                .overlay(Circle().strokeBorder(failed ? SR.warn : SR.Hue.chat.onPage, lineWidth: 3))
                 .frame(width: 13, height: 13)
                 .accessibilityHidden(true)
         case .working:
             ZStack {
                 Circle().fill(SR.paper)
-                ProgressView().controlSize(.small).tint(SR.Hue.chat.base)
+                ProgressView().controlSize(.small).tint(SR.Hue.chat.onPage)
             }
             .frame(width: 22, height: 22)
             .accessibilityHidden(true)
         case .answer:
             Image(systemName: "sparkle")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(SR.Hue.chat.onFill)
+                .foregroundStyle(SR.Hue.chat.onMark)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(SR.Hue.chat.gradient))
+                .background(Circle().fill(SR.Hue.chat.mark))
                 .overlay(Circle().stroke(SR.paper, lineWidth: 1.5))
                 .accessibilityHidden(true)
         case .waiting:

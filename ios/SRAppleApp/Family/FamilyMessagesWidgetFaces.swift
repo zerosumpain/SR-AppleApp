@@ -25,7 +25,7 @@ struct FamilyMessagesWidgetView: View {
     let snapshot: FamilyMessagesSnapshot?
     let size: FamilyMessagesWidgetSize
     var now = Date()
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -269,7 +269,7 @@ struct BatPhoneWidgetView: View {
     let size: FamilyMessagesWidgetSize
     /// Whether this phone can use it: it has been set up with the family.
     var ready = true
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     private var on: Color { SRRGB.color(BatPhoneLook.hue(palette).onFill) }
 

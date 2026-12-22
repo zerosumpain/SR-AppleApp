@@ -68,18 +68,26 @@ struct HomeLinePage: View {
         // boards have answered would be pushed down as they do.
         let body = settled ? HomeBody.stops(HomeFacts.body(tail, health: health, facts: facts), shows: shows) : []
         return VStack(alignment: .leading, spacing: 0) {
-            HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
-                .padding(.horizontal, 24)
-            if hasFamily {
-                HomeOpenOrbit(store: family, now: now, live: live, open: openFamily)
-                    .padding(.horizontal, HomeOpenOrbit.margin)
+            VStack(alignment: .leading, spacing: 0) {
+                HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
+                    .padding(.horizontal, 24)
+                if hasFamily {
+                    HomeOpenOrbit(store: family, now: now, live: live, open: openFamily)
+                        .padding(.horizontal, HomeOpenOrbit.margin)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .srPoster(0)
             HomeStopList(stops: stops, settled: settled, faces: FamilyFaces(view: view), open: open)
                 .padding(.top, hasFamily ? 0 : 20)
-            if !body.isEmpty { HomeBodyList(stops: body, open: openBody) }
+                .srPoster(1)
+            if !body.isEmpty {
+                HomeBodyList(stops: body, open: openBody)
+                    .srPoster(2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .srLine([urgent == nil ? SR.Hue.family.base : SR.error, SR.accent, SR.Hue.trips.base])
+        .srLine([SR.Hue.family.onPage, SR.accent, SR.Hue.trips.onPage], urgent: urgent != nil)
     }
 }
 
@@ -148,6 +156,7 @@ private struct HomeOpenOrbit: View {
     let live: Bool
     let open: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.srPoster) private var poster
     @ScaledMetric(relativeTo: .body) private var scaledFace: CGFloat = 40
     @ScaledMetric(relativeTo: .subheadline) private var scaledName: CGFloat = 15
 
@@ -215,7 +224,7 @@ private struct HomeOpenOrbit: View {
         let far = model.map { FamilyOrbitMath.ringLabel($0.outer) }
         let scale = far.map { HomeOrbitLayout.scale(scaleSize($0), spots: placed, in: frame) }
         ZStack {
-            HomeOrbitRings(frame: frame, dark: scheme == .dark, gap: scale).equatable()
+            HomeOrbitRings(frame: frame, dark: scheme == .dark, gap: scale, target: poster?.target ?? []).equatable()
             if let far, let scale { ringScale(far, at: scale) }
             tails(people, spots: spots, colours: colours, frame: frame)
             sun(model)
@@ -242,18 +251,11 @@ private struct HomeOpenOrbit: View {
     }
 
     private func sun(_ model: FamilyOrbitModel?) -> some View {
-        ZStack {
-            Circle()
-                .fill(SR.Hue.family.gradient)
-                .shadow(color: SR.Hue.family.glow.opacity(0.55), radius: 14)
-            Image(systemName: model?.centredOnHome == false ? "location.fill" : "house.fill")
-                .font(.system(size: sunSize * 0.38, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .frame(width: sunSize, height: sunSize)
-        // The line starts here.
-        .srLineStart()
-        .accessibilityHidden(true)
+        SRHouseMark(symbol: model?.centredOnHome == false ? "location.fill" : "house.fill", size: sunSize)
+            // The line starts here, and the page's light is behind it.
+            .srLineStart()
+            .srLampHere()
+            .accessibilityHidden(true)
     }
 
     /// How far away the outer ring is (John, 2026-12-22: "show the distance of
@@ -359,12 +361,23 @@ private struct HomeOrbitRings: View, Equatable {
     let dark: Bool
     /// Where the outer ring's distance is written: the ring breaks for it.
     let gap: CGRect?
+    /// On a poster, the ground inside each ring, outermost first.
+    var target: [Color] = []
+
+    private static let shares: [CGFloat] = [0.27, 0.63, 1]
+
+    private func ring(_ share: CGFloat) -> Path {
+        let w = frame.radii.width * share, h = frame.radii.height * share
+        return Path(ellipseIn: CGRect(x: frame.centre.x - w, y: frame.centre.y - h, width: w * 2, height: h * 2))
+    }
 
     var body: some View {
         Canvas { context, _ in
-            for (index, share) in ([0.27, 0.63, 1] as [CGFloat]).enumerated() {
-                let w = frame.radii.width * share, h = frame.radii.height * share
-                let ring = Path(ellipseIn: CGRect(x: frame.centre.x - w, y: frame.centre.y - h, width: w * 2, height: h * 2))
+            for (share, tone) in zip(Self.shares.reversed(), target) {
+                context.fill(ring(share), with: .color(tone))
+            }
+            for (index, share) in Self.shares.enumerated() {
+                let ring = ring(share)
                 var context = context
                 if share == 1, let gap { context.clip(to: Path(gap), options: .inverse) }
                 context.stroke(ring, with: .color(SR.ink.opacity(dark ? 0.18 : 0.13)),
@@ -429,7 +442,7 @@ struct HomeStopRow: View {
 
     private var drawn: SRStop {
         let hue = stop.source.map { HomeInsightRow.hue($0) } ?? .daydream
-        let colour = stop.tone == .plain ? hue.base : stop.tone.colour
+        let colour = stop.tone == .plain ? hue.onPage : stop.tone.colour
         let mark: SRStopMark
         if let subject = stop.subject {
             mark = .face(id: subject, subject: subject, name: subject, faces: faces)
@@ -489,9 +502,9 @@ extension HomeBody.Stop {
             mark = .goals(shares)
             picture = nil
         }
-        let colour = tone == .plain ? hue.base : tone.colour
+        let colour = tone == .plain ? hue.onPage : tone.colour
         return SRStop(mark: mark, title: title, detail: detail, figure: figure,
-                      figureColour: tone == .plain ? SR.ink : colour, trend: picture, trendColour: colour, tint: hue.base)
+                      figureColour: tone == .plain ? SR.ink : colour, trend: picture, trendColour: colour, tint: hue.onPage)
     }
 
     private var hue: SR.Hue {

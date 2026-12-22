@@ -12,13 +12,13 @@ import UIKit
 ///   composer, chips, the floating figures. On iOS 26 these are the system's
 ///   own `glassEffect`; on 17–25 they fall back to a material, so an older
 ///   phone gets frosted panels rather than a crash.
-/// - **The ground is bright.** A cool near-white (midnight in dark mode) lit by
-///   soft fields of the screen's feature hues — glass with nothing behind it
-///   to bend is just a grey panel, and this is what it bends.
-/// - **The band survives as smoked indigo glass.** The register rule still
+/// - **The ground is lit.** The look's paper with one soft light on it
+///   (`SRGround.swift`) — glass with nothing behind it to bend is just a grey
+///   panel, and this is what it bends.
+/// - **The band survives as smoked glass.** The register rule still
 ///   holds: anything on it asks `SRRegister.ink` for its colour.
 /// - **The voice is rounded.** SF Pro Rounded for figures, headlines and
-///   labels, SF Pro for reading copy, electric violet for the one thing that
+///   labels, SF Pro for reading copy, the accent for the one thing that
 ///   matters on a screen, the `sr.` mark in the bar.
 ///
 /// Glass is continuous curvature or it is not glass, so surfaces take
@@ -34,74 +34,19 @@ extension SR {
         static let bandInset: CGFloat = SR.gutter
         /// A white tint on glass over the ground, so a panel reads as a sheet
         /// lifted off the page rather than a hole in it.
-        static var paperTint: Color { SRPaint.current.lifted.color(alpha: 0.62) }
-        /// The smoked slab. Indigo, not black.
+        /// Over posters it is all but solid: glass takes the colour of whatever
+        /// goes by under it, and there that is a whole bright page.
+        static var paperTint: Color { SRPaint.current.lifted.color(alpha: SRPaint.current.isPosters ? 0.94 : 0.62) }
+        /// The smoked slab. The palette's ink, not black.
         static var inkTint: Color { Color(hex: SR.Fixed.ink, alpha: 0.86) }
         /// A grouped list row over the atmosphere: frosted white, not opaque, so
         /// the ground shows through the sections the way it does through glass.
         static var rowFill: Color { SRPaint.current.lifted.color(alpha: 0.74) }
         /// The accent, as glass wants it: saturated enough to read through.
-        static var accentTint: Color { SRPaint.current.palette.accent.color(alpha: 0.88) }
+        static var accentTint: Color { SR.accent.opacity(0.88) }
         /// The pre-26 fallback's highlight edge. A white rim on a dark page is
         /// a glare line, so it dims with the ground.
         static let rim = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.12) : UIColor(white: 1, alpha: 0.45) })
-    }
-}
-
-// MARK: - The ground
-
-/// Which way a screen's atmosphere leans.
-///
-/// One tab, one mood — the hue under the glass tells you where you are before
-/// the title does, and never so strongly that it competes with the content.
-enum SRMood {
-    /// Home and Family: coral, sky and violet.
-    case warm
-    /// Chat: almost nothing. Reading copy wants a quiet ground.
-    case quiet
-    /// Health: green and lime, with a touch of the Move pink.
-    case vital
-    /// News: teal and blue.
-    case wire
-
-    /// The three hues the ground is lit with.
-    var hues: [SR.Hue] {
-        switch self {
-        case .warm: return [.family, .trips, .daydream]
-        case .quiet: return [.chat, .messages, .daydream]
-        case .vital: return [.health, .move, .wildmind]
-        case .wire: return [.news, .trips, .chat]
-        }
-    }
-
-    /// How strongly. Reading screens stay faint.
-    var strength: Double {
-        switch self {
-        case .warm, .vital, .wire: return 1
-        case .quiet: return 0.45
-        }
-    }
-}
-
-/// The ground and the soft fields of hue the glass refracts.
-///
-/// No grain since Prism: the grain was paper's texture, and the ground is
-/// not paper any more. Drawn once — see `SRPrismGround`.
-struct SRAtmosphere: View {
-    var mood: SRMood = .warm
-
-    var body: some View {
-        SRPrismGround(hues: mood.hues, scale: mood.strength)
-    }
-}
-
-extension View {
-    /// The screen's ground: paper with its atmosphere, under a scroll view or a
-    /// list, edge to edge.
-    func srGround(_ mood: SRMood = .warm) -> some View {
-        self
-            .scrollContentBackground(.hidden)
-            .background { SRAtmosphere(mood: mood) }
     }
 }
 
@@ -162,7 +107,7 @@ private func srGlassValue(_ kind: SRGlassKind, interactive: Bool) -> Glass {
 
 private func srFallbackTint(_ kind: SRGlassKind) -> Color {
     switch kind {
-    case .paper: return SRPaint.current.lifted.color(alpha: 0.66)
+    case .paper: return SRPaint.current.lifted.color(alpha: SRPaint.current.isPosters ? 0.95 : 0.66)
     case .ink: return Color(hex: SR.Fixed.ink, alpha: 0.92)
     case .accent: return SR.accent
     case .clear: return Color(light: 0xFFFFFF, dark: 0x000000, alpha: 0.2)
@@ -191,10 +136,12 @@ struct SRGlassGroup<Content: View>: View {
 
 /// The app's buttons, as glass.
 ///
-/// `.prominent` is the one action a screen is for — accent glass, cream label.
-/// `.regular` is everything else. On iOS 26 both are the system's own glass
-/// button styles, so they press, flex and morph exactly like every other app
-/// on the phone; before 26 they are capsules.
+/// `.prominent` is the one action a screen is for — accent glass, its label in
+/// the page's own colour: white in light mode, and in dark mode, where every
+/// accent is a bright one, the dark of the page (white was 2.6:1 there, and on
+/// Signal's lime nothing at all). `.regular` is everything else. On iOS 26 both
+/// are the system's own glass button styles, so they press, flex and morph
+/// exactly like every other app on the phone; before 26 they are capsules.
 enum SRButtonWeight { case prominent, regular }
 
 extension View {
@@ -202,15 +149,32 @@ extension View {
     func srButton(_ weight: SRButtonWeight = .regular) -> some View {
         if #available(iOS 26.0, *) {
             switch weight {
-            case .prominent: self.buttonStyle(.glassProminent).tint(SR.accent)
+            case .prominent: self.buttonStyle(.glassProminent).tint(SR.accent).srOnAccent()
             case .regular: self.buttonStyle(.glass).tint(SR.ink)
             }
         } else {
             switch weight {
-            case .prominent: self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(SR.accent)
+            case .prominent: self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(SR.accent).srOnAccent()
             case .regular: self.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(SR.ink)
             }
         }
+    }
+
+    /// The label of a button the system fills with one of our bright colours.
+    /// Said to the button and, for the app's own label, inside it too: a system
+    /// style may set its own over the first.
+    func srOnAccent() -> some View {
+        foregroundStyle(SR.paper).environment(\.srOnAccent, true)
+    }
+}
+
+private struct SROnAccentKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Inside a prominent button (`srOnAccent`).
+    var srOnAccent: Bool {
+        get { self[SROnAccentKey.self] }
+        set { self[SROnAccentKey.self] = newValue }
     }
 }
 
@@ -219,8 +183,15 @@ struct SRButtonLabel: View {
     let title: String
     var icon: String? = nil
     var fill: Bool = false
+    @Environment(\.srOnAccent) private var onAccent
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
+        // Switched off, the system greys the button and its label together.
+        if onAccent && enabled { label.foregroundStyle(SR.paper) } else { label }
+    }
+
+    private var label: some View {
         HStack(spacing: 8) {
             if let icon {
                 Image(systemName: icon).font(.system(size: 13, weight: .semibold))

@@ -240,9 +240,9 @@ enum FamilyWidgetSamples {
 // (`SRWidgetPalette`, left on the shelf by the app).
 
 extension SRWidgetPalette {
-    /// The palette the app last left on the shelf; Prism if none.
+    /// The palette the app last left on the shelf; Daylight if none.
     static func load() -> SRWidgetPalette {
-        FamilyShelf.load(SRWidgetPalette.self, .palette) ?? .prism
+        FamilyShelf.load(SRWidgetPalette.self, .palette) ?? .daylight
     }
 }
 
@@ -282,7 +282,7 @@ struct FamilyStepsWidgetView: View {
     let board: FamilyStepsBoard?
     let size: FamilyWidgetSize
     var now = Date()
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     /// Type on the steps hue.
     private var on: Color { SRRGB.color(palette.steps.onFill) }
@@ -407,7 +407,7 @@ struct FamilyStepsWidgetView: View {
 struct FamilyTasksWidgetView: View {
     let summary: FamilyTasksSummary?
     let size: FamilyWidgetSize
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     /// Type on the tasks hue.
     private var on: Color { SRRGB.color(palette.tasks.onFill) }

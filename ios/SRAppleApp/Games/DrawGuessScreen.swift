@@ -1079,7 +1079,7 @@ struct DrawGuessGuessBox: View {
             Button { store.sendGuess() } label: {
                 Image(systemName: "paperplane.fill")
                     .font(SR.Text.title(20))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.paper)
                     .frame(width: 56, height: 56)
                     .background(Circle().fill(store.canSendGuess ? SR.accent : SR.inkGhost))
                     .contentShape(Circle())

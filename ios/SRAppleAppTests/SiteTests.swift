@@ -179,22 +179,24 @@ final class SiteTests: XCTestCase {
         XCTAssertNotEqual(SRRegister.paper.background, SRRegister.ink.background)
     }
 
-    /// Spot-check the Prism palette (light). The app's own since 2026-10-18,
-    /// no longer the website's `src/app.css`: these values were measured for
-    /// contrast, and a value changed by eye is one that can fail it.
+    /// Spot-check the Prism palette (light). The app's own from 2026-10-18 to
+    /// 2026-12-22, when Daylight became what a new phone wears: these values
+    /// were measured for contrast, and one changed by eye can fail it.
     func testPaletteMatchesThePrismTokens() {
         // Prism's paint, not `SR`'s: the tokens follow whichever palette this
-        // simulator last chose, and this pins the default.
+        // simulator last chose.
         let prism = SRPaint(SRPalette.prism)
         XCTAssertEqual(UIColor(prism.paper).hexString, "F4F3FB")
         XCTAssertEqual(UIColor(prism.ink).hexString, "15123A")
         XCTAssertEqual(UIColor(prism.accent).hexString, "5233F0")
         XCTAssertEqual(UIColor(prism.accentOnDark).hexString, "A194FF")
         XCTAssertEqual(UIColor(prism.accentInk).hexString, "087078")
-        XCTAssertEqual(UIColor(prism.good).hexString, "0A8048")
+        // The palette's own is 0A8048, a hair under the floor where Home's
+        // light falls, so it is painted a step deeper (`SRInks`).
+        XCTAssertEqual(UIColor(prism.good).hexString, "09713F")
         XCTAssertEqual(UIColor(prism.goodOnDark).hexString, "4ADE80")
         XCTAssertEqual(UIColor(prism.surface).hexString, "FFFFFF")
-        XCTAssertEqual(SRPaletteChoice().preset, "prism", "a new install is Prism")
+        XCTAssertEqual(SRPaletteChoice().preset, "daylight", "a new install is Daylight")
     }
 
     // MARK: - Relative time

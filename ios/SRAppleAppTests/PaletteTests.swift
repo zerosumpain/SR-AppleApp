@@ -2,13 +2,19 @@ import XCTest
 import SwiftUI
 @testable import SRAppleApp
 
-/// The reader's palettes: every preset holds the floors Prism was measured
-/// to, whatever the reader re-picks stays readable, and the choice survives
-/// the round trip through storage.
+/// The reader's palettes: every look holds the floors Prism was measured to,
+/// whatever the reader re-picks stays readable, the choice survives the round
+/// trip through storage, and the widgets and the wrist get it.
 ///
 /// Pure arithmetic on hex values, so it measures the palette as designed —
-/// not whichever one this simulator's last run happened to leave chosen.
+/// not whichever one this simulator's last run happened to leave chosen. What
+/// each colour becomes on the page it is drawn on is `LookTests`, which runs
+/// on Linux too.
 final class PaletteTests: XCTestCase {
+
+    /// Every look on offer, Daylight at each part of its day, and Daylight as
+    /// the widgets have it.
+    private let everyLook: [SRPalette] = SRPalette.presets + SRDayPhase.allCases.map(SRLooks.daylight) + [SRLooks.still]
 
     private func ratio(_ a: UInt32, _ b: UInt32) -> Double { SRRGB.contrast(a, b) }
 
@@ -16,10 +22,10 @@ final class PaletteTests: XCTestCase {
         "\(palette.name): \(what) measures \(String(format: "%.2f", value)):1"
     }
 
-    // MARK: - Every preset
+    // MARK: - Every look
 
     func testEveryReadingTokenClearsAAOnBothGroundsInBothModes() {
-        for p in SRPalette.presets {
+        for p in everyLook {
             let tokens: [(String, SRTone)] = [
                 ("ink", p.ink), ("inkSecondary", p.inkSecondary), ("accent", p.accent), ("accentInk", p.accentInk),
                 ("good", p.good), ("warn", p.warn), ("error", p.error),
@@ -35,7 +41,7 @@ final class PaletteTests: XCTestCase {
     }
 
     func testMutedInkClearsAAAndGhostInkStaysDecoration() {
-        for p in SRPalette.presets {
+        for p in everyLook {
             for (ink, paper, mode) in [(p.ink.light, p.paper.light, "light"), (p.ink.dark, p.paper.dark, "dark")] {
                 let muted = ratio(SRRGB.mix(ink, paper, 0.65), paper)
                 XCTAssertGreaterThanOrEqual(muted, 4.5, label(p, "inkMuted (\(mode))", muted))
@@ -46,7 +52,7 @@ final class PaletteTests: XCTestCase {
     }
 
     func testPaperTypeReadsOnTheInvertingFills() {
-        for p in SRPalette.presets {
+        for p in everyLook {
             for (fill, name) in [(p.ink, "ink"), (p.accentDeep, "accentDeep")] {
                 let light = ratio(p.paper.light, fill.light), dark = ratio(p.paper.dark, fill.dark)
                 XCTAssertGreaterThanOrEqual(light, 4.5, label(p, "paper on \(name) (light)", light))
@@ -60,7 +66,7 @@ final class PaletteTests: XCTestCase {
     func testTheBandsPartnersReadOnTheBand() {
         // The band is the light ink in both modes; its partners are the dark
         // mode's tokens.
-        for p in SRPalette.presets {
+        for p in everyLook {
             for (name, tone) in [("accent", p.accent), ("accentInk", p.accentInk), ("good", p.good), ("error", p.error)] {
                 let value = ratio(tone.dark, p.ink.light)
                 XCTAssertGreaterThanOrEqual(value, 4.5, label(p, "\(name)OnDark on the band", value))
@@ -69,7 +75,7 @@ final class PaletteTests: XCTestCase {
     }
 
     func testTileTypeHoldsThreeToOneMidFill() {
-        for p in SRPalette.presets {
+        for p in everyLook {
             for key in SR.HueKey.allCases {
                 let hue = p.hue(key)
                 let value = ratio(hue.onFill, SRRGB.mix(hue.base, hue.glow, 0.5))
@@ -80,14 +86,14 @@ final class PaletteTests: XCTestCase {
 
     func testEveryPresetIsComplete() {
         XCTAssertEqual(Set(SRPalette.presets.map(\.id)).count, SRPalette.presets.count)
-        XCTAssertEqual(SRPalette.presets.first?.id, "prism", "Prism is the default and comes first")
+        XCTAssertEqual(SRPalette.presets.first?.id, SRLooks.daylightID, "Daylight is the default and comes first")
         for p in SRPalette.presets {
             XCTAssertEqual(Set(p.hues.keys), Set(SR.HueKey.allCases), "\(p.name) is missing a hue")
             XCTAssertEqual(p.people.count, 8, "\(p.name) needs a colour for each of eight people")
             XCTAssertEqual(Set(p.people).count, 8, "\(p.name) gives two people one colour")
             XCTAssertEqual(p.iconGround.count, 4)
         }
-        // The primary icon is Prism's; every other palette has its own.
+        // The primary icon is Prism's; every other look has its own.
         XCTAssertNil(SRPalette.prism.icon)
         let alternates = SRPalette.presets.compactMap(\.icon)
         XCTAssertEqual(alternates.count, SRPalette.presets.count - 1)
@@ -106,12 +112,13 @@ final class PaletteTests: XCTestCase {
     }
 
     func testEveryPaletteIsOffered() {
-        // The first six and the eight added on 2026-10-27. A stored choice
-        // names its preset by id, so an id that went missing would quietly
-        // send that reader back to Prism.
+        // The first six, the eight added on 2026-10-27 and the five looks of
+        // 2026-12-22. A stored choice names its preset by id, so an id that
+        // went missing would quietly send that reader back to Daylight.
         let ids = SRPalette.presets.map(\.id)
         let expected = ["prism", "sherbet", "ocean", "sunset", "meadow", "classic",
-                        "candy", "citrus", "berry", "lavender", "arctic", "forest", "terracotta", "graphite"]
+                        "candy", "citrus", "berry", "lavender", "arctic", "forest", "terracotta", "graphite",
+                        "daylight", "posters", "ember", "aurora", "signal"]
         XCTAssertGreaterThanOrEqual(ids.count, expected.count)
         for id in expected {
             XCTAssertTrue(ids.contains(id), "\(id) is not offered")
@@ -170,7 +177,7 @@ final class PaletteTests: XCTestCase {
         choice.pick(.steps, 0xABCDEF)
         choice.pick(.steps, nil)
         XCTAssertFalse(choice.customised)
-        XCTAssertNil(choice.hues["prism"])
+        XCTAssertNil(choice.hues[SRLooks.daylightID])
     }
 
     // MARK: - Storage
@@ -185,17 +192,17 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(SRPaletteChoice.decode(choice.raw), choice)
     }
 
-    func testAnythingUnreadableIsPrism() {
+    func testAnythingUnreadableIsWhatANewPhoneWears() {
         XCTAssertEqual(SRPaletteChoice.decode(nil), SRPaletteChoice())
         XCTAssertEqual(SRPaletteChoice.decode("not json"), SRPaletteChoice())
         // A field from a later build is ignored, not fatal.
         let later = SRPaletteChoice.decode(#"{"preset":"ocean","glow":"neon","future":1}"#)
         XCTAssertEqual(later.preset, "ocean")
         XCTAssertEqual(later.glow, .vivid)
-        // A preset this build does not have resolves to Prism.
+        // A preset this build does not have resolves to Daylight.
         var gone = SRPaletteChoice()
         gone.preset = "retired"
-        XCTAssertEqual(SRPalette.resolve(gone).id, "prism")
+        XCTAssertEqual(SRPalette.resolve(gone).id, SRLooks.daylightID)
     }
 
     func testAPickedColourComesBackAsTheSameHex() {
@@ -216,6 +223,72 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(paint.people.count, 8)
     }
 
+    private func hex(_ colour: Color, _ style: UIUserInterfaceStyle) -> UInt32 {
+        SRRGB.hex(of: Color(uiColor: UIColor(colour).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))))
+    }
+
+    /// Drawn on the page a hue is the one worked out for that page; filled, it
+    /// is the palette's own.
+    func testPaintDrawsWithWhatReads() {
+        for look in everyLook {
+            let paint = SRPaint(look), light = SRInks(look, dark: false), dark = SRInks(look, dark: true)
+            for key in SR.HueKey.allCases {
+                let hue = paint.hue(key)
+                XCTAssertEqual(hex(hue.onPage, .light), light.hues[key]?.onPage, "\(look.name) \(key.rawValue)")
+                XCTAssertEqual(hex(hue.onPage, .dark), dark.hues[key]?.onPage, "\(look.name) \(key.rawValue)")
+                XCTAssertEqual(hex(hue.base, .dark), look.hue(key).base)
+                // The ink band is dark in both modes.
+                XCTAssertEqual(hex(hue.onBand, .light), hex(hue.onBand, .dark))
+                XCTAssertGreaterThanOrEqual(ratio(hex(hue.onBand, .light), look.ink.light), 3, "\(look.name) \(key.rawValue) on the band")
+            }
+            XCTAssertEqual(hex(paint.accent, .dark), dark.accent)
+            XCTAssertEqual(paint.rings.count, 3, look.name)
+        }
+    }
+
+    /// On a poster, what means something keeps its colour and a feature's hue
+    /// gives way to the poster's own.
+    func testAPosterKeepsTheColoursThatMeanSomething() throws {
+        let paint = SRPaint.current
+        for colour in [SR.ink, SR.accent, SR.good, SR.warn, SR.error] { XCTAssertTrue(paint.means(colour)) }
+        for hue in [SR.Hue.trips, .family, .steps] { XCTAssertFalse(paint.means(hue.onPage)) }
+
+        let posters = SRPaint(SRLooks.posters)
+        XCTAssertTrue(posters.isPosters && posters.isFlat)
+        let first = try XCTUnwrap(posters.poster(0, on: .home, dark: true))
+        XCTAssertEqual(first.scheme, .dark)
+        XCTAssertEqual(first.drawn(SR.warn), SR.warn)
+        XCTAssertEqual(first.drawn(SR.Hue.trips.onPage), first.mark)
+        XCTAssertEqual(posters.poster(99, on: .home, dark: true)?.poster, SRLooks.posters.posters(on: .home, dark: true).last)
+        XCTAssertNil(SRPaint(SRPalette.ocean).poster(0, on: .home, dark: true), "only Posters has any")
+        XCTAssertFalse(SRPaint(SRPalette.ocean).isFlat)
+    }
+
+    /// The hour changes the page, and never what is left for a widget.
+    func testDaylightTurnsAndTheWidgetsDoNot() {
+        let choice = SRPaletteChoice()
+        let papers = SRDayPhase.allCases.map { hex(SRPaint(choice, phase: $0).paper, .light) }
+        XCTAssertEqual(Set(papers).count, 4)
+        for phase in SRDayPhase.allCases {
+            XCTAssertEqual(SRPaint(choice, phase: phase).still.widget, SRWidgetPalette.daylight)
+            XCTAssertEqual(SRPaint(choice, phase: phase).still.watch, WatchPalette.daylight)
+        }
+    }
+
+    /// Daylight builds every screen again when it turns, so it waits until
+    /// nothing would be lost by that.
+    @MainActor func testDaylightWaitsForAPageNobodyIsInTheMiddleOf() {
+        let router = Router()
+        XCTAssertTrue(router.onFirstPages)
+        router.sheet = .settings
+        XCTAssertFalse(router.onFirstPages)
+        XCTAssertFalse(router.atRest)
+        router.sheet = nil
+        router.games.append("a game half played")
+        XCTAssertFalse(router.onFirstPages)
+        XCTAssertFalse(router.atRest)
+    }
+
     func testTheWidgetsGetThePalettesHues() {
         let widget = SRPalette.sunset.widget
         XCTAssertEqual(widget.steps, SRPalette.sunset.hue(.steps))
@@ -227,7 +300,9 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(widget.people, SRPalette.sunset.people)
         XCTAssertEqual(widget.person(1), SRPalette.sunset.people[1])
         XCTAssertEqual(widget.person(SRPalette.sunset.people.count), SRPalette.sunset.people[0], "slots wrap round")
-        // The extension's fallback is Prism's own, exactly.
+        // The extension's fallback is what a new phone wears, exactly; and what
+        // fills the gaps in an old one is Prism's.
+        XCTAssertEqual(SRWidgetPalette.daylight, SRLooks.still.widget)
         XCTAssertEqual(SRWidgetPalette.prism, SRPalette.prism.widget)
     }
 
@@ -262,5 +337,12 @@ final class PaletteTests: XCTestCase {
         XCTAssertTrue(owner.contains(.alerts))
         XCTAssertTrue(owner.contains(.daydream))
         XCTAssertEqual(Set(owner).count, owner.count, "a hue listed twice")
+    }
+
+    func testTheSheetSaysWhatAColourWillDo() {
+        let plain = SRPaletteSheet.wheelNote(SRPalette.ocean)
+        XCTAssertNotEqual(SRPaletteSheet.wheelNote(SRLooks.posters), plain, "a poster draws its own marks")
+        XCTAssertNotEqual(SRPaletteSheet.wheelNote(SRLooks.signal), plain, "Signal is grey")
+        XCTAssertEqual(SRPaletteSheet.wheelNote(SRLooks.daylight(.night)), plain)
     }
 }

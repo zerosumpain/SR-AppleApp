@@ -465,7 +465,7 @@ struct WhatsNewSheet: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: item.icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(SR.accent))
                 .accessibilityHidden(true)

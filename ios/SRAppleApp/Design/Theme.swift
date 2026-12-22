@@ -39,10 +39,15 @@ enum SR {
     // colour — the fixed pair — never `SR.ink` / `SR.paper`.
 
     // Since 2026-10-18 (evening) every token below reads the reader's chosen
-    // palette (`SRPalette.swift`) — Prism unless they picked another. They are
-    // computed, not stored: a stored copy would keep the colour it was first
-    // read with, and the palette can change while the app runs. The comments
-    // give Prism's measurements; `PaletteTests` holds every preset to them.
+    // palette (`SRPalette.swift`, `SRLooks.swift`): Daylight unless they picked
+    // another (Prism until 2026-12-22). They are computed, not stored: a stored
+    // copy would keep the colour it was first read with, and the palette can
+    // change while the app runs. The comments give Prism's measurements;
+    // `LookTests` and `PaletteTests` hold every look to them, on every ground
+    // it draws on.
+    //
+    // `accent`, `good`, `warn` and `error` are for reading. As a FILL each
+    // carries `SR.paper`, never white: in dark mode every one of them is bright.
 
     /// The ground. A cool near-white; midnight in dark mode.
     static var paper: Color { SRPaint.current.paper }
@@ -101,8 +106,8 @@ enum SR {
     enum UI {
         static let paper = UIColor { SRPaint.current.palette.paper.ui().resolvedColor(with: $0) }
         static let ink = UIColor { SRPaint.current.palette.ink.ui().resolvedColor(with: $0) }
-        static let inkMuted = UIColor { SRPaint.current.palette.ink.ui(alpha: 0.65).resolvedColor(with: $0) }
-        static let accent = UIColor { SRPaint.current.palette.accent.ui().resolvedColor(with: $0) }
+        static let inkMuted = UIColor { SRPaint.current.inkMutedUI.resolvedColor(with: $0) }
+        static let accent = UIColor { SRPaint.current.accentUI.resolvedColor(with: $0) }
         static let line = UIColor { SRPaint.current.palette.ink.ui(alpha: 0.18).resolvedColor(with: $0) }
     }
 

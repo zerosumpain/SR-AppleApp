@@ -335,7 +335,7 @@ struct SRInkDonut: View {
             Circle()
                 .trim(from: 0, to: max(0, min(1, fraction)))
                 .stroke(
-                    AngularGradient(colors: [SR.Hue.health.base, SR.Hue.health.glow, SR.Hue.wildmind.glow], center: .center),
+                    AngularGradient(colors: [SR.Hue.health.onBand, SR.Hue.wildmind.onBand], center: .center),
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -398,10 +398,28 @@ extension View {
     /// A `List` row that runs edge to edge: an ink band, or a length of the
     /// line (`SRLineRow`). No insets, no separator, and nothing of the list's
     /// own ground behind it to show as a cream sliver.
-    func srInkRow() -> some View {
-        self
+    ///
+    /// `poster` is the section it belongs to on a main page (`srPoster`): a row
+    /// has no page to be measured in, so it paints its own length of the
+    /// poster's colour and they meet edge to edge, as the line's do.
+    func srInkRow(poster: Int? = nil) -> some View { modifier(SRInkRow(section: poster)) }
+}
+
+private struct SRInkRow: ViewModifier {
+    let section: Int?
+    @Environment(\.srPage) private var page
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(SRPosterColours(poster: poster))
             .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            .listRowBackground(poster?.ground ?? Color.clear)
             .listRowSeparator(.hidden)
+    }
+
+    private var poster: SRPosterInk? {
+        guard let section, let page else { return nil }
+        return SRPaint.current.poster(section, on: page, dark: scheme == .dark)
     }
 }

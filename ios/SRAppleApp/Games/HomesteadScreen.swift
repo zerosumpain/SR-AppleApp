@@ -871,7 +871,7 @@ struct HomesteadActionBar: View {
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             bigLabel(title, icon: icon, fit: fit, beckons: beckons)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .background(
@@ -891,7 +891,7 @@ struct HomesteadActionBar: View {
     private func bigLabel(_ title: String, icon: String, fit: Fit, beckons: Bool) -> some View {
         let glyph = Group {
             if store.sending {
-                ProgressView().tint(Color.white)
+                ProgressView().tint(SR.paper)
             } else {
                 Image(systemName: icon)
                     .font(.system(size: 20, weight: .bold))
@@ -1019,7 +1019,7 @@ struct HomesteadActionBar: View {
                 if let badge {
                     Text(badge)
                         .font(SR.monoBold())
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(SR.accent))

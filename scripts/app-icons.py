@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Render the app's icons: the pixel `SR` and its bar, one per palette.
+"""Render the app's icons: the pixel `SR` and its bar, one per look.
 
-The primary icon is Prism's; each other palette in `SRPalette.swift` has an
-alternate (`AppIcon-<Name>`), which the app switches to when the reader picks
-that palette (Settings → Colours → "Matching app icon"). The geometry matches
-`SRAppIconMark` in `ios/SRAppleApp/Settings/ColoursSheet.swift`, which draws
-the same icon in the picker — change one, change both.
+The primary icon is Prism's; every other look (`SRLooks.swift`) and palette
+(`SRPalette.swift`) has an alternate (`AppIcon-<Name>`), which the app switches
+to when the reader picks it (Settings → Colours → "Matching app icon"). The
+geometry matches `SRAppIconMark` in `ios/SRAppleApp/Settings/ColoursSheet.swift`,
+which draws the same icon in the picker — change one, change both.
 
 Pure standard library (zlib + struct): the box that renders these has no
 imaging library, and a 1024-square RGB PNG needs none. No alpha channel:
 App Store Connect refuses an icon that has one.
 
-    python3 scripts/app-icons.py                 # every palette
+    python3 scripts/app-icons.py                 # every look
     python3 scripts/app-icons.py candy citrus    # only these
 
-Name only the palettes you changed: zlib's output is not promised to be the
+Name only the ones you changed: zlib's output is not promised to be the
 same byte for byte across builds, so re-rendering the rest can churn PNGs
 whose pixels did not change.
 """
@@ -42,8 +42,22 @@ MARK = [
     "#####.#...#",
 ]
 
-# name: (asset, ground corners TL TR BL BR, mark ink, bar, sheen)
+# Where a flat icon's top colour stops and its bottom one starts: between the
+# letters and the bar, so each sits on one colour.
+SPLIT = 700
+
+# name: (asset, ground corners TL TR BL BR, mark ink, bar, sheen). A sheen of
+# None is flat: two blocks, the first corner's colour over the third's, and no
+# shadow under the letters.
 ICONS = {
+    # The five looks (2026-12-22). Daylight is a sky: the sun in one corner, and
+    # night coming on in the other.
+    "daylight": ("AppIcon-Daylight", (0xFFD27A, 0x8CCBFF, 0x4A9BF0, 0x1B2A7A), 0xFFFFFF, 0xFFFFFF, 0.10),
+    # The website's front page: an orange poster over a petrol one.
+    "posters": ("AppIcon-Posters", (0xE98639, 0xE98639, 0x075B67, 0x075B67), 0x1A1008, 0xEDE4D4, None),
+    "ember": ("AppIcon-Ember", (0xE07B2A, 0xC4570A, 0xA84808, 0x5E2604), 0xF6ECDD, 0x5FB9C6, 0.16),
+    "aurora": ("AppIcon-Aurora", (0x0B5F66, 0x6A4BE0, 0x07222A, 0x12A98A), 0xFFFFFF, 0x7CF5C4, 0.10),
+    "signal": ("AppIcon-Signal", (0x0B0C0E, 0x0B0C0E, 0x0B0C0E, 0x0B0C0E), 0xFFFFFF, 0xD4FF3F, 0.04),
     "prism": ("AppIcon", (0xFF7A59, 0xF472B6, 0x7C3AED, 0x3B4BF5), 0xFFFFFF, 0xFFFFFF, 0.22),
     "sherbet": ("AppIcon-Sherbet", (0xFFB85C, 0xFF9A8B, 0xF2545B, 0xB04EE0), 0xFFFFFF, 0xFFFFFF, 0.22),
     "ocean": ("AppIcon-Ocean", (0x5EEAD4, 0x60A5FA, 0x0B8EA0, 0x1D4ED8), 0xFFFFFF, 0xFFFFFF, 0.22),
@@ -91,6 +105,7 @@ def sdf(px, py, rect):
 
 
 def render(corners, ink, bar_colour, sheen):
+    flat = sheen is None
     cells, bar = shapes()
     tl, tr, bl, br = (rgb(c) for c in corners)
     ink, bar_colour = rgb(ink), rgb(bar_colour)
@@ -106,19 +121,23 @@ def render(corners, ink, bar_colour, sheen):
         row = bytearray()
         for x in range(SIZE):
             u = x / (SIZE - 1)
-            colour = [
-                (tl[i] * (1 - u) + tr[i] * u) * (1 - v) + (bl[i] * (1 - u) + br[i] * u) * v
-                for i in range(3)
-            ]
-            # A soft sheen from the top-left, as on a Home tile.
-            glow = sheen * max(0.0, 1 - math.hypot(x, y) / 760)
-            colour = [c + (255 - c) * glow for c in colour]
+            if flat:
+                colour = list(tl if y < SPLIT else bl)
+            else:
+                colour = [
+                    (tl[i] * (1 - u) + tr[i] * u) * (1 - v) + (bl[i] * (1 - u) + br[i] * u) * v
+                    for i in range(3)
+                ]
+                # A soft sheen from the top-left, as on a Home tile.
+                glow = sheen * max(0.0, 1 - math.hypot(x, y) / 760)
+                colour = [c + (255 - c) * glow for c in colour]
             for rect, fill in near:
                 if not (rect[0] - 24 <= x <= rect[2] + 24):
                     continue
                 # A shadow under each cell, then the cell, antialiased.
-                shadow = min(max((14 - sdf(x, y - 8, rect)) / 28, 0), 1) * 0.16
-                colour = [c * (1 - shadow) for c in colour]
+                if not flat:
+                    shadow = min(max((14 - sdf(x, y - 8, rect)) / 28, 0), 1) * 0.16
+                    colour = [c * (1 - shadow) for c in colour]
                 cover = min(max(0.5 - sdf(x, y, rect), 0), 1)
                 if cover:
                     colour = [c * (1 - cover) + f * cover for c, f in zip(colour, fill)]
@@ -150,7 +169,7 @@ def png(rows):
 def main(names):
     unknown = [name for name in names if name not in ICONS]
     if unknown:
-        sys.exit(f"no such palette: {', '.join(unknown)} (have {', '.join(ICONS)})")
+        sys.exit(f"no such look: {', '.join(unknown)} (have {', '.join(ICONS)})")
     for name in names or ICONS:
         asset, corners, ink, bar, sheen = ICONS[name]
         folder = ASSETS / f"{asset}.appiconset"

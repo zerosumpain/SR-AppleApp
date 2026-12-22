@@ -192,8 +192,8 @@ final class WatchBridgeTests: XCTestCase {
         XCTAssertFalse(WatchSnapshotBuilder.sameContent(prism, snapshot))
     }
 
-    func testPrismIsTheWatchesFallbackExactly() {
-        XCTAssertEqual(WatchPalette.prism, SRPalette.prism.watch)
+    func testDaylightIsTheWatchesFallbackExactly() {
+        XCTAssertEqual(WatchPalette.daylight, SRLooks.still.watch)
     }
 
     func testASnapshotFromAPhoneBeforePalettesStillReads() throws {
@@ -209,7 +209,7 @@ final class WatchBridgeTests: XCTestCase {
     }
 
     func testEveryPalettesRingsReadOnTheWatchGround() {
-        for palette in SRPalette.presets {
+        for palette in SRPalette.presets + [SRLooks.still] {
             let watch = palette.watch
             for (name, ring) in [("move", watch.move), ("recovery", watch.recovery), ("readiness", watch.readiness), ("cream", watch.cream)] {
                 let ratio = SRRGB.contrast(ring, watch.ground)

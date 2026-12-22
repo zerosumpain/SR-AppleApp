@@ -271,6 +271,7 @@ struct TripFoundCard: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(SR.accent)
+                    .srOnAccent()
                     .accessibilityIdentifier("trip-found-walk")
                 } else if route == nil {
                     Button { SRHaptic.tap(); Task { await plot() } } label: {
@@ -279,6 +280,7 @@ struct TripFoundCard: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(SR.accent)
+                    .srOnAccent()
                     .disabled(routing || from == nil)
                     .accessibilityIdentifier("trip-found-route")
                 }

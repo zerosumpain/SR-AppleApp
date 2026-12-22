@@ -682,7 +682,7 @@ struct HometownsTopBar: View {
                     if count > 0 {
                         Text("\(min(count, 9))")
                             .font(SR.Text.label(12))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(SR.paper)
                             .frame(minWidth: 18, minHeight: 18)
                             .background(Circle().fill(SR.error))
                             .offset(x: 10, y: -10)
@@ -830,7 +830,7 @@ struct HometownsToolbar: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.paper)
             .frame(minWidth: 72, minHeight: keyHeight)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -838,7 +838,7 @@ struct HometownsToolbar: View {
             )
             .overlay(alignment: .topTrailing) {
                 if holding {
-                    Circle().fill(Color.white).frame(width: 8, height: 8).padding(6)
+                    Circle().fill(SR.paper).frame(width: 8, height: 8).padding(6)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

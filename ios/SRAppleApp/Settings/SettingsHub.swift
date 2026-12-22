@@ -87,7 +87,7 @@ struct SettingsScreen: View {
                         SRHaptic.tap()
                         router.openColours()
                     } label: {
-                        SRRow(title: "Colours", subtitle: "Pick a palette, or change any tile's colour", icon: "paintpalette")
+                        SRRow(title: "Colours", subtitle: "\(SRPaletteStore.shared.palette.name) now. Pick another look, or change a colour", icon: "paintpalette")
                     }
                     .buttonStyle(.plain)
                     .srGlassRow()

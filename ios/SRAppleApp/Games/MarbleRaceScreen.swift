@@ -172,7 +172,7 @@ struct MarbleRaceCourseCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(number)")
                 .font(SR.Text.label(13))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(SR.accent))
                 .accessibilityHidden(true)

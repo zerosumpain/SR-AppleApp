@@ -141,7 +141,7 @@ final class WatchBridge: NSObject, ObservableObject {
             sync: sync,
             connectionNeedsFixing: connectionNeedsFixing,
             pinned: PinnedFlows.shared.pins,
-            palette: SRPaint.current.palette.watch,
+            palette: SRPaint.current.still.watch,
             now: Date()
         )
     }

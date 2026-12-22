@@ -76,13 +76,13 @@ struct GamesTop: View {
             }
             shelves
         }
-        .srLine([SR.Hue.games.base, SR.accent, SR.Hue.trips.base])
+        .srLine([SR.Hue.games.onPage, SR.accent, SR.Hue.trips.onPage])
     }
 
     /// The end of the line, with the shelves under it. The delivery note is
     /// here because this is where somebody is about to invite the family.
     private var shelves: some View {
-        SRLineRow(mark: .ring(SR.Hue.games.base)) {
+        SRLineRow(mark: .ring(SR.Hue.games.onPage)) {
             VStack(alignment: .leading, spacing: 1) {
                 SRStopWords(title: "Something to play", detail: shelf, detailLines: 2)
                 Text(store.loading && store.lobby == nil ? "Checking for invites…" : "Invites reach phones with the app open.")

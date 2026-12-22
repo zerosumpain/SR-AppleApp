@@ -113,6 +113,7 @@ struct AppReleaseScreen: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(SR.accent)
+                        .srOnAccent()
                         .disabled(store.releasing != nil)
                         .padding(.top, 4)
                         .accessibilityIdentifier("app-release-next")

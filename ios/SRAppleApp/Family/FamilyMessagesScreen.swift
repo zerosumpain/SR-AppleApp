@@ -728,7 +728,7 @@ struct FamilyChatBubble: View {
                 Link(destination: link) {
                     Label("Open the map", systemImage: "map")
                         .font(SR.Text.bodyMedium(14))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(SR.paper)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 36)
                         .background(Capsule().fill(SR.error))

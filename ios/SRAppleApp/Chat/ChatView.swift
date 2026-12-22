@@ -61,7 +61,7 @@ struct ThreadListScreen: View {
                 ChatSidePicker(side: $side, unread: family.unreadCount)
                     .padding(.horizontal, SR.gutter)
                     .padding(.vertical, 8)
-                    .srInkRow()
+                    .srInkRow(poster: 0)
             }
             if showsFamily {
                 ChatFamilySide()
@@ -73,7 +73,7 @@ struct ThreadListScreen: View {
         .listStyle(.plain)
         // A row is as tall as what is in it, or the line would have gaps.
         .environment(\.defaultMinListRowHeight, 1)
-        .srGround(.quiet)
+        .srGround(.quiet, page: .chat)
         .navigationTitle("Chat")
         // Inline, not large. A large title renders BLANK on this OS with this
         // appearance proxy — the bar lays out at full height and paints no text.
@@ -197,6 +197,17 @@ struct ThreadListScreen: View {
             default: return false
             }
         }
+
+        /// Which of the page's sections it is in: what you might ask, today's
+        /// threads, and the rest.
+        var section: Int {
+            switch self {
+            case .write, .ask: return 0
+            case .heading(_, let earlier), .thread(_, let earlier): return earlier ? 2 : 1
+            case .nothing, .loading: return 1
+            case .fold: return 2
+            }
+        }
     }
 
     @ViewBuilder
@@ -210,16 +221,16 @@ struct ThreadListScreen: View {
                 .padding(.top, 8)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .srInkRow()
+                .srInkRow(poster: 0)
         }
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            draw(row, span: spans[index]).srInkRow()
+            draw(row, span: spans[index]).srInkRow(poster: row.section)
         }
         if store.loading && !store.conversations.isEmpty {
             ProgressView().tint(SR.accent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .srInkRow()
+                .srInkRow(poster: 2)
         }
     }
 

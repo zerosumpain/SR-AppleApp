@@ -251,7 +251,7 @@ struct ChessTableCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(number)")
                 .font(SR.Text.label(13))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(SR.accent))
                 .accessibilityHidden(true)
@@ -998,7 +998,7 @@ struct ChessPlaying: View {
             Circle().fill(inCheck ? SR.error : turn.deep)
             Text(ChessPieceKind.king.glyph)
                 .font(.system(size: 26))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(inCheck ? SR.paper : Color.white)
         }
         .frame(width: 46, height: 46)
         .accessibilityHidden(true)

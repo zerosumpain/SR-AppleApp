@@ -198,7 +198,7 @@ struct CarProTimeTrialView: View {
             HStack(spacing: 12) {
                 Image(systemName: outcome.newBest ? "trophy.fill" : "stopwatch.fill")
                     .font(SR.Text.title(22))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(outcome.newBest ? Color.white : SR.paper)
                     .frame(width: 52, height: 52)
                     .background(Circle().fill(outcome.newBest ? Color(red: 0.95, green: 0.68, blue: 0.12) : SR.accentDeep))
                     .accessibilityHidden(true)

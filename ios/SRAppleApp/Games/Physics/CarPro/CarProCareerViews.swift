@@ -113,7 +113,7 @@ struct CarProCareerView: View {
             HStack(spacing: 14) {
                 Image(systemName: won ? "trophy.fill" : (place <= 3 ? "medal.fill" : "flag.checkered"))
                     .font(SR.Text.hero(30))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(won ? Color.white : SR.paper)
                     .frame(width: 66, height: 66)
                     .background(Circle().fill(won ? Color(red: 0.95, green: 0.68, blue: 0.12) : SR.accentDeep))
                     .accessibilityHidden(true)

@@ -39,7 +39,7 @@ final class WatchModel: NSObject, ObservableObject {
         guard next.generatedAt >= snapshot.generatedAt else { return }
         // Before the snapshot is published, so the redraw it causes paints
         // in the phone's palette.
-        WatchInk.palette = next.palette ?? .prism
+        WatchInk.palette = next.palette ?? .daylight
         snapshot = next
         WatchShelf.save(next)
         // Complications draw from the shelf; tell them it moved.

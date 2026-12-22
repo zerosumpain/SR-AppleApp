@@ -976,7 +976,7 @@ struct LanderWarningChip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(Color.white)
+        .foregroundStyle(SR.paper)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(Capsule().fill(warning == .lowFuel ? SR.warn : SR.error))

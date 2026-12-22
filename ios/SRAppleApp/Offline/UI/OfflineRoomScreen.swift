@@ -359,7 +359,7 @@ struct OfflineFoundRow: View {
                 Image(systemName: "arrow.right")
                     .font(SR.Text.label(13))
             }
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.paper)
             .padding(.horizontal, 14)
             .frame(minHeight: 40)
             .background(Capsule().fill(SR.accent))
@@ -605,7 +605,7 @@ struct OfflineLobbyView: View {
                         Text("UP NEXT")
                             .font(SR.Text.label())
                             .tracking(1.4)
-                            .foregroundStyle(OfflineGameArt.hue(chosen.info.category).base)
+                            .foregroundStyle(OfflineGameArt.hue(chosen.info.category).onPage)
                         Text(chosen.info.title)
                             .font(SR.Text.display(22))
                             .foregroundStyle(SR.ink)
@@ -660,7 +660,7 @@ struct OfflineLobbyView: View {
 
     private var startTint: Color {
         guard let chosen = session.chosen else { return SR.accent }
-        return OfflineGameArt.hue(chosen.info.category).base
+        return OfflineGameArt.hue(chosen.info.category).onPage
     }
 
     // MARK: Picker
@@ -755,7 +755,7 @@ struct OfflineLobbyView: View {
                         Text("NEXT UP")
                             .font(SR.Text.label())
                             .tracking(1.4)
-                            .foregroundStyle(OfflineGameArt.hue(chosen.info.category).base)
+                            .foregroundStyle(OfflineGameArt.hue(chosen.info.category).onPage)
                         Text(chosen.info.title)
                             .font(SR.Text.display(22))
                             .foregroundStyle(SR.ink)

@@ -19,7 +19,7 @@ struct FamilyNowWidgetView: View {
     let snapshot: FamilyNowSnapshot?
     let size: FamilyMessagesWidgetSize
     var now = Date()
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     @Environment(\.dynamicTypeSize) private var typeSize
 

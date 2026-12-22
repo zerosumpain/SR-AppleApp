@@ -176,20 +176,106 @@ final class ShowcaseTests: XCTestCase {
         return true
     }
 
-    /// Colours: the sheet, then Home redrawn in Sunset.
-    @MainActor func testShowcaseColours() {
-        let app = launch()
+    /// Colours: the sheet over Home, the looks in the other mode, a look
+    /// picked, and the rows under them.
+    @MainActor func testShowcaseColours() { colours("dark") }
+    @MainActor func testShowcaseColoursLight() { colours("light") }
+
+    @MainActor private func colours(_ mode: String) {
+        let app = launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", mode])
         guard openHomeSettings(app) else { return }
         byId(app, "settings-home-colours").tap()
-        settle(app, on: byId(app, "colours-preset-sunset"))
-        attach(app, "Showcase — Colours")
-        byId(app, "colours-preset-sunset").tap()
+        settle(app, on: byId(app, "colours-preset-posters"), seconds: 2)
+        attach(app, "Showcase — Colours, \(mode)")
+        byId(app, "colours-mode").tap()
+        settle(app)
+        attach(app, "Showcase — Colours, \(mode), the other mode")
+        byId(app, "colours-mode").tap()
+        byId(app, "colours-preset-posters").tap()
         settle(app, seconds: 2)
-        attach(app, "Showcase — Colours, Sunset")
+        attach(app, "Showcase — Colours, \(mode), Posters picked")
+        for index in 1...2 {
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — Colours, \(mode), scrolled \(index)")
+        }
         byId(app, "colours-done").tap()
         soft(app.openTab("Home"), "no way Home")
-        settle(app, on: byId(app, "today-hero"), seconds: 2)
-        attach(app, "Showcase — Home in Sunset")
+        settle(app, on: byId(app, "home-sentence"), seconds: 2)
+        attach(app, "Showcase — Colours, \(mode), Home in Posters")
+    }
+
+    // MARK: - Looks
+
+    /// One look: Home and a screen on, then `pages` the same way.
+    @MainActor private func photograph(_ look: String, _ mode: String, pages: [String] = [], scrolls: Int = 1, extra: [String] = [], as name: String? = nil) {
+        let app = launch(["-SRPalette", look, "-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", mode] + extra)
+        let name = name ?? "\(look.prefix(1).uppercased())\(look.dropFirst())"
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        settle(app, on: byId(app, "home-sentence"), seconds: 2.5)
+        attach(app, "Showcase — \(name), Home, \(mode)")
+        for index in 0..<scrolls {
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(name), Home, \(mode), scrolled \(index + 1)")
+        }
+        for page in pages {
+            openTab(app, page)
+            settle(app, on: byId(app, "\(page.lowercased())-sentence"), seconds: 2)
+            attach(app, "Showcase — \(name), \(page), \(mode)")
+            for index in 0..<(page == "Games" ? scrolls + 1 : scrolls) {
+                app.swipeUp()
+                settle(app)
+                attach(app, "Showcase — \(name), \(page), \(mode), scrolled \(index + 1)")
+            }
+        }
+    }
+
+    /// The website's front page: every main page of it, both ways.
+    @MainActor func testShowcaseLookPosters() { photograph("posters", "dark", pages: ["Chat", "Health", "Family", "Games", "More"], scrolls: 2) }
+    @MainActor func testShowcaseLookPostersLight() { photograph("posters", "light", pages: ["Chat", "Health", "Family", "Games", "More"], scrolls: 2) }
+
+    /// Posters with an accessibility size of text: the posters still meet, and
+    /// the line still turns where they do.
+    @MainActor func testShowcaseLookPostersLargeText() {
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        photograph("posters", "dark", pages: ["Family", "Health"], extra: large, as: "Posters, accessibility text")
+    }
+
+    @MainActor func testShowcaseLookEmber() { for mode in ["dark", "light"] { photograph("ember", mode, pages: ["Family"]) } }
+    @MainActor func testShowcaseLookAurora() { for mode in ["dark", "light"] { photograph("aurora", mode, pages: ["Health"]) } }
+    @MainActor func testShowcaseLookSignal() { for mode in ["dark", "light"] { photograph("signal", mode, pages: ["Chat", "Games"]) } }
+
+    /// Daylight at dusk, then Home at the other three parts of the day.
+    @MainActor func testShowcaseLookDaylight() { for mode in ["dark", "light"] { photograph("daylight", mode, pages: ["Family", "Games", "Chat"]) } }
+    @MainActor func testShowcaseLookDaylightHours() {
+        for phase in ["morning", "midday", "night"] {
+            for mode in ["dark", "light"] { photograph("daylight", mode, scrolls: 0, extra: ["-SRPhase", phase], as: "Daylight, \(phase)") }
+        }
+    }
+
+    /// Four of the fourteen palettes there were before: one light to a page,
+    /// and marks that can be read on it.
+    @MainActor func testShowcaseLookPalettes() {
+        for palette in ["prism", "meadow"] { for mode in ["dark", "light"] { photograph(palette, mode) } }
+        for palette in ["candy", "graphite"] { photograph(palette, "dark") }
+    }
+
+    /// A button filled with Signal's lime and with Posters' apricot: the words
+    /// on it are the page's dark, not white.
+    @MainActor func testShowcaseLookButtons() {
+        for look in ["signal", "posters"] {
+            let app = launch(["-SRPalette", look, "-sr.appearance", "dark"])
+            openTab(app, "Games")
+            let chess = byId(app, "games-new-chess")
+            guard scroll(app, to: chess) else { soft(false, "no Chess on a shelf"); continue }
+            chess.tap()
+            settle(app, seconds: 2)
+            attach(app, "Showcase — \(look), a new game")
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(look), a new game, scrolled")
+        }
     }
 
     /// A member's Home: their own sentence, the family and the day.

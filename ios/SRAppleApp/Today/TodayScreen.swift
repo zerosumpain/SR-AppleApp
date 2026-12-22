@@ -193,6 +193,7 @@ struct TodayScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 connect
+                    .srAbovePosters()
                 HomeLinePage(health: store.payload?.health, rings: rings.rings, news: store.payload?.news,
                              family: family, flows: flowAttention, hasFamily: access.allows(.family),
                              hasReport: access.current.owner && site.paired, settled: settled,
@@ -213,7 +214,7 @@ struct TodayScreen: View {
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .srGround(.warm)
+        .srGround(.warm, page: .home)
         .navigationTitle("Home")
         // Trips push onto Today's own stack: no tab of their own.
         .tripDestinations()

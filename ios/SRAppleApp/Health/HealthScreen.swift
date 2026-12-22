@@ -87,7 +87,7 @@ struct HealthScreen: View {
                     }
                 }
             }
-            .srGround(.vital)
+            .srGround(.vital, page: .health)
         .onReceive(companion.$paired.removeDuplicates()) { companionPaired = $0 }
         .navigationTitle("Health")
         // Inline, not large. A large title renders BLANK on this OS with this
@@ -161,22 +161,31 @@ struct HealthScreen: View {
         let waiting = AccessStore.ownerSite && store.summary == nil && !settled
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                lead(HealthLine.sentence(facts), waiting: waiting)
-                if owner || !HealthRingsHead.empty(facts.readiness, rings.rings) {
-                    HealthRingsHead(readiness: facts.readiness, rings: rings.rings, updated: updated)
-                        .padding(.bottom, 34)
+                VStack(alignment: .leading, spacing: 0) {
+                    lead(HealthLine.sentence(facts), waiting: waiting)
+                    if owner || !HealthRingsHead.empty(facts.readiness, rings.rings) {
+                        HealthRingsHead(readiness: facts.readiness, rings: rings.rings, updated: updated)
+                            .padding(.bottom, 34)
+                    }
                 }
-                if waiting { HealthWaiting() }
-                ForEach(stops.night) { figure($0) }
-                HealthHeartStop(companion: companion, paired: (companionPaired ?? companion.paired) || Self.demo,
-                                timeline: heart.timeline, failed: heart.failed)
-                ForEach(stops.day) { figure($0) }
-                if owner { ways((stops.night + stops.day).map(\.kind)) }
-                family
+                .srPoster(0)
+                VStack(alignment: .leading, spacing: 0) {
+                    if waiting { HealthWaiting() }
+                    ForEach(stops.night) { figure($0) }
+                    HealthHeartStop(companion: companion, paired: (companionPaired ?? companion.paired) || Self.demo,
+                                    timeline: heart.timeline, failed: heart.failed)
+                    ForEach(stops.day) { figure($0) }
+                }
+                .srPoster(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    if owner { ways((stops.night + stops.day).map(\.kind)) }
+                    family
+                }
+                .srPoster(2)
             }
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .srLine([SR.Hue.move.base])
+            .srLine([SR.Hue.move.onPage])
         }
     }
 
