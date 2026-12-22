@@ -72,7 +72,7 @@ private struct WildmindTwin: View {
     var body: some View {
         Canvas { context, size in
             let both = [WildmindWho.companion, WildmindWho.main].map { (who: $0, dots: WildmindLine.dots(trend, $0, span, trends)) }
-            let all = both.flatMap(\.dots)
+            let all = both.flatMap { $0.dots }
             guard let from = all.map(\.day).min(), let to = all.map(\.day).max(), to > from,
                   let low = all.map(\.value).min(), let high = all.map(\.value).max() else { return }
             let inset: CGFloat = 3.5

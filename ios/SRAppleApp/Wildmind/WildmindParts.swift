@@ -335,7 +335,7 @@ struct WildmindBar: View {
             ZStack(alignment: leading ? .leading : .trailing) {
                 if whole { shape.fill(colour.opacity(0.14)) }
                 if let share, share > 0 {
-                    let wide = max(3, geo.size.width * min(1, share))
+                    let wide = max(3, geo.size.width * CGFloat(min(1, share)))
                     Group {
                         if hollow {
                             shape.strokeBorder(colour, lineWidth: 1.5)

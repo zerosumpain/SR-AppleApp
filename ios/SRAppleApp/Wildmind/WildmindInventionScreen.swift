@@ -373,11 +373,12 @@ private struct WildmindSplit: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
+                let room = geo.size.width - 2 * CGFloat(shares.count - 1)
                 HStack(spacing: 2) {
                     ForEach(shares) { one in
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(WildmindTone.of(who: one.id))
-                            .frame(width: max(4, (geo.size.width - 2 * CGFloat(shares.count - 1)) * one.share))
+                            .frame(width: max(4, room * CGFloat(one.share)))
                     }
                 }
             }
