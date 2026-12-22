@@ -354,6 +354,10 @@ import Combine
             Self.pending.approve = link
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
+        case .key(let link):
+            Self.pending.key = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
         case .familyReply(let messageId, let body):
             await Self.replyToFamily(messageId, body)
             return
@@ -511,6 +515,8 @@ import Combine
     var chatThread: String?
     /// Approve, pressed on a chat push.
     var approve: ApproveLink?
+    /// "jkai needs a key", tapped.
+    var key: KeyLink?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
     var openAlerts = false
@@ -553,6 +559,12 @@ import Combine
             router.approvals.arrived(approve)
             router.openThread(approve.conversationId)
             self.approve = nil
+            tab = nil
+        }
+        if let key {
+            router.keyTapped = key
+            router.openThread(key.conversationId)
+            self.key = nil
             tab = nil
         }
         if let chatThread {

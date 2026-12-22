@@ -163,8 +163,11 @@ final class SRDemoSession: @unchecked Sendable {
     private var sent: [String: [String]] = [:]
     /// Replies waiting to be streamed, by job id.
     private var replies: [String: String] = [:]
-    /// Turns stopped at an approval, by job id: their thread, and nil until answered.
-    private var cards: [String: (conversation: String, answer: String?)] = [:]
+    /// Turns stopped at a card, by job id: their thread, whether it is a key
+    /// that is wanted, and nil until answered.
+    private var cards: [String: (conversation: String, key: Bool, answer: String?)] = [:]
+    /// Connections put right in this demo.
+    private var repaired: Set<String> = []
     private var turns = 0
     private var tasks: FamilyTasksBoard?
     private var newTasks = 0
@@ -174,6 +177,7 @@ final class SRDemoSession: @unchecked Sendable {
         sent = [:]
         replies = [:]
         cards = [:]
+        repaired = []
         turns = 0
         tasks = nil
         newTasks = 0
@@ -194,9 +198,11 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         turns += 1
         let job = "demo-job-\(turns)"
-        if message.lowercased().contains("email") {
-            // An email is asked about first, as a real one is.
-            cards[job] = (conversation, nil)
+        let words = message.lowercased()
+        if words.contains("email") || words.contains("tide") {
+            // An email is asked about first, as a real one is, and a service
+            // jkai holds no key for needs one before it can answer.
+            cards[job] = (conversation, !words.contains("email"), nil)
             sent[conversation, default: []].append(Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0)))
             return "{\"jobId\": \(SRDemoFixtures.s(job))}"
         }
@@ -215,7 +221,8 @@ final class SRDemoSession: @unchecked Sendable {
         let card = cards[jobId]
         lock.unlock()
         if let card, card.answer == nil {
-            return Self.events([["type": "connected"], ["type": "status", "text": "Writing the email"], Self.emailCard], from: 1)
+            return Self.events([["type": "connected"], ["type": "status", "text": card.key ? "Looking up the tides" : "Writing the email"],
+                                card.key ? Self.keyCard(jobId: jobId) : Self.emailCard], from: 1)
         }
         guard let reply else { return nil }
 
@@ -234,15 +241,62 @@ final class SRDemoSession: @unchecked Sendable {
     func answerCard(jobId: String, body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
         let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         guard let decision = fields["decision"] as? String else { return nil }
-        lock.lock(); defer { lock.unlock() }
-        guard let card = cards[jobId], card.answer == nil else { return nil }
-        let reply = decision == "approved"
+        let settled = settle(jobId, key: false, decision, clock, saying: decision == "approved"
             ? "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
-            : "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
-        cards[jobId] = (card.conversation, decision)
+            : "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*")
+        return settled ? #"{"ok":true}"# : nil
+    }
+
+    /// The card is answered, and what jkai says next is ready to stream.
+    private func settle(_ jobId: String, key: Bool, _ answer: String, _ clock: SRDemoFixtures.DemoClock, saying reply: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let card = cards[jobId], card.key == key, card.answer == nil else { return false }
+        cards[jobId] = (card.conversation, key, answer)
         replies[jobId] = reply
         sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
-        return #"{"ok":true}"#
+        return true
+    }
+
+    // MARK: Keys
+
+    /// `POST api/native/keys`: a private form saved, or turned down. What was
+    /// typed is not read, let alone kept.
+    func answerKey(body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if let connection = fields["connection"] as? String {
+            lock.lock(); defer { lock.unlock() }
+            repaired.insert(connection)
+            return #"{"ok":true,"text":"Apple accepted it. Your 4 calendars are back."}"#
+        }
+        let no = fields["refuse"] as? Bool == true
+        let settled = settle(fields["jobId"] as? String ?? "", key: true, no ? "refused" : "stored", clock, saying: no
+            ? "No problem. I have no tide times without it, so check a harbour board before you set off.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
+            : "High water on Saturday is at 10:42 and again at 23:05. The beach is at its widest just before five.\n\n*(Demo mode: sample data, generated on this iPhone.)*")
+        guard settled else { return nil }
+        return no ? #"{"ok":true,"text":"Turned down. jkai is carrying on without it."}"#
+            : #"{"ok":true,"text":"Saved. jkai is carrying on."}"#
+    }
+
+    func isRepaired(_ connection: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return repaired.contains(connection)
+    }
+
+    /// As SR-Main writes one (`formForRequest`).
+    private static func keyCard(jobId: String) -> [String: Any] {
+        [
+            "type": "secret_request", "requestId": "demo-key", "provider": "custom", "title": "Tide tables",
+            "form": [
+                "id": "demo-key", "jobId": jobId, "requestId": "demo-key", "title": "Key for Tide tables",
+                "why": "I can look up high water at Whitby on Saturday, but the tide service wants a key first. A free one is enough.",
+                "fields": [
+                    ["name": "api_key", "label": "API key", "secret": true, "hint": "On your account page, under API keys."],
+                    ["name": "bind:host", "label": "Only ever send it to", "secret": false, "value": "api.example.com",
+                     "hint": "Check this is the service's own address. The key cannot go anywhere else."],
+                ],
+                "note": "jkai can use it to read at the address below, and never sees it.",
+            ],
+        ]
     }
 
     private static let emailCard: [String: Any] = [

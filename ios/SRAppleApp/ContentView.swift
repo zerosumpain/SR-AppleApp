@@ -47,6 +47,8 @@ final class Router: ObservableObject {
     @Published var pendingFiles: [URL] = []
     /// Approve, pressed on a notification, on its way to the card it is for.
     @Published var approvals = ApprovalArrival()
+    /// A tapped "jkai needs a key", on its way to the thread that opens its form.
+    @Published var keyTapped: KeyLink?
 
     /// What the What's new sheet shows, fixed when it is opened: the sheet
     /// marks them seen as it appears, and must not empty itself as it does.

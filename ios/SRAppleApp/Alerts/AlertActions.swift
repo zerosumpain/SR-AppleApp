@@ -46,9 +46,10 @@ import UserNotifications
 enum AlertActions {
     /// Every alert but a lapsed connection.
     static let alertCategory = "sr.alert"
-    /// A lapsed connection. Registered with NO buttons: the only fix is
-    /// re-authorising in a browser, which a wrist cannot do, and clearing it
-    /// would hide the one alert that means something has stopped working.
+    /// A lapsed connection. Registered with NO buttons: the fix is a sign-in in
+    /// a browser or a password typed into the app, a wrist can do neither, and
+    /// clearing it would hide the one alert that means something has stopped
+    /// working.
     static let connectionsCategory = "sr.connections"
 
     /// Mark this alert read on the site, as opening it on the phone does
@@ -157,6 +158,8 @@ enum AlertActions {
         case answer(GateAnswer)
         /// Say yes to something jkai wants to do: open its card, and Face ID.
         case approve(ApproveLink)
+        /// "jkai needs a key", tapped: its thread, and the private form.
+        case key(KeyLink)
         /// Reply to a family message with an emoji or a line of text.
         case familyReply(messageId: String, body: String)
         /// v8: answer a trip question from one of its buttons
@@ -217,6 +220,7 @@ enum AlertActions {
             if let commissionId = userInfo["commissionId"] as? String, UUID(uuidString: commissionId) != nil {
                 return .openCommission(id: commissionId)
             }
+            if let key = KeyLink(userInfo: userInfo) { return .key(key) }
             // "Off the plan?", "A booking is at risk", a booking nudge, a
             // family suggestion: the day it names, or the trip.
             if category == TripLink.category {

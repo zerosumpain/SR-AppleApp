@@ -26,6 +26,8 @@ struct ConnectionItem: Codable, Identifiable, Hashable {
     let fixUrl: String?
     /// ISO-8601, when the site first saw it lapse. `sinceDate` parses it.
     let since: String?
+    /// How it is really repaired. Nil from a site that does not say yet.
+    let fix: ConnectionRepair?
     /// Set on a problem with THIS phone's own health link (`PersonalHealthCheck`),
     /// which the app fixes itself rather than in Safari. Never on the wire.
     var localFix: PersonalFix? = nil
@@ -33,7 +35,7 @@ struct ConnectionItem: Codable, Identifiable, Hashable {
     var headlineOverride: String? = nil
 
     init(id: String, label: String, group: String = "", status: String, detail: String,
-         fixHint: String? = nil, fixUrl: String? = nil, since: String? = nil) {
+         fixHint: String? = nil, fixUrl: String? = nil, since: String? = nil, fix: ConnectionRepair? = nil) {
         self.id = id
         self.label = label
         self.group = group
@@ -42,9 +44,10 @@ struct ConnectionItem: Codable, Identifiable, Hashable {
         self.fixHint = fixHint
         self.fixUrl = fixUrl
         self.since = since
+        self.fix = fix
     }
 
-    enum CodingKeys: String, CodingKey { case id, label, group, status, detail, fixHint, fixUrl, since }
+    enum CodingKeys: String, CodingKey { case id, label, group, status, detail, fixHint, fixUrl, since, fix }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -60,6 +63,7 @@ struct ConnectionItem: Codable, Identifiable, Hashable {
         fixHint = c.lenient(String.self, .fixHint)
         fixUrl = c.lenient(String.self, .fixUrl)
         since = c.lenient(String.self, .since)
+        fix = c.lenient(ConnectionRepair.self, .fix)
     }
 
     var state: ConnectionStatus { ConnectionStatus(status) }
@@ -84,18 +88,44 @@ struct ConnectionItem: Codable, Identifiable, Hashable {
     /// The supporting line: what the site said, or what to do about it.
     var subline: String {
         if !detail.isEmpty { return detail }
-        if let fixHint, !fixHint.isEmpty { return fixHint }
-        return "Open the site to reconnect it."
+        return whatToDo ?? "Open the site to reconnect it."
+    }
+
+    /// What to do about it. The site's own hint is written for its Connections
+    /// page, so once it says how the phone can fix it, only that is shown.
+    var whatToDo: String? {
+        guard let words = fix == nil ? fixHint : fix?.note, !words.isEmpty else { return nil }
+        return words
+    }
+
+    /// What a tap on Fix does.
+    enum Way: Equatable {
+        /// This phone's own health link, put right here.
+        case here(PersonalFix)
+        /// A key or a password, typed into the private form.
+        case form(KeyAsk)
+        /// The page that can do it, and what the site calls doing it.
+        case page(URL, String?)
+        /// Nothing to press: `whatToDo` says why.
+        case nothing
+    }
+
+    var way: Way {
+        if let localFix { return .here(localFix) }
+        guard let fix else { return fixURL.map { .page($0, nil) } ?? .nothing }
+        if let form = fix.form, form.subject != nil { return .form(form) }
+        if let page = fix.web, let url = Self.safe(page.url) { return .page(url, page.label) }
+        return .nothing
     }
 
     /// Where Fix goes — an absolute HTTPS address or nothing.
     ///
     /// The consent screen has to run in Safari, where the site session lives;
     /// a link to anywhere that is not HTTPS is not one this app will open.
-    var fixURL: URL? {
-        guard let fixUrl, let url = URL(string: fixUrl), url.scheme?.lowercased() == "https", url.host != nil else {
-            return nil
-        }
+    var fixURL: URL? { fixUrl.flatMap(Self.safe) }
+
+    private static func safe(_ address: String) -> URL? {
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         return url
     }
 

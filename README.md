@@ -283,10 +283,11 @@ The **Chat** and **News** tabs are native SwiftUI, not a web view. They read
   base, and all four row actions (save, keep in graph, link in note, commission
   research). A saved story is the same row the desk shows.
 
-Four turns a chat can take are **not** answerable here — a plan approval, a
-dangerous-command confirmation, a clarification, and a credential request. All
-four are desk-shaped. The app names the gate and offers the website rather than
-spinning on a turn that will never resolve.
+A turn that stops for something is answered here: a plan, a question, a
+confirmation (`ApprovalCard`, with Face ID) and a key, typed into a private form
+(`KeyForm`) that goes to the site's own store and never into the chat. The same
+form repairs a dropped connection where a typed password can. A gate this build
+cannot read is named, with the website offered, rather than spun on for ever.
 
 ### On the Watch
 
