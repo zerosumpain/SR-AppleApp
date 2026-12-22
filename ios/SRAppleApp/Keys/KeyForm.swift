@@ -21,7 +21,8 @@ struct KeyForm: View {
     @Environment(\.isSceneCaptured) private var captured
     @ObservedObject private var presence = Presence.shared
     @State private var typed: [String: String]
-    @State private var sending = false
+    /// The answer on its way, and nil while there is none.
+    @State private var work: Work?
     /// The Face ID prompt is up.
     @State private var proving = false
     /// Why the last try did not go through.
@@ -31,6 +32,9 @@ struct KeyForm: View {
     @State private var told = false
     @State private var away = false
     @FocusState private var typing: String?
+
+    private enum Work { case saving, rejecting }
+    private var sending: Bool { work != nil }
 
     init(ask: KeyAsk, wanted: Bool = true, done: @escaping (KeyOutcome) -> Void) {
         self.ask = ask
@@ -218,20 +222,19 @@ struct KeyForm: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("key-form-trouble")
             }
-            HStack(spacing: 10) {
+            SRFlowLayout(spacing: 10) {
                 if said != nil || over {
-                    Button { close(left) } label: { SRButtonLabel(title: "Done", icon: "checkmark", fill: true) }
-                        .srButton(.prominent)
+                    Button { close(left) } label: { SRAnswer(title: "Done", icon: "checkmark", ink: SR.paper, fill: SR.accent) }
                         .accessibilityIdentifier("key-form-done")
                 } else {
                     Button {
                         SRHaptic.tap()
                         Task { await save() }
                     } label: {
-                        SRButtonLabel(title: ask.changesReach ? "Change it" : "Save", icon: "faceid", fill: true)
+                        SRAnswer(title: ask.changesReach ? "Change it" : "Save", icon: "faceid", ink: SR.paper, fill: SR.accent, busy: work == .saving)
                     }
-                    .srButton(.prominent)
                     .disabled(sending || !ask.isReady(typed))
+                    .opacity(work == .rejecting || !ask.isReady(typed) ? 0.45 : 1)
                     .accessibilityHint("Asks for Face ID")
                     .accessibilityIdentifier("key-form-save")
 
@@ -240,16 +243,16 @@ struct KeyForm: View {
                             SRHaptic.select()
                             Task { await reject() }
                         } label: {
-                            SRButtonLabel(title: "Reject", icon: "xmark", fill: true)
+                            SRAnswer(title: "Reject", ink: SR.error, busy: work == .rejecting)
                         }
-                        .srButton(.regular)
                         .disabled(sending)
+                        .opacity(work == .saving ? 0.45 : 1)
                         .accessibilityHint("jkai carries on without it")
                         .accessibilityIdentifier("key-form-reject")
                     }
                 }
             }
-            .controlSize(.large)
+            .buttonStyle(SRPressStyle())
         }
         .padding(.horizontal, SRLine.trailing)
         .padding(.vertical, 12)
@@ -270,8 +273,8 @@ struct KeyForm: View {
         guard !sending, !over, said == nil, let subject = ask.subject, ask.isReady(typed) else { return }
         typing = nil
         trouble = nil
-        sending = true
-        defer { sending = false }
+        work = .saving
+        defer { work = nil }
         do {
             let proof = try await prove(subject)
             let words = try await KeyPost.send(.saving(ask, typed, proof))
@@ -296,8 +299,8 @@ struct KeyForm: View {
         guard !sending, said == nil else { return }
         typing = nil
         trouble = nil
-        sending = true
-        defer { sending = false }
+        work = .rejecting
+        defer { work = nil }
         do {
             _ = try await KeyPost.send(.refusing(ask))
             close(.refused)
@@ -473,14 +476,13 @@ struct KeyAskCard: View {
                 .foregroundStyle(SR.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 10) {
+            SRFlowLayout(spacing: 10) {
                 Button {
                     SRHaptic.tap()
                     open()
                 } label: {
-                    SRButtonLabel(title: ask.changesReach ? "Look" : "Add key", icon: "key.fill", fill: true)
+                    SRAnswer(title: ask.changesReach ? "Look" : "Add key", icon: "key.fill", ink: SR.paper, fill: SR.accent)
                 }
-                .srButton(.prominent)
                 .accessibilityHint("Opens the private form")
                 .accessibilityIdentifier("key-ask-open")
 
@@ -488,14 +490,14 @@ struct KeyAskCard: View {
                     SRHaptic.select()
                     reject()
                 } label: {
-                    SRButtonLabel(title: "Reject", icon: "xmark", fill: true)
+                    SRAnswer(title: "Reject", ink: SR.error, fill: SR.paper)
                 }
-                .srButton(.regular)
                 .accessibilityHint("jkai carries on without it")
                 .accessibilityIdentifier("key-ask-reject")
             }
-            .controlSize(.large)
+            .buttonStyle(SRPressStyle())
             .disabled(answering)
+            .opacity(answering ? 0.45 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)

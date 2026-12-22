@@ -269,24 +269,28 @@ struct SRStopWords: View {
     }
 }
 
-/// An answer under a sentence or a stop: "See the alert", "Join".
+/// An answer under a sentence or a stop: "See the alert", "Join". `icon`: a
+/// small symbol before it, for the one that asks for Face ID.
 struct SRAnswer: View {
     let title: String
+    var icon: String? = nil
     var ink: Color = SR.ink
     var fill: Color = SR.surface
     var busy = false
 
     var body: some View {
-        Text(title)
-            .font(SR.Text.title(16))
-            .foregroundStyle(ink)
-            .lineLimit(1)
-            .opacity(busy ? 0 : 1)
-            .overlay { if busy { ProgressView().controlSize(.small).tint(ink) } }
-            .padding(.horizontal, 20)
-            .frame(minHeight: SR.tapTarget)
-            .background(Capsule().fill(fill))
-            .contentShape(Capsule())
+        HStack(spacing: 7) {
+            if let icon { Image(systemName: icon).font(.system(size: 14, weight: .semibold)).accessibilityHidden(true) }
+            Text(title).font(SR.Text.title(16))
+        }
+        .foregroundStyle(ink)
+        .lineLimit(1)
+        .opacity(busy ? 0 : 1)
+        .overlay { if busy { ProgressView().controlSize(.small).tint(ink) } }
+        .padding(.horizontal, 20)
+        .frame(minHeight: SR.tapTarget)
+        .background(Capsule().fill(fill))
+        .contentShape(Capsule())
     }
 }
 
