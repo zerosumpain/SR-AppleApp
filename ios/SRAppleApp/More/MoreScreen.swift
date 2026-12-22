@@ -228,9 +228,11 @@ struct MoreScreen: View {
         var f = MoreLine.Facts()
         f.recording = recorder.recording
         f.jkai = jkai.summary
-        f.asking = flows.all.filter(\.hasQuestion).map(\.title)
-        // One that failed is among what is waiting, so it is said once.
-        if f.jkai?.flows != true { f.failing = flows.all.filter { FlowStats.isFailing($0) && !$0.hasQuestion }.map(\.title) }
+        // Among what is waiting already, so they are said once.
+        if f.jkai?.flows != true {
+            f.asking = flows.all.filter(\.hasQuestion).map(\.title)
+            f.failing = flows.all.filter { FlowStats.isFailing($0) && !$0.hasQuestion }.map(\.title)
+        }
         if let summary = tasks.summary {
             // A parent's list is what is waiting for their yes; their own
             // tasks count once there is none.

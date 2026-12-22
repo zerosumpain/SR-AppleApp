@@ -102,7 +102,7 @@ final class WaitingDemo: @unchecked Sendable {
                            ["link": ["label": "Sign in on the website", "url": "https://strangeramblings.com/admin/connections"]]))
         }
         all += [
-            row("flow-ask:\(SRDemoFixtures.questionSlug)", "flow", "stopped", "Hourly jokes", "It has stopped until you answer", at: clock.iso(minutesAgo: 3),
+            row("flow-build:\(SRDemoFixtures.questionSlug)", "flow", "stopped", "Hourly jokes", SRDemoFixtures.demoQuestion, at: clock.iso(minutesAgo: 3),
                 ["flow": SRDemoFixtures.questionSlug]),
             row("flow:demo-inbox-triage", "flow", "stopped", "Inbox triage", "Failed twice since this morning", at: clock.iso(minutesAgo: 22),
                 rows: [("What it said", "Label the thread: Gmail refused the request (token expired).")],

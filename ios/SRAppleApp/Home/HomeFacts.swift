@@ -66,10 +66,9 @@ enum HomeFacts {
         f.tripWeather = tripWeather(now: now)
         if owner {
             f.waiting = WaitingStore.shared.summary
-            // One that failed is among what is waiting, so it is said once. One
-            // jkai has a question about is not.
-            let told = f.waiting?.flows == true
-            f.failingFlows = flows.all.filter { FlowStats.isFailing($0) && ($0.hasQuestion || !told) }.map(\.title)
+            // One that failed, or that jkai has a question about, is among what
+            // is waiting, so it is said once.
+            f.failingFlows = f.waiting?.flows == true ? [] : flows.all.filter(FlowStats.isFailing).map(\.title)
             f.toDecide = DaydreamStore.shared.pipeline?.decide ?? 0
             f.decideTitle = DaydreamStore.shared.notes.first?.title
         }
