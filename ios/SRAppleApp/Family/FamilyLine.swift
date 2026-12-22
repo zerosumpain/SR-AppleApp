@@ -49,17 +49,24 @@ enum FamilyLine {
     // MARK: - The sentence
 
     /// "Sam is at School and Robin is travelling. You’re home." PURE.
+    ///
+    /// Where somebody was last is not where they are: they are named only when
+    /// nobody else is out, and otherwise left to their stop.
     static func sentence(_ places: [Place]) -> LineSentence {
         let placed = places.filter { $0.kind != .absent && !$0.people.isEmpty }
-        let absent = places.filter { $0.kind == .absent }.reduce(0) { $0 + $1.people.count }
         let home = placed.first { $0.kind == .home }?.people ?? []
-        let away = placed.filter { $0.kind != .home }
+        let away = placed.filter { $0.kind != .home && $0.kind != .last }
+        let lost = placed.filter { $0.kind == .last }
+        let named = away.isEmpty ? lost : away
+        // Nobody speaks for these: not sharing, or lost and not named.
+        let unknown = places.filter { $0.kind == .absent }.reduce(0) { $0 + $1.people.count }
+            + (away.isEmpty ? 0 : lost.reduce(0) { $0 + $1.people.count })
         guard !placed.isEmpty else { return LineSentence(runs: [.init("Nobody is sharing a place yet.")]) }
-        guard !away.isEmpty else {
+        guard !named.isEmpty else {
             guard home.count > 1 else { return LineSentence(runs: [.init("\(being(home)) home", .strong), .init(".")]) }
-            return LineSentence(runs: [.init(absent == 0 ? "Everyone is home" : "Everyone sharing is home", .strong), .init(".")])
+            return LineSentence(runs: [.init(unknown == 0 ? "Everyone is home" : "Everyone sharing is home", .strong), .init(".")])
         }
-        return LineSentence(runs: out(away, everyone: home.isEmpty && absent == 0) + [.init(".")] + indoors(home, absent: absent))
+        return LineSentence(runs: out(named, everyone: home.isEmpty && unknown == 0) + [.init(".")] + indoors(home, unknown: unknown))
     }
 
     private static func out(_ away: [Place], everyone: Bool) -> [LineSentence.Run] {
@@ -74,13 +81,13 @@ enum FamilyLine {
         return [.init(people.count <= 3 ? "\(listed(people.map(\.called))) are out" : "\(people.count) people are out", .strong)]
     }
 
-    private static func indoors(_ home: [Person], absent: Int) -> [LineSentence.Run] {
+    private static func indoors(_ home: [Person], unknown: Int) -> [LineSentence.Run] {
         switch home.count {
         case 0: return []
         case 1: return [.init(" \(being(home)) home.")]
         default:
-            // "Everyone else" would be a claim about somebody not sharing.
-            if absent == 0 { return [.init(" Everyone else is home.")] }
+            // "Everyone else" would be a claim about somebody unknown.
+            if unknown == 0 { return [.init(" Everyone else is home.")] }
             return [.init(home.count <= 3 ? " \(listed(home.map(\.called))) are home." : " \(home.count) are home.")]
         }
     }

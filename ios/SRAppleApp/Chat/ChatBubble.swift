@@ -163,7 +163,7 @@ struct ChatBubble: View {
     private func stamp(_ time: String) -> some View {
         HStack(spacing: 8) {
             if message.source == "whatsapp" {
-                Image(systemName: "phone.bubble.fill")
+                Image(systemName: "phone.bubble")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(SR.good)
                     .accessibilityLabel("On WhatsApp")

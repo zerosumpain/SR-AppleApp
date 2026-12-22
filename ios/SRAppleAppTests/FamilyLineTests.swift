@@ -62,6 +62,18 @@ final class FamilyLineTests: XCTestCase {
                        "Kit was last at The Reservoir. Everyone else is home.")
     }
 
+    /// With others out, somebody last seen two hours ago is left to their
+    /// stop: not said to be out, and nobody says the rest are all home.
+    func testSomebodyLostIsNotSaidToBeOut() {
+        let lost = place("The Reservoir", .last, [person("Kit")])
+        XCTAssertEqual(said([place("Home", .home, [person("Robin")]), place("Bethesda Terrace", .near, [person("Alex", me: true, moving: "walking")]),
+                             place("School", [person("Sam")]), lost, place("Not sharing", .absent, [person("Pat")])]),
+                       "You’re walking and Sam is at School. Robin is home.")
+        XCTAssertEqual(said([place("Home", .home, [you, person("Jo")]), place("School", [person("Sam")]), lost]),
+                       "Sam is at School. You and Jo are home.")
+        XCTAssertEqual(said([place("School", [person("Sam"), person("Jo")]), lost]), "Sam and Jo are at School.")
+    }
+
     func testNobodyPlaced() {
         XCTAssertEqual(said([]), "Nobody is sharing a place yet.")
         XCTAssertEqual(said([hidden]), "Nobody is sharing a place yet.")

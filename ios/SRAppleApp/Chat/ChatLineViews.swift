@@ -246,7 +246,7 @@ extension Conversation {
         case .running: colour = SR.accent
         case nil: colour = SR.inkMuted
         }
-        let mark: SRStopMark = state != nil ? .dot(colour) : isWhatsApp ? .symbol("phone.bubble.fill", .messages) : .ring(SR.Hue.chat.base)
+        let mark: SRStopMark = state != nil ? .dot(colour) : isWhatsApp ? .symbol("phone.bubble", .messages) : .ring(SR.Hue.chat.base)
         // The preview only when it says something the title does not: a thread
         // the site has not named yet is TITLED by its last line already.
         let said = oneLinePreview.flatMap { Conversation.clip($0) == displayTitle ? nil : $0 }

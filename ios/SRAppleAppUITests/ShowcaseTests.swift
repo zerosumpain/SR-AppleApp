@@ -123,6 +123,41 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Home, an ordinary day")
     }
 
+    /// The other tabs are drawn as Home is: each one's top and a screen on, in
+    /// light.
+    @MainActor func testShowcaseLineLight() {
+        walkTheLine(launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", "light"]), "light")
+    }
+
+    /// And at an accessibility size, where a stop's figure goes under its
+    /// title and the line still runs through every stop.
+    @MainActor func testShowcaseLineAccessibilityText() {
+        walkTheLine(launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-UIPreferredContentSizeCategoryName",
+                            "UICTContentSizeCategoryAccessibilityL"]), "accessibility text")
+    }
+
+    @MainActor private func walkTheLine(_ app: XCUIApplication, _ look: String) {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        for tab in ["Family", "Games", "Chat", "Health", "More"] {
+            openTab(app, tab)
+            settle(app, on: byId(app, "\(tab.lowercased())-sentence"), seconds: 2)
+            attach(app, "Showcase — \(tab), \(look)")
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(tab), \(look), scrolled")
+        }
+        // And inside a conversation.
+        openTab(app, "Chat")
+        let training = thread(app, "demo-thread-training")
+        guard scroll(app, to: training) else { return soft(false, "no training thread to open") }
+        training.tap()
+        settle(app, on: byId(app, "chat-composer"), seconds: 2)
+        attach(app, "Showcase — Chat thread, \(look)")
+        app.swipeDown()
+        settle(app)
+        attach(app, "Showcase — Chat thread, \(look), its top")
+    }
+
     /// Settings → Home: what Home may bring up.
     @MainActor func testShowcaseHomeSettings() {
         let app = launch()
@@ -322,7 +357,7 @@ final class ShowcaseTests: XCTestCase {
     // MARK: - Family
 
     /// The Orbit on Home, then the tab it opens: the Orbit, the map, and
-    /// the cards — a low battery in red, a day that is not yours left off.
+    /// the places on its line.
     @MainActor func testShowcaseFamily() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
@@ -377,6 +412,25 @@ final class ShowcaseTests: XCTestCase {
         app.swipeUp()
         settle(app)
         attach(app, "Showcase — Family, scrolled")
+    }
+
+    /// An evening in: four people in one place are one stop, their faces a
+    /// third over one another. A tap opens them below it, and left alone they
+    /// fold away again.
+    @MainActor func testShowcaseFamilyTogether() {
+        let app = launch(["-SRDemoTogether", "-SRStoreShots"])
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        settle(app, on: byId(app, "today-family"), seconds: 3)
+        attach(app, "Showcase — Home, everyone in")
+        openTab(app, "Family")
+        settle(app, on: byId(app, "family-people"), seconds: 3)
+        attach(app, "Showcase — Family, everyone in")
+        let home = byId(app, "family-pile-home")
+        guard scroll(app, to: home) else { return soft(false, "four people at home are not one stop") }
+        home.tap()
+        soft(byId(app, "family-person-sam").waitForExistence(timeout: 2), "the people at home did not open below")
+        attach(app, "Showcase — Family, everyone in, opened")
+        soft(byId(app, "family-person-sam").waitForNonExistence(timeout: 12), "left alone, the choice did not fold away")
     }
 
     /// Coming up's journeys can be overruled — dismissed, then put back —

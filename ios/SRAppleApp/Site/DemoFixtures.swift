@@ -103,6 +103,16 @@ enum SRDemo {
         #endif
     }
 
+    /// `-SRDemoTogether` as well: an evening in, with four of the family at
+    /// home, so the showcase can photograph several people in one place.
+    static var isTogetherShot: Bool {
+        #if DEBUG
+        return isShowcase && ProcessInfo.processInfo.arguments.contains("-SRDemoTogether")
+        #else
+        return false
+        #endif
+    }
+
     /// What demo mode may use: everything, as the owner, unless a member.
     static var access: AppAccess {
         isMember ? AppAccess(family: true, games: true) : .everything

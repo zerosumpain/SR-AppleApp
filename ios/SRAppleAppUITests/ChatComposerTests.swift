@@ -172,7 +172,10 @@ final class ChatComposerTests: XCTestCase {
         let new = app.buttons["thread-new"]
         XCTAssertTrue(new.waitForExistence(timeout: 15))
         new.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Check the house")).firstMatch.waitForExistence(timeout: 15))
+        // The demo's day has a late task on it, so the first question is that.
+        XCTAssertTrue(app.buttons["chat-ask-task"].firstMatch.waitForExistence(timeout: 15), "the late task is not a question")
+        let asks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chat-ask-"))
+        XCTAssertGreaterThanOrEqual(asks.count, 3, "a new thread should offer a few questions about today")
         shoot(app, "Chat — a new thread")
     }
 }
