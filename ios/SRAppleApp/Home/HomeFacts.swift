@@ -56,6 +56,22 @@ enum HomeFacts {
         return f
     }
 
+    /// The line's tail: `tail` is what Home fetched for it alone, and the rest
+    /// is what the page already has. Today's own figures stand in, without
+    /// their trends, until the longer answer lands.
+    static func body(_ tail: HomeBody.Facts, health: TodayHealth?, facts: HomeBriefing.Facts) -> HomeBody.Facts {
+        var f = tail
+        let known = Set(tail.figures.map(\.key))
+        f.figures += (health?.figures ?? []).filter { $0.measured && !known.contains($0.key) }.map(figure)
+        f.rings = facts.rings
+        f.steps = facts.steps
+        return f
+    }
+
+    static func figure(_ f: HealthFigure) -> HomeBody.Figure {
+        .init(key: f.key, value: f.value, shown: f.displayWithUnit, delta: f.delta, series: f.series ?? [])
+    }
+
     /// The household in the numbers Home's sentence needs. Nil with nobody in it.
     static func household(_ view: HouseholdView?) -> HomeLine.Household? {
         guard let view, !view.people.isEmpty else { return nil }

@@ -29,7 +29,7 @@ struct HealthScreen: View {
     /// the upload line observes it on its own (`HeartHeader`).
     let companion: Companion
     @State private var companionPaired: Bool?
-    @StateObject private var store = HealthStore()
+    @ObservedObject private var store = HealthStore.shared
     @StateObject private var hub = HealthHubStore()
     @StateObject private var heart = HeartTimelineStore()
     /// Today's Move, Exercise and Stand, from this iPhone, for the hero.

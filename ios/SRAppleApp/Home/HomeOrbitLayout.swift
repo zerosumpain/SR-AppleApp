@@ -5,7 +5,8 @@ import Foundation
 /// The Family tab's Orbit is a square disc of initials. Home's is wide and
 /// shallow, straight on the page, and it says who is who in words — so it has
 /// one more job: no name may land on a face, on another name, on the house, or
-/// under the line that runs from the house down to the day.
+/// under the line that runs from the house down to the day. The outer ring says
+/// how far away it is, clear of all of that too.
 ///
 /// Points, y down. Foundation only and pure: the same people always give the
 /// same picture, and the Linux harness tests it (`scripts/home-check.sh`).
@@ -204,6 +205,40 @@ enum HomeOrbitLayout {
             if trouble > area(rect) * 0.04 { dropped.insert(i) }
         }
         return items.indices.map { dropped.contains($0) ? nil : options[$0][chosen[$0]] }
+    }
+
+    // MARK: - The scale
+
+    /// Where the outer ring says how far away it is, once everybody and their
+    /// names are placed: on the ring itself, starting where the Family tab
+    /// writes it (low on the right) and going round to the first spot clear of
+    /// every face, every name, the house and the line. With nowhere clear at
+    /// all it takes the least crowded: the distance is always said. PURE.
+    static func scale(_ size: CGSize, spots: [Spot], in frame: Frame) -> CGRect {
+        let bounds = CGRect(origin: .zero, size: frame.size)
+        let line = frame.end.map { samples(from: frame.centre, to: $0) } ?? []
+        var taken: [CGRect] = [square(frame.centre, frame.sun)]
+        for spot in spots {
+            taken.append(square(spot.centre, spot.size + 6))
+            if let name = spot.label { taken.append(name) }
+        }
+        // Both ways round from there, a little further each time.
+        var turns: [CGFloat] = [0]
+        for step in 1...18 { turns += [CGFloat(step) * -10, CGFloat(step) * 10] }
+        var best = CGRect.zero, least = CGFloat.infinity
+        for turn in turns {
+            let angle: CGFloat = (45 + turn) * .pi / 180
+            let middle = CGPoint(x: frame.centre.x + frame.radii.width * cos(angle), y: frame.centre.y + frame.radii.height * sin(angle))
+            let rect = CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width, height: size.height)
+            let wide = rect.insetBy(dx: -4, dy: -3)
+            let cut: CGFloat = rect.width * rect.height - overlap(rect, bounds)
+            let crossed = CGFloat(line.filter { wide.contains($0) }.count)
+            var trouble: CGFloat = cut * 3 + crossed * 60
+            for other in taken { trouble += overlap(wide, other) }
+            if trouble < 0.5 { return rect }
+            if trouble < least { best = rect; least = trouble }
+        }
+        return best
     }
 
     // MARK: - Geometry

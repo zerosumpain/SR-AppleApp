@@ -8,6 +8,10 @@ import Combine
 /// four chances to fail differently.
 @MainActor
 final class HealthStore: ObservableObject {
+    /// One answer for Home's tail and the Health tab: whichever asks first,
+    /// the other opens on figures rather than on a spinner.
+    static let shared = HealthStore()
+
     @Published private(set) var summary: HealthSummary?
     @Published private(set) var loading = false
     @Published private(set) var unavailable = false

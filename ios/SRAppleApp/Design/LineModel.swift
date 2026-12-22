@@ -1,0 +1,99 @@
+import Foundation
+
+// The app's one shape, in plain values (John, 2026-12-22, of Home's line: "I
+// want the same design system approach to flow through"): a page opens on a
+// sentence, and one line runs down through its stops.
+//
+// What each page says is decided in its own pure file (`HomeLine`, `HomeBody`,
+// `ChatLine`, `PageLines`); `SRLine.swift` draws all of them the same way. This
+// is what the two share. Foundation only, so the Linux harness runs its tests
+// (`scripts/home-check.sh`).
+
+/// The top of a page, in words: "Good afternoon, Alex. You're primed at 72
+/// after 7h 24m asleep, with 8,412 steps so far."
+struct LineSentence: Equatable {
+    enum Weight: Equatable { case plain, strong, good, bad }
+
+    struct Run: Equatable {
+        let text: String
+        let weight: Weight
+
+        init(_ text: String, _ weight: Weight = .plain) {
+            self.text = text
+            self.weight = weight
+        }
+    }
+
+    let runs: [Run]
+    var spoken: String { runs.map(\.text).joined() }
+}
+
+/// The tiny picture beside a stop's figure.
+enum LineTrend: Equatable {
+    /// A reading a day, oldest first: a line, with a dot on the last.
+    case days([Double])
+    /// A total a day, oldest first: bars, the last one lit.
+    case bars([Double])
+    /// How far to each goal, 1 being there: one short track each.
+    case goals([Double])
+
+    /// Whether there is a picture to draw at all: one day is not a trend, and
+    /// a week of nothing is an empty box.
+    var drawable: Bool {
+        switch self {
+        case .days(let values): return values.count > 1
+        case .bars(let values): return values.count > 1 && values.contains { $0 > 0 }
+        case .goals(let values): return !values.isEmpty
+        }
+    }
+
+    /// Where each day of a line goes, inside `size`, clear of its edges by
+    /// `inset` so the dot on the last is not cut. A flat run sits in the
+    /// middle rather than dividing by its own span. PURE.
+    static func points(_ values: [Double], in size: CGSize, inset: CGFloat) -> [CGPoint] {
+        guard values.count > 1, let low = values.min(), let high = values.max() else { return [] }
+        let wide = max(0, size.width - inset * 2), tall = max(0, size.height - inset * 2)
+        return values.enumerated().map { index, value in
+            let up = high > low ? CGFloat((value - low) / (high - low)) : 0.5
+            return CGPoint(x: inset + wide * CGFloat(index) / CGFloat(values.count - 1), y: inset + tall * (1 - up))
+        }
+    }
+
+    /// The bars, inside `size`, from zero: a day with nothing on it is a stub,
+    /// so seven days always read as seven. PURE.
+    static func bars(_ values: [Double], in size: CGSize, gap: CGFloat = 2.5, stub: CGFloat = 2) -> [CGRect] {
+        guard !values.isEmpty else { return [] }
+        let top = max(values.max() ?? 0, 0)
+        let wide = max(1, (size.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count))
+        return values.enumerated().map { index, value in
+            let tall = top > 0 ? max(stub, size.height * CGFloat(max(0, value) / top)) : stub
+            return CGRect(x: CGFloat(index) * (wide + gap), y: size.height - tall, width: wide, height: tall)
+        }
+    }
+}
+
+/// One row's own length of the line, for a page whose rows come and go as it
+/// scrolls (a list, a transcript). Home measures where every mark landed and
+/// draws one path; a row that is not there yet has nowhere to have landed, so
+/// here each draws its own part and they meet edge to edge.
+struct LineSpan: Equatable {
+    enum Length: Equatable { case none, solid, dotted }
+
+    /// From the row's top to its mark.
+    var above: Length = .solid
+    /// From its mark to the row's foot.
+    var below: Length = .solid
+    /// Its place among the rows, so the colour runs down all of them.
+    var index = 0
+    var count = 1
+
+    /// A run of rows, top to bottom: the first starts at its own mark, the
+    /// last ends at its, and a row that is `later` is reached dotted. PURE.
+    static func run(later: [Bool]) -> [LineSpan] {
+        later.indices.map { i in
+            LineSpan(above: i == 0 ? .none : later[i] ? .dotted : .solid,
+                     below: i == later.count - 1 ? .none : later[i + 1] ? .dotted : .solid,
+                     index: i, count: later.count)
+        }
+    }
+}

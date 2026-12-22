@@ -1,14 +1,16 @@
 import SwiftUI
 
 // Home, drawn: one sentence about you, the family round the house, and one
-// line that leaves the house and runs down through what needs you today.
+// line that leaves the house, runs down through what needs you today, and on
+// into your body.
 //
 // What it says is decided elsewhere, in pure code with tests of its own:
-// `HomeLine` picks the words and the stops, `HomeOrbitLayout` finds room for
-// the faces and names. These views gather the facts and draw. Nothing here is
-// in a box: the line is what holds the page together, so it is one path from
-// the house to the last stop, measured from where those things really landed
-// (`HomeLineAnchors`) rather than from sums that a larger text size breaks.
+// `HomeLine` picks the words and the stops, `HomeBody` the ones under them,
+// `HomeOrbitLayout` finds room for the faces and names. These views gather the
+// facts and draw. Nothing here is in a box: the line is what holds the page
+// together, so it is one path from the house to the last stop, measured from
+// where those things really landed (`SRLineAnchors`) rather than from sums that
+// a larger text size breaks.
 
 // MARK: - The page
 
@@ -31,6 +33,9 @@ struct HomeLinePage: View {
     let dismissUrgent: (SiteAlert) -> Void
     let openFamily: () -> Void
     let open: (HomeStop) -> Void
+    /// What the site and this phone know about your body, for the line's tail.
+    let tail: HomeBody.Facts
+    let openBody: (HomeBody.Stop) -> Void
 
     // Read through `HomeFacts`; observed here so the page redraws with them.
     @ObservedObject private var steps = FamilyStepsStore.shared
@@ -59,6 +64,9 @@ struct HomeLinePage: View {
         let sentence = HomeLine.sentence(facts, name: family.view?.people.first(where: \.isSelf)?.name,
                                          household: HomeFacts.household(view),
                                          quiet: settled && stops.allSatisfy(\.later), shows: shows)
+        // Under the day, so it waits for the day: anything drawn before the
+        // boards have answered would be pushed down as they do.
+        let body = settled ? HomeBody.stops(HomeFacts.body(tail, health: health, facts: facts), shows: shows) : []
         return VStack(alignment: .leading, spacing: 0) {
             HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
                 .padding(.horizontal, 24)
@@ -68,14 +76,10 @@ struct HomeLinePage: View {
             }
             HomeStopList(stops: stops, settled: settled, faces: FamilyFaces(view: view), open: open)
                 .padding(.top, hasFamily ? 0 : 20)
+            if !body.isEmpty { HomeBodyList(stops: body, open: openBody) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .backgroundPreferenceValue(HomeLineAnchors.self) { anchors in
-            GeometryReader { geo in
-                HomeThread(points: anchors.map { .init(at: geo[$0.anchor], later: $0.later, house: $0.house) },
-                           alarmed: urgent != nil)
-            }
-        }
+        .srLine([urgent == nil ? SR.Hue.family.base : SR.error, SR.accent, SR.Hue.trips.base])
     }
 }
 
@@ -85,7 +89,7 @@ struct HomeLinePage: View {
 /// nothing else. One height for three lines either way, so an ordinary day's
 /// sentence arriving moves nothing under it.
 private struct HomeLead: View {
-    let sentence: HomeSentence
+    let sentence: LineSentence
     let urgent: SiteAlert?
     let open: (SiteAlert) -> Void
     let dismiss: (SiteAlert) -> Void
@@ -111,12 +115,7 @@ private struct HomeLead: View {
                     VStack(alignment: .leading, spacing: 10) { actions(urgent) }
                 }
             } else {
-                words
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(sentence.spoken)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("home-sentence")
+                SRLead(sentence: sentence, identifier: "home-sentence")
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
@@ -146,24 +145,6 @@ private struct HomeLead: View {
             .frame(minHeight: 44)
             .background(Capsule().fill(fill))
             .contentShape(Capsule())
-    }
-
-    /// The runs as one text, so it wraps as a sentence.
-    private var words: Text {
-        sentence.runs.reduce(Text(verbatim: "")) { text, run in
-            text + Text(verbatim: run.text)
-                .font(SRType.rounded(25, run.weight == .plain ? .semibold : .heavy, .title2))
-                .foregroundColor(colour(run.weight))
-        }
-    }
-
-    private func colour(_ weight: HomeSentence.Weight) -> Color {
-        switch weight {
-        case .plain: return SR.inkSecondary
-        case .strong: return SR.ink
-        case .good: return SR.good
-        case .bad: return SR.error
-        }
     }
 }
 
@@ -236,14 +217,17 @@ private struct HomeOpenOrbit: View {
     @ViewBuilder
     private func picture(_ model: FamilyOrbitModel?, size: CGSize) -> some View {
         let frame = HomeOrbitLayout.Frame(size: size, face: face, sun: sunSize,
-                                          end: CGPoint(x: HomeStopList.rail - Self.margin, y: size.height + 50))
+                                          end: CGPoint(x: SRLine.rail - Self.margin, y: size.height + 50))
         let people = model?.people ?? []
         let words = Dictionary(people.map { ($0.subject, where_($0)) }, uniquingKeysWith: { a, _ in a })
-        let spots = Dictionary(HomeOrbitLayout.place(faces(model, words: words), in: frame).map { ($0.id, $0) },
-                               uniquingKeysWith: { a, _ in a })
+        let placed = HomeOrbitLayout.place(faces(model, words: words), in: frame)
+        let spots = Dictionary(placed.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let colours = SR.PersonHue.assign((store.view?.people ?? []).map(\.subject))
+        let far = model.map { FamilyOrbitMath.ringLabel($0.outer) }
+        let scale = far.map { HomeOrbitLayout.scale(scaleSize($0), spots: placed, in: frame) }
         ZStack {
-            HomeOrbitRings(frame: frame, dark: scheme == .dark).equatable()
+            HomeOrbitRings(frame: frame, dark: scheme == .dark, gap: scale).equatable()
+            if let far, let scale { ringScale(far, at: scale) }
             tails(people, spots: spots, colours: colours, frame: frame)
             sun(model)
                 .position(frame.centre)
@@ -279,8 +263,29 @@ private struct HomeOpenOrbit: View {
         }
         .frame(width: sunSize, height: sunSize)
         // The line starts here.
-        .anchorPreference(key: HomeLineAnchors.self, value: .center) { [.init(anchor: $0, later: false, house: true)] }
+        .srLineStart()
         .accessibilityHidden(true)
+    }
+
+    /// How far away the outer ring is (John, 2026-12-22: "show the distance of
+    /// the furthest 'ring' away"), written on the ring as a map writes a
+    /// contour's height.
+    private func ringScale(_ far: String, at rect: CGRect) -> some View {
+        Text(far)
+            .font(.system(size: scaleType, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(SR.inkMuted)
+            .lineLimit(1)
+            .fixedSize()
+            .position(x: rect.midX, y: rect.midY)
+            .accessibilityLabel("The outer ring is \(far) away")
+            .accessibilityIdentifier("orbit-scale")
+    }
+
+    private var scaleType: CGFloat { max(12, nameSize - 3) }
+
+    private func scaleSize(_ far: String) -> CGSize {
+        let font = UIFont.systemFont(ofSize: scaleType, weight: .bold)
+        return CGSize(width: width(far, font) * 1.08 + 10, height: font.lineHeight)
     }
 
     private func name(_ person: FamilyOrbitModel.Person, place: String, trailing: Bool) -> some View {
@@ -358,17 +363,21 @@ private struct HomeOpenOrbit: View {
     }
 }
 
-/// Three quiet rings. No distances on them: this picture is for who and
-/// roughly how far, and the Family tab has the scale.
+/// Three quiet rings. Only the outer one says how far away it is: this picture
+/// is for who and roughly how far, and the Family tab has every ring's.
 private struct HomeOrbitRings: View, Equatable {
     let frame: HomeOrbitLayout.Frame
     let dark: Bool
+    /// Where the outer ring's distance is written: the ring breaks for it.
+    let gap: CGRect?
 
     var body: some View {
         Canvas { context, _ in
             for (index, share) in ([0.27, 0.63, 1] as [CGFloat]).enumerated() {
                 let w = frame.radii.width * share, h = frame.radii.height * share
                 let ring = Path(ellipseIn: CGRect(x: frame.centre.x - w, y: frame.centre.y - h, width: w * 2, height: h * 2))
+                var context = context
+                if share == 1, let gap { context.clip(to: Path(gap), options: .inverse) }
                 context.stroke(ring, with: .color(SR.ink.opacity(dark ? 0.18 : 0.13)),
                                style: StrokeStyle(lineWidth: 1, dash: index == 1 ? [3, 5] : []))
             }
@@ -385,9 +394,6 @@ private struct HomeStopList: View {
     let settled: Bool
     let faces: FamilyFaces
     let open: (HomeStop) -> Void
-
-    /// How far in from the edge the line runs.
-    static let rail: CGFloat = 38
 
     var body: some View {
         VStack(spacing: 0) {
@@ -408,96 +414,48 @@ private struct HomeStopList: View {
 
 /// One stop: its mark on the line — a face when it is somebody's — what it
 /// is, a word more, and when.
-private struct HomeStopRow: View {
+struct HomeStopRow: View {
     let stop: HomeStop
     let faces: FamilyFaces
     let action: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 60
 
     var body: some View {
         if let action {
             Button {
                 SRHaptic.tap()
                 action()
-            } label: { row }
+            } label: { SRStopRow(stop: drawn) }
                 // Not the press style: it shrinks the row, and the line is
                 // drawn to where the row's mark is.
                 .buttonStyle(.plain)
                 .accessibilityLabel(stop.spoken)
                 .accessibilityIdentifier("home-stop-\(stop.id)")
         } else {
-            row
+            SRStopRow(stop: drawn)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(stop.spoken)
                 .accessibilityIdentifier("home-stop-\(stop.id)")
         }
     }
 
-    private var row: some View {
-        HStack(spacing: 13) {
-            mark
-                .frame(width: 30, height: 30)
-                .anchorPreference(key: HomeLineAnchors.self, value: .center) { [.init(anchor: $0, later: stop.later, house: false)] }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(stop.title)
-                    .font(SRType.rounded(17, .bold, .headline))
-                    .foregroundStyle(SR.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                if let detail = stop.detail {
-                    Text(detail)
-                        .font(SR.Text.secondary(14))
-                        .foregroundStyle(SR.inkSecondary)
-                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                }
-                // No room beside the title at the largest sizes: under it.
-                if typeSize.isAccessibilitySize { when }
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if !typeSize.isAccessibilitySize { when.layoutPriority(1) }
-        }
-        .padding(.leading, HomeStopList.rail - 15)
-        .padding(.trailing, 24)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var when: some View {
-        if let trailing = stop.trailing {
-            Text(trailing)
-                .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
-                .foregroundStyle(stop.tone == .plain ? (stop.source == .trip ? hue.base : SR.ink) : tone)
-                .lineLimit(1)
-                .fixedSize()
-        }
-    }
-
-    @ViewBuilder
-    private var mark: some View {
+    private var drawn: SRStop {
+        let hue = stop.source.map { HomeInsightRow.hue($0) } ?? .daydream
+        let colour = stop.tone == .plain ? hue.base : stop.tone.colour
+        let mark: SRMark
         if let subject = stop.subject {
-            FamilyFace(subject: subject, id: subject, name: subject, size: 28, faces: faces)
-        } else if stop.later || stop.source == .calm {
-            Circle()
-                .fill(SR.paper)
-                .overlay(Circle().strokeBorder(stop.tone == .plain ? hue.base : tone, lineWidth: 4))
-                .frame(width: 18, height: 18)
-                .accessibilityHidden(true)
+            mark = .face(id: subject, subject: subject, name: subject, faces: faces)
         } else {
-            Circle()
-                .fill(stop.tone == .plain ? hue.base : tone)
-                .overlay(Circle().stroke(SR.paper, lineWidth: 2.5))
-                .frame(width: 18, height: 18)
-                .accessibilityHidden(true)
+            mark = stop.later || stop.source == .calm ? .ring(colour) : .dot(colour)
         }
+        return SRStop(mark: mark, title: stop.title, detail: stop.detail, figure: stop.trailing,
+                      figureColour: stop.tone == .plain && stop.source != .trip ? SR.ink : colour, later: stop.later)
     }
+}
 
-    private var hue: SR.Hue { stop.source.map { HomeInsightRow.hue($0) } ?? .daydream }
-
-    private var tone: Color {
-        switch stop.tone {
+extension HomeInsight.Tone {
+    /// As ink on the page.
+    var colour: Color {
+        switch self {
         case .good: return SR.good
         case .warn: return SR.warn
         case .bad: return SR.error
@@ -506,65 +464,61 @@ private struct HomeStopRow: View {
     }
 }
 
-// MARK: - The line
+// MARK: - The tail
 
-/// Where the house and each stop's mark landed, top to bottom.
-struct HomeLineAnchors: PreferenceKey {
-    struct Point {
-        let anchor: Anchor<CGPoint>
-        let later: Bool
-        let house: Bool
-    }
-
-    static let defaultValue: [Point] = []
-
-    static func reduce(value: inout [Point], nextValue: () -> [Point]) { value += nextValue() }
-}
-
-/// The line itself: out of the house, over to the edge, and down through
-/// every stop; dotted on the way to anything that is not today. Behind
-/// everything, still, and one drawing.
-private struct HomeThread: View {
-    struct Point: Equatable {
-        let at: CGPoint
-        let later: Bool
-        let house: Bool
-    }
-
-    let points: [Point]
-    let alarmed: Bool
+/// Where the line runs on to once today is done with: last night, today and
+/// the week, in your own body. Each opens its page.
+private struct HomeBodyList: View {
+    let stops: [HomeBody.Stop]
+    let open: (HomeBody.Stop) -> Void
 
     var body: some View {
-        let stops = points.filter { !$0.house }
-        let house = points.first(where: \.house)?.at
-        Canvas { context, _ in
-            guard let first = stops.first, let last = stops.last else { return }
-            var path = Path()
-            if let house {
-                let (a, b) = HomeOrbitLayout.bend(from: house, to: first.at)
-                path.move(to: house)
-                path.addCurve(to: first.at, control1: a, control2: b)
-            } else {
-                path.move(to: first.at)
+        VStack(spacing: 0) {
+            SRLineHeading(text: "Your body")
+            ForEach(stops) { stop in
+                Button {
+                    SRHaptic.tap()
+                    open(stop)
+                } label: { SRStopRow(stop: drawn(stop)) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(stop.spoken)
+                    .accessibilityIdentifier("home-body-\(stop.id)")
             }
-            var dots = Path()
-            for (from, to) in zip(stops, stops.dropFirst()) {
-                if to.later {
-                    dots.move(to: CGPoint(x: from.at.x, y: from.at.y + 20))
-                    dots.addLine(to: CGPoint(x: to.at.x, y: to.at.y - 14))
-                } else {
-                    path.addLine(to: to.at)
-                }
-            }
-            let top = house ?? first.at
-            let shading = GraphicsContext.Shading.linearGradient(
-                Gradient(colors: [alarmed ? SR.error : SR.Hue.family.base, SR.accent, SR.Hue.trips.base]),
-                startPoint: top, endPoint: CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
-            )
-            context.stroke(path, with: shading, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-            context.stroke(dots, with: .color(SR.Hue.trips.base), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.1, 9]))
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-body")
+    }
+
+    private func drawn(_ stop: HomeBody.Stop) -> SRStop {
+        let hue = Self.hue(stop.kind)
+        // The rings are their own mark: under the figure they would be said twice.
+        var mark = SRMark.symbol(Self.symbol(stop.kind), hue), trend = stop.trend
+        if case .goals(let shares)? = stop.trend {
+            mark = .goals(shares)
+            trend = nil
+        }
+        let colour = stop.tone == .plain ? hue.base : stop.tone.colour
+        return SRStop(mark: mark, title: stop.title, detail: stop.detail, figure: stop.figure,
+                      figureColour: stop.tone == .plain ? SR.ink : colour, trend: trend, trendColour: colour, tint: hue.base)
+    }
+
+    private static func hue(_ kind: HomeBody.Stop.Kind) -> SR.Hue {
+        switch kind {
+        case .sleep: return .daydream
+        case .recovery, .heart, .week: return .health
+        case .rings: return .move
+        case .steps: return .steps
+        }
+    }
+
+    private static func symbol(_ kind: HomeBody.Stop.Kind) -> String {
+        switch kind {
+        case .sleep: return "bed.double.fill"
+        case .recovery: return "battery.75percent"
+        case .heart: return "heart.fill"
+        case .rings: return "flame.fill"
+        case .steps: return "figure.walk"
+        case .week: return "figure.run"
+        }
     }
 }

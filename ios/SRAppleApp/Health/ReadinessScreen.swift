@@ -12,6 +12,9 @@ import HealthKit
 /// not as a screen that opens on a system prompt.
 @MainActor
 final class ActivityRingsStore: ObservableObject {
+    /// Home's, which Chat reads too. The Health tab watches its own.
+    static let shared = ActivityRingsStore()
+
     struct Ring: Equatable, Sendable, Identifiable {
         let key: String
         let label: String

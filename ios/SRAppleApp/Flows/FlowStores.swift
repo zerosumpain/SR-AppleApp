@@ -578,6 +578,9 @@ final class FlowRunStore: ObservableObject {
 /// screen wait for the slowest thing on the site.
 @MainActor
 final class FlowAttentionStore: ObservableObject {
+    /// Home's, which Chat reads too.
+    static let shared = FlowAttentionStore()
+
     @Published private(set) var all: [FlowSummary] = []
     /// Whether the list has answered at least once. Before that the card is
     /// not drawn — "0 working" while the request is in flight would be a lie.

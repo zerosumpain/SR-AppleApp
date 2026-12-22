@@ -91,6 +91,57 @@ final class HomeOrbitLayoutTests: XCTestCase {
         XCTAssertGreaterThan(nearest, spot.size / 2)
     }
 
+    // MARK: - The outer ring's distance
+
+    private let scale = CGSize(width: 46, height: 15)
+
+    /// Clear of every face and name, on the picture and on its ring.
+    private func checkScale(_ faces: [HomeOrbitLayout.Face], in frame: HomeOrbitLayout.Frame, _ what: String) {
+        let spots = HomeOrbitLayout.place(faces, in: frame)
+        let rect = HomeOrbitLayout.scale(scale, spots: spots, in: frame)
+        XCTAssertGreaterThan(HomeOrbitLayout.overlap(rect, CGRect(origin: .zero, size: frame.size)), rect.width * rect.height * 0.98, "\(what): cut off")
+        let across = (rect.midX - frame.centre.x) / frame.radii.width, down = (rect.midY - frame.centre.y) / frame.radii.height
+        XCTAssertEqual(across * across + down * down, 1, accuracy: 0.01, "\(what): not on the outer ring")
+        for spot in spots {
+            let disc = CGRect(x: spot.centre.x - spot.size / 2, y: spot.centre.y - spot.size / 2, width: spot.size, height: spot.size)
+            XCTAssertLessThan(HomeOrbitLayout.overlap(rect, disc), 1, "\(what): on \(spot.id)")
+            if let name = spot.label { XCTAssertLessThan(HomeOrbitLayout.overlap(rect, name), 1, "\(what): on \(spot.id)'s name") }
+        }
+    }
+
+    func testTheOuterRingSaysHowFarLowOnTheRight() {
+        let rect = HomeOrbitLayout.scale(scale, spots: [], in: frame())
+        XCTAssertGreaterThan(rect.midX, frame().centre.x)
+        XCTAssertGreaterThan(rect.midY, frame().centre.y)
+        checkScale([], in: frame(), "nobody")
+    }
+
+    func testTheDistanceKeepsClearOfEverybody() {
+        for (width, height) in [(343.0, 210.0), (370.0, 262.0), (408.0, 290.0)] {
+            for home in 0...4 {
+                for away in 0...4 {
+                    for turn in 0..<8 {
+                        let out = (0..<away).map { i -> HomeOrbitLayout.Face in
+                            let bearing = Double(turn) * .pi / 4 + Double(i * i) * 0.7
+                            let r = 0.3 + 0.7 * Double((i * 3 + turn) % 4) / 3
+                            return face("out\(i)", r * sin(bearing), -r * cos(bearing))
+                        }
+                        checkScale((0..<home).map { face("home\($0)", home: true) } + out, in: frame(width: width, height: height),
+                                   "\(home) home, \(away) out, turn \(turn), \(Int(width)) wide")
+                    }
+                }
+            }
+        }
+    }
+
+    func testTheLineIsNotWrittenOver() {
+        let f = frame()
+        // Somebody where it would rather be, so it has to look elsewhere.
+        let spots = HomeOrbitLayout.place([face("kit", 0.7, 0.7)], in: f)
+        let rect = HomeOrbitLayout.scale(scale, spots: spots, in: f)
+        XCTAssertFalse(HomeOrbitLayout.samples(from: f.centre, to: f.end!).contains { rect.contains($0) })
+    }
+
     func testNobodyIsNothing() {
         XCTAssertEqual(HomeOrbitLayout.place([], in: frame()), [])
     }

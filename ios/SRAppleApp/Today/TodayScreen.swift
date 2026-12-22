@@ -93,6 +93,9 @@ struct TodayPayload: Decodable {
 /// them in parallel and degrades each card on its own.
 @MainActor
 final class TodayStore: ObservableObject {
+    /// Home's, which Chat opens on the day from too.
+    static let shared = TodayStore()
+
     @Published private(set) var payload: TodayPayload?
     @Published private(set) var loading = false
     @Published var message: String?
@@ -145,9 +148,14 @@ struct TodayScreen: View {
     @ObservedObject var alerts: AlertStore
     @ObservedObject var site: SitePairingModel
     @ObservedObject var family: FamilyStore
-    @StateObject private var store = TodayStore()
+    @ObservedObject private var store = TodayStore.shared
     /// Today's Move, Exercise and Stand, live from Apple Health on this phone.
-    @StateObject private var rings = ActivityRingsStore()
+    @ObservedObject private var rings = ActivityRingsStore.shared
+    /// What the line's tail draws and nothing above it needs: the figures with
+    /// their last fortnight, the week's activities, and past days' steps.
+    @ObservedObject private var figures = HealthStore.shared
+    @StateObject private var activities = ActivitiesStore(pageSize: 30)
+    @State private var stepDays: [Double] = []
     private var daydream: DaydreamStore { DaydreamStore.shared }
     /// What this person may use. The owner's cards (the site's figures,
     /// alerts, workflows, what the loop noticed) are not drawn for anybody
@@ -167,7 +175,7 @@ struct TodayScreen: View {
     /// tiles' own, so what somebody had taken off Home stays off it.
     @AppStorage(HomeLayout.key) private var homeLayout = ""
     /// The owner's workflows, for the ones that are failing.
-    @StateObject private var flowAttention = FlowAttentionStore()
+    @ObservedObject private var flowAttention = FlowAttentionStore.shared
     /// The boards have all answered (or refused) once.
     @State private var settled = false
 
@@ -195,7 +203,7 @@ struct TodayScreen: View {
                                  Task { await alerts.markRead(alert.id) }
                              },
                              openFamily: { router.show(.family) },
-                             open: open)
+                             open: open, tail: tail, openBody: openBody)
             }
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,6 +223,7 @@ struct TodayScreen: View {
             await loadFamilyBoards()
             await store.load(fresh: true)
             daydream.seed(store.payload?.daydream)
+            await loadTail(fresh: true)
             await alerts.refresh()
             await connections.refresh()
             if companion.paired { await companion.sync() }
@@ -258,6 +267,7 @@ struct TodayScreen: View {
             await store.load()
             daydream.seed(store.payload?.daydream)
             await connections.reconcile(with: store.payload?.connections)
+            await loadTail()
             // Then keep the day's numbers moving for as long as Today is on
             // screen. The task is cancelled when the tab goes away and starts
             // again, with a fresh read, when it comes back.
@@ -269,6 +279,7 @@ struct TodayScreen: View {
                 daydream.seed(store.payload?.daydream)
                 await family.load()
                 await loadFamilyBoards()
+                await loadTail()
             }
         }
         .onAppear { onScreen = true }
@@ -358,6 +369,27 @@ struct TodayScreen: View {
         await FamilyForecastStore.shared.load()
     }
 
+    // MARK: - The tail
+
+    /// The foot of the line, after everything above it: it is below the fold.
+    private func loadTail(fresh: Bool = false) async {
+        stepDays = await LiveSteps.before(days: 6)
+        guard AccessStore.ownerSite else { return }
+        await figures.load(fresh: fresh)
+        await activities.load()
+    }
+
+    private var tail: HomeBody.Facts {
+        var f = HomeBody.Facts(stepDays: stepDays)
+        // The owner's own: nobody else's phone is sent them, and the owner
+        // looking at the app as somebody else must not see them there.
+        guard AccessStore.ownerSite, let summary = figures.summary, !summary.isMock else { return f }
+        f.figures = summary.figures.filter { $0.measured && $0.key != "steps" }.map(HomeFacts.figure)
+        f.week = summary.week.map { .init(activities: $0.activities, distanceKm: $0.distanceKm, minutes: $0.durationMinutes) }
+        if activities.state == .loaded { f.weekDays = ActivityWeekDay.lastSeven(activities.rows).map(\.km) }
+        return f
+    }
+
     /// Trips: refreshed on a foreground when online (every bundle on its
     /// ETag, so an unchanged trip costs a 304), and the running day's Lock
     /// Screen card and geofences brought up to date.
@@ -438,6 +470,30 @@ struct TodayScreen: View {
         case .news: router.show(.news)
         case .calm: break
         }
+    }
+
+    /// A stop on the tail opens the page about it, not the tab it is under.
+    private func openBody(_ stop: HomeBody.Stop) {
+        switch stop.kind {
+        case .sleep: openHealth(HealthRoute.sleep)
+        case .week: openHealth(HealthRoute.activities)
+        case .recovery: openFigure("recovery")
+        case .heart: openFigure("rhr")
+        case .rings: router.show(.health)
+        case .steps: router.openFamilyPage(.steps)
+        }
+    }
+
+    private func openHealth(_ route: HealthRoute) {
+        router.show(.health)
+        guard access.allows(.health) else { return }
+        router.push(route, on: .health)
+    }
+
+    private func openFigure(_ key: String) {
+        guard let figure = figures.summary?.figures.first(where: { $0.key == key }) ?? store.payload?.health?.figures.first(where: { $0.key == key })
+        else { return router.show(.health) }
+        router.openHealthFigure(figure)
     }
 
     /// The day running now; else the next trip, at the first question it is
