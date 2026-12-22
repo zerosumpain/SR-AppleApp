@@ -296,8 +296,8 @@ toolbar), for everyone with the family and the site credential:
   Open / Completed / Owed. Swipe Done; a parent Confirms or Sends back with a
   note, and marks rewards paid.
 
-Each has an optional **Today** card (off by default: Settings → Today, or
-"Show on Today" on the page) and a **Home Screen widget** (small, medium, Lock
+Each has a "Show on Home" switch (your steps in Home's sentence, late tasks on
+its line) and a **Home Screen widget** (small, medium, Lock
 Screen) in the `SRAppleLive` extension. Pushes and widget taps open the pages
 through `sr://family/steps` and `sr://family/tasks`.
 
@@ -350,18 +350,19 @@ ink band, component cards). The rules every screen follows:
   screens whose headline *is* the content — a game's result, a workflow.
 - **Five tabs, family second:** Today, Family, Chat, Health, then More holding
   Games, News and Flows once the bar is full (`AccessPolicy.tabs`).
-- **Today leads with the family, one row per place** — Home, School, wherever
-  two people stand together — led by overlapping circles of the initials of
-  whoever is there (unique per household: JK, KK, JeK). Anyone not seen lately
-  or not sharing is the last row, dashed. No map on Today; the Family tab has it.
-  Then **four squares, two by two:** Ask jkai (the filled one) and Health (the
-  three rings), Daydream (new notes; opens its page in More) and Games. Then
-  *Up next* — the alerts and the workflows as one grouped list, below the
-  fold — the wire's top story, and **Sync now at the foot**.
+- **Home is one line through the day** (2026-12-22): a sentence about you, the
+  family round the house, and one line that leaves the house and runs down
+  through at most four things that need you, in the order they happen — late or
+  waiting now, then by the clock, then a trip days away, dotted. No tiles and no
+  arranging. A feature with nothing to say is not on Home; it is in the tray or
+  More. `HomeLine` (what it says) and `HomeOrbitLayout` (where faces and names
+  go) are pure and tested on Linux; `HomeLinePage` draws. **Settings → Home**
+  switches off what may come up. The bat phone is at Home's top left, where
+  every other place has the house.
 - **The bell is loud when it has to be:** filled, in the accent, with the
   unread count, and it rings once every five seconds until read (not with
-  Reduce Motion). An unread alert at the loudest level pins an ink banner under
-  the bar until it is opened or dismissed.
+  Reduce Motion). An unread alert at the loudest level takes the place of
+  Home's sentence until it is opened or dismissed.
 - **Settings live in More,** at the foot of the hub, with Daydream at its
   head. A phone with no More (four places or fewer) keeps the cog on Today.
 - **Wildmind sits beside Daydream in More** (owner only): a native page for

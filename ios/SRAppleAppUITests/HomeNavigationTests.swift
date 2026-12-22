@@ -2,7 +2,8 @@ import XCTest
 
 /// The way round the app since 2026-10-27: Home is the house at the top left
 /// of every place's first page, the tray along the foot holds the places and
-/// More, and Home's tiles are widgets the reader arranges on Home itself.
+/// More, and Home itself is one page: the bat phone at its top left, what it
+/// may bring up chosen in Settings.
 final class HomeNavigationTests: XCTestCase {
 
     override func setUp() {
@@ -47,31 +48,50 @@ final class HomeNavigationTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["more-travel"].exists, "the Travel kit is still on More")
     }
 
-    /// The bat phone is a tile of its own on a family phone's Home, and no
-    /// longer in the header.
-    @MainActor func testTheBatPhoneHasATile() {
+    /// The bat phone is at the top left of a family phone's Home, where every
+    /// other place has the house — and one tap only arms it.
+    @MainActor func testTheBatPhoneIsAtTheTopLeft() {
         let app = launch()
-        let tile = app.descendants(matching: .any)["home-bat-phone"].firstMatch
-        XCTAssertTrue(tile.waitForExistence(timeout: 15), "no bat phone tile")
-        let hero = app.descendants(matching: .any)["today-hero"].firstMatch
-        XCTAssertFalse(hero.buttons["bat-phone"].exists, "the bat phone is still in the header")
+        let beacon = app.buttons["bat-phone"].firstMatch
+        XCTAssertTrue(beacon.waitForExistence(timeout: 15), "no bat phone on Home")
+        XCTAssertLessThan(beacon.frame.midX, app.frame.midX, "the bat phone is not on the left")
+        beacon.tap()
+        let armed = NSPredicate(format: "label CONTAINS %@", "tap again to send")
+        expectation(for: armed, evaluatedWith: beacon)
+        waitForExpectations(timeout: 2.5)
+        // Left alone, it stands down without sending.
+        expectation(for: NSPredicate(format: "label == %@", "Bat phone"), evaluatedWith: beacon)
+        waitForExpectations(timeout: 10)
     }
 
-    /// Arrange happens on Home: − on the tiles, sizes, and Done.
-    @MainActor func testArrangeOnHome() {
+    /// An urgent alert takes the sentence's place, and gives it back.
+    @MainActor func testAnUrgentAlertReplacesTheSentence() {
         let app = launch()
-        let arrange = app.descendants(matching: .any)["home-arrange"].firstMatch
-        XCTAssertTrue(arrange.waitForExistence(timeout: 15))
-        for _ in 0..<12 where !arrange.isHittable { app.swipeUp() }
-        arrange.tap()
-        let done = app.descendants(matching: .any)["home-arrange-done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 10), "Arrange did not start")
-        XCTAssertTrue(app.descendants(matching: .any)["home-arrange-banner"].firstMatch.exists)
-        // The bat phone cannot come off; msg family can.
-        XCTAssertFalse(app.buttons["home-remove-batPhone"].exists, "the bat phone can be taken off")
-        XCTAssertTrue(app.buttons["home-remove-messages"].exists, "msg family cannot be taken off")
-        for _ in 0..<12 where !done.isHittable { app.swipeUp() }
-        done.tap()
-        XCTAssertTrue(arrange.waitForExistence(timeout: 10), "Done did not end Arrange")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["today-urgent"].firstMatch.waitForExistence(timeout: 20), "the demo's urgent alert is not on Home")
+        XCTAssertFalse(any["home-sentence"].firstMatch.exists, "the sentence is there as well")
+        any["today-urgent-dismiss"].firstMatch.tap()
+        XCTAssertTrue(any["home-sentence"].firstMatch.waitForExistence(timeout: 10), "the sentence did not come back")
+    }
+
+    /// Settings → Home has a switch for what Home may bring up.
+    @MainActor func testSettingsChoosesWhatHomeBringsUp() {
+        let app = launch()
+        XCTAssertTrue(app.openSettings(), "no way into Settings")
+        let row = app.descendants(matching: .any)["settings-home"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Home row in Settings")
+        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        let toggle = app.switches["settings-home-tasks"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Tasks switch")
+        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        // The switch itself, at the row's end: a tap on the row's words does nothing.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
+        // Back on, so the next test finds Home as it was.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
     }
 }

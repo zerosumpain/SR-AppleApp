@@ -34,6 +34,14 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-22-one-line-home", when: "December 2026", title: "A calmer Home", items: [
+            WhatsNewItem(icon: "point.topleft.down.to.point.bottomright.curvepath", title: "Your day on one line",
+                         detail: "Home is one page now: how you're doing in a sentence, where everyone is, and a line down through the few things that need you today, in order. Tap any of them to open it."),
+            WhatsNewItem(icon: "square.grid.2x2", title: "Where the tiles went",
+                         detail: "Everything that had a tile is in the bar along the bottom or in More. Settings → Home chooses what Home may bring up."),
+            WhatsNewItem(icon: "light.beacon.max.fill", title: "Bat phone, top left",
+                         detail: "It's at the top left of Home. Tap once, then again to send."),
+        ]),
         WhatsNewRelease(id: "2026-11-30-keynote-mode", when: "November 2026", title: "Keynote mode", items: [
             WhatsNewItem(icon: "play.rectangle.fill", title: "Give a talk from your phone",
                          detail: "Keynote in More follows the keynote you are presenting in Casebook: your notes in large white type on black, and two big buttons, Next and Back.",

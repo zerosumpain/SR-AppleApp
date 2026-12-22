@@ -13,6 +13,8 @@ enum HubArt {
         switch id {
         case "trips": return .trips
         case "news": return .news
+        // The report in the colour of early light, beside the news.
+        case "report": return .steps
         // Drive's blue: files, kept; it is the "Ask jkai" hue, which no door
         // here wears.
         case "drive": return .chat
@@ -50,6 +52,7 @@ enum HubArt {
         switch id {
         case "trips": return .map
         case "news": return .lines
+        case "report": return .hills
         case "drive": return .blocks
         case "daydream": return .sparkles
         case "wildmind": return .hills

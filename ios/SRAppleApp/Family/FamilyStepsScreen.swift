@@ -60,7 +60,7 @@ struct FamilyStepsScreen: View {
                 // break the steps above it.
                 LandgrabSection()
 
-                FamilyShowOnToday(isOn: HomeShowsBinding.binding(.steps, raw: $homeLayout), what: "your place in the race")
+                FamilyShowOnToday(isOn: HomeShowsBinding.binding(.steps, raw: $homeLayout), what: "Your steps so far, in the line at the top.")
             }
             .padding(.horizontal, SR.gutter)
             .padding(.top, 8)
@@ -228,8 +228,8 @@ struct FamilyStepsRow: View {
     }
 }
 
-/// "Show on Home", at the foot of each family page — the same switch as
-/// Settings → Home.
+/// "Show on Home", at the foot of Steps and Tasks — the same switch as
+/// Settings → Home. `what`: a sentence on what it puts there.
 struct FamilyShowOnToday: View {
     @Binding var isOn: Bool
     let what: String
@@ -240,7 +240,7 @@ struct FamilyShowOnToday: View {
                 Text("Show on Home")
                     .font(SR.Text.title())
                     .foregroundStyle(SR.ink)
-                Text("A tile with \(what). On this phone only.")
+                Text("\(what) On this phone only.")
                     .font(SR.Text.secondary(13))
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)

@@ -34,13 +34,12 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    /// Home at a larger text size, short of the accessibility sizes (those
-    /// fold to one column): every figure and caption should still sit inside
-    /// its tile, shrunk or cut with an ellipsis, never spilling.
+    /// Home at a larger text size, short of the accessibility sizes: the line
+    /// still joins the house to every stop, and no name covers another.
     @MainActor func testShowcaseTodayLargeText() {
         let app = launch(["-SRDemoClock", "10:40", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        settle(app, on: byId(app, "home-briefing"), seconds: 2.5)
+        settle(app, on: byId(app, "home-line"), seconds: 2.5)
         attach(app, "Showcase — Home, larger text")
         for index in 1...6 {
             app.swipeUp()
@@ -91,18 +90,6 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — msg family, @ suggestions")
     }
 
-    /// A figure on Home's Health tile, tapped: its own chart.
-    @MainActor func testShowcaseHomeFigure() {
-        let app = launch(["-SRDemoClock", "10:40"])
-        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let row = byId(app, "home-vital-hrv")
-        settle(app, on: row, seconds: 2)
-        guard scroll(app, to: row) else { return soft(false, "no HRV row on the Health tile") }
-        row.tap()
-        settle(app, seconds: 2)
-        attach(app, "Showcase — Home → HRV chart")
-    }
-
     /// Home in light, as CI otherwise boots it dark.
     @MainActor func testShowcaseTodayLight() {
         let app = launch(["-SRDemoClock", "10:40", "-sr.appearance", "light"])
@@ -116,72 +103,76 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    /// A long press on a tile: hide it, or arrange Home.
-    @MainActor func testShowcaseTodayPeek() {
-        let app = launch(["-SRDemoClock", "10:40"])
+    /// Home at an accessibility size: times go under their titles, and the
+    /// line still runs through every stop.
+    @MainActor func testShowcaseHomeAccessibilityText() {
+        let app = launch(["-SRDemoClock", "10:40", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let tile = byId(app, "today-health")
-        settle(app, on: tile, seconds: 2.5)
-        tile.press(forDuration: 1.0)
+        settle(app, on: byId(app, "home-line"), seconds: 2.5)
+        attach(app, "Showcase — Home, accessibility text")
+        app.swipeUp()
         settle(app)
-        attach(app, "Showcase — Home, a tile held")
+        attach(app, "Showcase — Home, accessibility text, scrolled")
     }
 
-    /// Settings → Home: every tile, switched and in order.
-    @MainActor func testShowcaseHomeArrange() {
-        let app = launch()
+    /// Home with nothing urgent: the sentence, the family and the day.
+    @MainActor func testShowcaseHomeSentence() {
+        let app = launch(["-SRDemoClock", "10:40", "-SRStoreShots"])
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let arrange = byId(app, "home-arrange")
-        settle(app, on: byId(app, "today-hero"))
-        guard scroll(app, to: arrange) else { return soft(false, "no Arrange button") }
-        arrange.tap()
-        // Arranging on Home itself: the tiles with − and their size.
-        settle(app, on: byId(app, "home-arrange-banner"))
-        attach(app, "Showcase — Arranging Home")
-        let button = byId(app, "home-customise")
-        guard scroll(app, to: button) else { return soft(false, "no List button while arranging") }
-        button.tap()
-        settle(app, on: byId(app, "settings-home-family"))
-        attach(app, "Showcase — Arrange Home")
+        settle(app, on: byId(app, "home-sentence"), seconds: 2.5)
+        attach(app, "Showcase — Home, an ordinary day")
     }
 
-    /// Colours: the sheet over Home, then Home redrawn in Sunset behind it.
+    /// Settings → Home: what Home may bring up.
+    @MainActor func testShowcaseHomeSettings() {
+        let app = launch()
+        guard openHomeSettings(app) else { return }
+        attach(app, "Showcase — Settings, Home")
+    }
+
+    /// More → Settings → Home.
+    @MainActor private func openHomeSettings(_ app: XCUIApplication) -> Bool {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        guard app.openSettings() else { soft(false, "no way into Settings"); return false }
+        let row = byId(app, "settings-home")
+        guard scroll(app, to: row) else { soft(false, "no Home row in Settings"); return false }
+        row.tap()
+        settle(app, on: byId(app, "settings-home-colours"))
+        return true
+    }
+
+    /// Colours: the sheet, then Home redrawn in Sunset.
     @MainActor func testShowcaseColours() {
         let app = launch()
-        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let button = byId(app, "home-colours")
-        settle(app, on: byId(app, "today-hero"))
-        guard scroll(app, to: button) else { return soft(false, "no Colours button") }
-        button.tap()
+        guard openHomeSettings(app) else { return }
+        byId(app, "settings-home-colours").tap()
         settle(app, on: byId(app, "colours-preset-sunset"))
         attach(app, "Showcase — Colours")
         byId(app, "colours-preset-sunset").tap()
         settle(app, seconds: 2)
         attach(app, "Showcase — Colours, Sunset")
         byId(app, "colours-done").tap()
+        soft(app.openTab("Home"), "no way Home")
         settle(app, on: byId(app, "today-hero"), seconds: 2)
         attach(app, "Showcase — Home in Sunset")
     }
 
-    /// A member's Home: the Move ring, the family and Play.
+    /// A member's Home: their own sentence, the family and the day.
     @MainActor func testShowcaseTodayMember() {
         let app = launch(["-SRDemoMember", "-SRDemoClock", "10:40"])
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        settle(app, on: byId(app, "today-health"), seconds: 2.5)
+        settle(app, on: byId(app, "home-line"), seconds: 2.5)
         attach(app, "Showcase — a member's Home")
         app.swipeUp()
         settle(app)
         attach(app, "Showcase — a member's Home, scrolled")
     }
 
-    /// Daydream: the tile on Today, then the page in More it opens.
+    /// Daydream: the page its door in More opens.
     @MainActor func testShowcaseTodayNoticed() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let tile = byId(app, "today-daydream")
-        settle(app, on: tile)
-        guard scroll(app, to: tile) else { return soft(false, "no Daydream tile on Home") }
-        tile.tap()
+        openTab(app, "Daydream")
         settle(app, on: byId(app, "daydream-screen"))
         // The SECOND note's actions: scrolled to those, two whole cards are up.
         let last = app.buttons.matching(identifier: "noticed-useful").element(boundBy: 1)
@@ -427,16 +418,10 @@ final class ShowcaseTests: XCTestCase {
 
     // MARK: - Family steps and tasks
 
-    /// Both optional Today cards (switched on through the launch arguments,
-    /// which `@AppStorage` reads), then the step board they open.
+    /// The step board, from its door in More.
     @MainActor func testShowcaseFamilySteps() {
-        let app = launch(["-today-card-steps", "YES", "-today-card-tasks", "YES"])
+        let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-steps")
-        settle(app, on: card, seconds: 2)
-        soft(scroll(app, to: card), "no steps card on Today")
-        attach(app, "Showcase — Today, family steps and tasks")
-
         openTab(app, "Steps")
         settle(app, on: byId(app, "steps-hero"), seconds: 2)
         attach(app, "Showcase — Steps")
@@ -2113,10 +2098,10 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseTripDay() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         settle(app, on: card)
         attach(app, "Showcase — Today, trip today")
-        guard scroll(app, to: card) else { return soft(false, "no trip card on Today") }
+        guard scroll(app, to: card) else { return soft(false, "no trip on Home's line") }
         card.tap()
         settle(app, on: byId(app, "trip-day-map"), seconds: 4)
         attach(app, "Showcase — Trip day")
@@ -2181,9 +2166,9 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseTripArrivalDay() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         settle(app, on: card)
-        guard scroll(app, to: card) else { return soft(false, "no trip card on Today") }
+        guard scroll(app, to: card) else { return soft(false, "no trip on Home's line") }
         card.tap()
         settle(app, on: byId(app, "trip-day-screen"))
         guard openAllDays(app) else { return }
@@ -2204,9 +2189,9 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseTripNew() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         settle(app, on: card)
-        guard scroll(app, to: card) else { return soft(false, "no trip card on Today") }
+        guard scroll(app, to: card) else { return soft(false, "no trip on Home's line") }
         card.tap()
         settle(app, on: byId(app, "trip-day-screen"))
         guard openAllDays(app) else { return }
@@ -2229,9 +2214,9 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseTripOffPlan() {
         let app = launch(["-SRDemoOffPlan"])
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         settle(app, on: card)
-        guard scroll(app, to: card) else { return soft(false, "no trip card on Today") }
+        guard scroll(app, to: card) else { return soft(false, "no trip on Home's line") }
         card.tap()
         settle(app, on: byId(app, "trip-offplan"), seconds: 3)
         attach(app, "Showcase — Trip, off the plan")
@@ -2334,14 +2319,14 @@ final class ShowcaseTests: XCTestCase {
         // 4. The day itself, as the trip runs.
         app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         settle(app, on: card)
         if scroll(app, to: card) {
             card.tap()
             settle(app, on: byId(app, "trip-day-map"), seconds: 4)
             attach(app, "Showcase — Trips v8, the day")
         } else {
-            soft(false, "no trip card on Today")
+            soft(false, "no trip on Home's line")
         }
     }
 
@@ -2368,7 +2353,7 @@ final class ShowcaseTests: XCTestCase {
             settle(app)
             return true
         }
-        let card = byId(app, "today-trip")
+        let card = byId(app, "home-stop-trip")
         guard scroll(app, to: card) else {
             soft(false, "no way to the Trips list")
             return false

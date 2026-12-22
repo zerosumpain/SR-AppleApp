@@ -101,7 +101,7 @@ final class Router: ObservableObject {
     }
 
     /// The morning report — the owner's alone. Pushed onto Home's stack (from
-    /// the "Worth knowing" tile it is already the stack in front); from
+    /// Home's line it is already the stack in front); from
     /// anywhere else Home is shown with the report on it.
     func openMorningReport(day: String? = nil) {
         guard AccessStore.ownerSite else { return }
@@ -982,7 +982,7 @@ struct ContentView: View {
             .navigationDestination(for: CaptureRef.self) { CaptureDetailScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureEntityRef.self) { CaptureEntityScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureSettingsRef.self) { _ in CaptureSettingsScreen() }
-            // The morning report, the owner's: from Home's "Worth knowing" tile.
+            // The morning report, the owner's: from Home's line, and from More.
             .navigationDestination(for: MorningReportRef.self) { MorningReportScreen(day: $0.day) }
             .placeDestinations()
     }

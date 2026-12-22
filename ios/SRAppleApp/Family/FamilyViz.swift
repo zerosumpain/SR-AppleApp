@@ -655,6 +655,9 @@ struct OrbitPlanet: View {
     let colour: Color
     let size: CGFloat
     var live: Bool = false
+    /// The ring is drawn at this much battery or less: always, unless a
+    /// picture wants only the ones about to matter.
+    var batteryUpTo = 100
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var photos = FamilyPhotos.shared
 
@@ -677,7 +680,7 @@ struct OrbitPlanet: View {
                     .minimumScaleFactor(0.6)
             }
             Circle().strokeBorder(.white.opacity(0.9), lineWidth: person.isSelf ? 3 : 2)
-            if let battery = person.battery {
+            if let battery = person.battery, battery <= batteryUpTo {
                 Circle()
                     .trim(from: 0, to: CGFloat(max(0.04, min(1, Double(battery) / 100))))
                     .stroke(batteryColour(battery), style: StrokeStyle(lineWidth: 3, lineCap: .round))

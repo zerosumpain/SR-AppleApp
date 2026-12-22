@@ -176,8 +176,9 @@ struct HomeHeader: View {
     }
 }
 
-/// Settings → Home: every tile this person may have, shown or not, in the
-/// order Home draws them. Drag to arrange, switch to show.
+/// Settings → Home: what Home may bring up. A switch each, for the features
+/// this person has; there is no order or size to choose, because the page
+/// puts what is on it in the order it happens.
 struct HomeCustomizeScreen: View {
     @AppStorage(HomeLayout.key) private var raw = ""
     @ObservedObject private var access = AccessStore.shared
@@ -185,14 +186,14 @@ struct HomeCustomizeScreen: View {
 
     var body: some View {
         let available = HomeTileKind.available(access: access.current, sitePaired: SiteClient.shared.isPaired)
-        let layout = HomeLayout.decode(raw)
+        let kinds = HomeTileKind.onTheLine.filter(available.contains)
         List {
             Section {
                 Button {
                     SRHaptic.tap()
                     router.openColours()
                 } label: {
-                    SRRow(title: "Colours", subtitle: "Pick a palette, or change any tile's colour", icon: "paintpalette")
+                    SRRow(title: "Colours", subtitle: "Pick a palette, or change any feature's colour", icon: "paintpalette")
                 }
                 .buttonStyle(.plain)
                 .srGlassRow()
@@ -200,96 +201,49 @@ struct HomeCustomizeScreen: View {
             }
 
             Section {
-                ForEach(layout.arranged(available)) { kind in
-                    Toggle(isOn: Binding(
-                        get: { layout.shows(kind) },
-                        set: { shown in
-                            var next = HomeLayout.decode(raw)
-                            next.set(kind, shown: shown)
-                            raw = next.raw
-                        }
-                    )) {
+                ForEach(kinds) { kind in
+                    Toggle(isOn: HomeShowsBinding.binding(kind, raw: $raw)) {
                         HStack(spacing: 12) {
                             Image(systemName: kind.symbol)
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(kind.hue.onFill)
                                 .frame(width: 32, height: 32)
                                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(kind.hue.gradient))
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(kind.title).font(SR.Text.title(16)).foregroundStyle(SR.ink)
-                                Text(kind.blurb).font(SR.Text.secondary(13)).foregroundStyle(SR.inkMuted)
+                                Text(kind.bringsUp).font(SR.Text.secondary(13)).foregroundStyle(SR.inkMuted)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if kind.sizes.count > 1 {
-                                    sizeMenu(kind, current: layout.size(of: kind))
-                                }
                             }
                         }
                     }
                     .tint(kind.hue.base)
-                    // The bat phone: on every family Home, always.
-                    .disabled(kind.alwaysShown)
                     .srGlassRow()
                     .accessibilityIdentifier("settings-home-\(kind.rawValue)")
                 }
-                .onMove { source, destination in
-                    var next = HomeLayout.decode(raw)
-                    next.move(available, from: source, to: destination)
-                    raw = next.raw
-                    SRHaptic.select()
-                }
             } header: {
-                SRSectionLabel(text: "On Home")
+                SRSectionLabel(text: "What Home may bring up")
             } footer: {
-                Text("Drag to change the order, or press Arrange on Home to move the tiles themselves. Only what you can use is listed; what you switch off stays here to bring back.")
+                Text("Home shows a few things at a time, and only when they need you. What you switch off is still in the bar along the bottom or in More. Urgent alerts and the family always show.")
                     .font(SR.Text.secondary(13))
                     .foregroundStyle(SR.inkMuted)
             }
 
             Section {
-                Button("Back to the standard Home") {
+                Button("Switch everything on") {
                     SRHaptic.tap()
-                    raw = HomeLayout().raw
+                    var next = HomeLayout.decode(raw)
+                    for kind in kinds { next.set(kind, shown: true) }
+                    raw = next.raw
                 }
                 .foregroundStyle(SR.accent)
                 .srGlassRow()
                 .accessibilityIdentifier("settings-home-reset")
             }
         }
-        .environment(\.editMode, .constant(.active))
         .srGround(.warm)
         .navigationTitle("Home")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// "Size · Wide 4×2", a menu of the tile's sizes. A tile that folds when
-    /// it has nothing to show says so.
-    private func sizeMenu(_ kind: HomeTileKind, current: HomeSize) -> some View {
-        Menu {
-            ForEach(kind.sizes, id: \.self) { size in
-                Button {
-                    SRHaptic.select()
-                    var next = HomeLayout.decode(raw)
-                    next.set(kind, size: size)
-                    raw = next.raw
-                } label: {
-                    if size == current {
-                        Label("\(size.title) · \(size.cells)", systemImage: "checkmark")
-                    } else {
-                        Text("\(size.title) · \(size.cells)")
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text("Size · \(current.title) \(current.cells)" + (kind.adaptive ? " · folds when empty" : ""))
-                    .font(SR.Text.label(12))
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-            }
-            .foregroundStyle(SR.accentDeep)
-            .padding(.top, 2)
-        }
-        .accessibilityLabel("\(kind.title) size, \(current.title)")
-        .accessibilityIdentifier("settings-home-size-\(kind.rawValue)")
     }
 }
 

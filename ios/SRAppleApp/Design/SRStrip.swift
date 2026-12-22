@@ -120,7 +120,7 @@ struct SRHomeButton: View {
                 Image(systemName: "house")
             }
             .accessibilityLabel("Home")
-            .accessibilityHint("The family, the briefing and every tile")
+            .accessibilityHint("The family, and what needs you today")
             .accessibilityIdentifier("open-home")
         }
     }
