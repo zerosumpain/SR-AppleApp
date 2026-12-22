@@ -47,8 +47,7 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(app.openSettings(), "no way into Settings")
         let any = app.descendants(matching: .any)
         let row = any["settings-colours"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Colours row in Settings")
-        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollDown(to: row), "no Colours row in Settings")
         row.tap()
         let ocean = any["colours-preset-ocean"].firstMatch
         XCTAssertTrue(ocean.waitForExistence(timeout: 10), "Settings did not open Colours")
@@ -76,8 +75,7 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(app.openSettings(), "no way into Settings")
         let any = app.descendants(matching: .any)
         let home = any["settings-home"].firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10), "no Home row in Settings")
-        for _ in 0..<12 where !home.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollDown(to: home), "no Home row in Settings")
         home.tap()
         XCTAssertTrue(any["settings-home-colours"].firstMatch.waitForExistence(timeout: 10), "no Colours row in Settings → Home")
     }

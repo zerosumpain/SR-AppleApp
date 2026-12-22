@@ -131,6 +131,20 @@ extension XCUIApplication {
 }
 
 extension XCUIApplication {
+    /// Swipes up until `element` can be tapped. A List only makes the rows near
+    /// the screen, so one below the fold does not EXIST until it is scrolled
+    /// to: waiting for it first and scrolling after waits for ever.
+    @MainActor
+    func scrollDown(to element: XCUIElement, swipes: Int = 12) -> Bool {
+        // The page may still be arriving; a row already on it needs no swipe.
+        _ = element.waitForExistence(timeout: 3)
+        for _ in 0..<swipes {
+            if element.exists && element.isHittable { return true }
+            swipeUp()
+        }
+        return element.exists && element.isHittable
+    }
+
     /// A fresh install opens on Welcome now. Tests of the app behind it go the
     /// way an invited person does: "I have a pairing code", then — with no
     /// code to type — "Continue without a code".

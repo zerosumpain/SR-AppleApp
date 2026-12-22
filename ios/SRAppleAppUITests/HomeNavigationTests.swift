@@ -79,12 +79,12 @@ final class HomeNavigationTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.openSettings(), "no way into Settings")
         let row = app.descendants(matching: .any)["settings-home"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Home row in Settings")
-        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollDown(to: row), "no Home row in Settings")
         row.tap()
+        // The page itself first, so the swipes below are on it.
+        XCTAssertTrue(app.descendants(matching: .any)["settings-home-colours"].firstMatch.waitForExistence(timeout: 10), "Settings → Home did not open")
         let toggle = app.switches["settings-home-tasks"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Tasks switch")
-        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollDown(to: toggle), "no Tasks switch")
         // The switch itself, at the row's end: a tap on the row's words does nothing.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: toggle)
