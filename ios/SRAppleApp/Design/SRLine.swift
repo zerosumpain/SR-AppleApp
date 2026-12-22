@@ -269,6 +269,27 @@ struct SRStopWords: View {
     }
 }
 
+/// An answer under a sentence or a stop: "See the alert", "Join".
+struct SRAnswer: View {
+    let title: String
+    var ink: Color = SR.ink
+    var fill: Color = SR.surface
+    var busy = false
+
+    var body: some View {
+        Text(title)
+            .font(SR.Text.title(16))
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small).tint(ink) } }
+            .padding(.horizontal, 20)
+            .frame(minHeight: SR.tapTarget)
+            .background(Capsule().fill(fill))
+            .contentShape(Capsule())
+    }
+}
+
 /// Anything beside the line: a mark, and `content` where a stop's words go.
 struct SRLineRow<Content: View>: View {
     let mark: SRStopMark?

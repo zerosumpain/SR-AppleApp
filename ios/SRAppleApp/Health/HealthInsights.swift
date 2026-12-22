@@ -158,11 +158,14 @@ struct HealthInsightsScreen: View {
         }
     }
 
-    /// The tiles the hero does not already carry — the week's volume and
+    /// The figures the Health tab's line has a stop for.
+    private static let onTheLine: Set<String> = ["recovery", "hrv", "rhr", "sleep"]
+
+    /// The tiles that line does not already carry — the week's volume and
     /// VO₂max — with /health's own footnote under each.
     @ViewBuilder
     private func alsoMeasured(_ digest: HubDigest) -> some View {
-        let extra = digest.tiles.filter { !HealthScreen.heroKeys.contains($0.key) }
+        let extra = digest.tiles.filter { !Self.onTheLine.contains($0.key) }
         if !extra.isEmpty {
             Section {
                 SRTileGrid {

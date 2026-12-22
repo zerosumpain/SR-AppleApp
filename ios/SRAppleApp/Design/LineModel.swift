@@ -5,9 +5,9 @@ import Foundation
 // sentence, and one line runs down through its stops.
 //
 // What each page says is decided in its own pure file (`HomeLine`, `HomeBody`,
-// `ChatLine`, `HealthLine`, `FamilyLine`); `SRLine.swift` draws all of them the
-// same way. This is what the two share. Foundation only, so the Linux harness runs its tests
-// (`scripts/home-check.sh`).
+// `ChatLine`, `HealthLine`, `FamilyLine`, `GamesLine`, `MoreLine`);
+// `SRLine.swift` draws all of them the same way. This is what the two share.
+// Foundation only, so the Linux harness runs its tests (`scripts/home-check.sh`).
 
 /// The top of a page, in words: "Good afternoon, Alex. You're primed at 72
 /// after 7h 24m asleep, with 8,412 steps so far."

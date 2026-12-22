@@ -126,25 +126,14 @@ private struct HomeLead: View {
 
     @ViewBuilder
     private func actions(_ alert: SiteAlert) -> some View {
-        Button { open(alert) } label: { pill("See the alert", ink: SR.paper, fill: SR.error) }
+        Button { open(alert) } label: { SRAnswer(title: "See the alert", ink: SR.paper, fill: SR.error) }
             .buttonStyle(SRPressStyle())
             // The title above is the same button, and says more.
             .accessibilityHidden(true)
-        Button { dismiss(alert) } label: { pill("Dismiss", ink: SR.ink, fill: SR.surface) }
+        Button { dismiss(alert) } label: { SRAnswer(title: "Dismiss") }
             .buttonStyle(SRPressStyle())
             .accessibilityLabel("Dismiss urgent alert")
             .accessibilityIdentifier("today-urgent-dismiss")
-    }
-
-    private func pill(_ title: String, ink: Color, fill: Color) -> some View {
-        Text(title)
-            .font(SR.Text.title(16))
-            .foregroundStyle(ink)
-            .lineLimit(1)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(fill))
-            .contentShape(Capsule())
     }
 }
 

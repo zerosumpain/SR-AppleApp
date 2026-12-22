@@ -353,6 +353,13 @@ struct DeskView: View {
     }
 }
 
+/// Which assistant turns are on screen, for opening the desk on the one being
+/// read. A reference type on purpose: it is written on every row appearing and
+/// read only when the drawer opens, so it must not redraw the transcript.
+final class DeskVisibility {
+    var onScreen: Set<String> = []
+}
+
 // MARK: - Today, from the server
 
 /// Today as the site builds it (`GET /api/jkai/today`, SR-Jkai-Core

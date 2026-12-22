@@ -3,8 +3,9 @@ import UIKit
 
 /// The Games tab: invitations waiting, rooms I am in, and a game to start.
 ///
-/// A shelf of games rather than one game's front door. The rooms and invites
-/// lead — they are somebody waiting on me. Then the play half: a hero card
+/// A shelf of games rather than one game's front door. The invitations and
+/// the games I am in lead, on the same line as every other page (`GamesTop`) —
+/// they are somebody waiting on me. Then the play half: a hero card
 /// (the game this phone plays most, else one of the new ones, a different one
 /// each day), the three doors (the leaderboard, play nearby, Marbler), the
 /// search, the rest of the most played as a strip of small cards, and the
@@ -104,22 +105,19 @@ struct GamesScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: SR.sectionGap) {
-                    deliveryNote
-                    invitesSection
-                    roomsSection
-                    openLobbiesSection
-                    playHeader
-                    heroCard
-                    doors
-                    searchField
-                    recentStrip
-                    shelvesSection
-                    GameSuggestionsSection()
-                        .id("games-ideas")
+                VStack(alignment: .leading, spacing: SR.cardGap) {
+                    GamesTop(store: store, shelf: shelfLine) { closing = $0 }
+                    LazyVStack(alignment: .leading, spacing: SR.sectionGap) {
+                        heroCard
+                        doors
+                        searchField
+                        recentStrip
+                        shelvesSection
+                        GameSuggestionsSection()
+                            .id("games-ideas")
+                    }
+                    .padding(.horizontal, SR.gutter)
                 }
-                .padding(.horizontal, SR.gutter)
-                .padding(.top, 4)
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -184,101 +182,7 @@ struct GamesScreen: View {
         }
     }
 
-    // MARK: - The top
-
-    /// The one honest sentence about delivery — and, while the first read is
-    /// out, that it is happening (the shelves below never wait for it).
-    private var deliveryNote: some View {
-        HStack(spacing: 8) {
-            if store.loading && store.lobby == nil {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(SR.accent)
-                    .accessibilityHidden(true)
-                Text("Checking for invites…")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-            } else {
-                Image(systemName: "bell.badge")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SR.inkMuted)
-                    .accessibilityHidden(true)
-                // No page title: the tab says Games.
-                Text("Invites reach phones with the app open.")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("games-delivery-note")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var invitesSection: some View {
-        if !store.invites.isEmpty {
-            section("Invitations", trailing: "\(store.invites.count)", id: "games-invites") {
-                ForEach(store.invites) { invite in
-                    GameInviteCard(
-                        invite: invite,
-                        busy: store.busy == invite.roomId,
-                        serverNow: { store.serverNow() },
-                        join: {
-                            Task {
-                                if await store.join(invite) {
-                                    SRHaptic.ok()
-                                    router.push(GameRoomRef(id: invite.roomId, game: invite.game), on: .games)
-                                } else {
-                                    SRHaptic.bad()
-                                }
-                            }
-                        },
-                        decline: { Task { await store.decline(invite) } }
-                    )
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var roomsSection: some View {
-        if !store.rooms.isEmpty {
-            section("Your games", trailing: yourMovesLabel, id: "games-rooms") {
-                // My move first, then the most recently changed — a game
-                // played over days comes back here to resume.
-                ForEach(store.yourGames) { room in
-                    // A Button onto the tab's path, not a NavigationLink: the
-                    // link under an interactive glass card never received the
-                    // tap in CI; a Button over the same glass does.
-                    Button {
-                        SRHaptic.tap()
-                        router.push(GameRoomRef(id: room.id, game: room.game), on: .games)
-                    } label: {
-                        GameRoomRow(room: room, serverNow: { store.serverNow() })
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("games-room-\(room.id)")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var openLobbiesSection: some View {
-        if store.isParent && !store.openLobbies.isEmpty {
-            section("Open lobbies", trailing: "Parent", id: "games-open-lobbies") {
-                ForEach(store.openLobbies) { lobby in
-                    GameOpenLobbyRow(lobby: lobby, busy: store.busy == lobby.id) { closing = lobby }
-                }
-            }
-        }
-    }
-
     // MARK: - Play
-
-    private var playHeader: some View {
-        SRSectionLabel(text: "Play", trailing: playTrailing)
-            .id("games-play")
-    }
 
     @ViewBuilder
     private var heroCard: some View {
@@ -384,13 +288,14 @@ struct GamesScreen: View {
         lobby.players.isEmpty ? "Nobody has joined yet." : "\(GameNames.list(lobby.players)) will be told it was closed."
     }
 
-    private var playTrailing: String? {
-        if !query.isEmpty { return nil }
-        if filter == GamesShelf.favouritesFilter { return "Most played" }
-        if filter == GamesPagePlan.phoneFilter { return "On this phone" }
-        if filter == GamesPagePlan.familyFilter { return "With family" }
-        if let category = filter.flatMap(GameCategory.init(rawValue:)) { return category.chip }
-        return "\(offeredGames.count) games"
+    /// Under "Something to play": what the shelves below are held to.
+    private var shelfLine: String {
+        if !query.isEmpty { return "Matching “\(query)”" }
+        if filter == GamesShelf.favouritesFilter { return "The most played on this phone" }
+        if filter == GamesPagePlan.phoneFilter { return "Played on this phone, no signal needed" }
+        if filter == GamesPagePlan.familyFilter { return "Played in a room with the family" }
+        if let category = filter.flatMap(GameCategory.init(rawValue:)) { return category.title }
+        return "\(offeredGames.count) games, by kind"
     }
 
     // MARK: - Search
@@ -545,20 +450,6 @@ struct GamesScreen: View {
         if kind == .codenames { return store.lobby?.screens.contains(kind.rawValue) == true }
         guard kind == .hometowns || kind == .azul else { return true }
         return store.lobby?.paces[kind.rawValue] != nil
-    }
-
-    /// "2 waiting on you" beside "Your games", when durable games wait on me.
-    private var yourMovesLabel: String? {
-        let n = YourGames.myMoves(store.rooms)
-        return n == 0 ? nil : "\(n) waiting on you"
-    }
-
-    private func section<Content: View>(_ title: String, trailing: String?, id: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: SR.cardGap) {
-            SRSectionLabel(text: title, trailing: trailing)
-            content()
-        }
-        .id(id)
     }
 }
 
@@ -843,261 +734,6 @@ struct GameDoorTile: View {
         }
         .srGlass(.paper, in: shape, interactive: true)
         .contentShape(shape)
-    }
-}
-
-/// A lobby not yet started, on a parent's list: whose, who is in, who is
-/// asked — and Close.
-struct GameOpenLobbyRow: View {
-    let lobby: GameOpenLobby
-    let busy: Bool
-    let close: () -> Void
-
-    var body: some View {
-        SRCard {
-            HStack(spacing: 12) {
-                GameArtBadge(game: lobby.game, side: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(detail)
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Button(role: .destructive) {
-                    SRHaptic.tap()
-                    close()
-                } label: {
-                    if busy {
-                        ProgressView().tint(SR.accent)
-                    } else {
-                        SRButtonLabel(title: "Close", icon: "xmark.octagon")
-                    }
-                }
-                .srButton(.regular)
-                .controlSize(.large)
-                .disabled(busy)
-                .accessibilityLabel("Close \(lobby.hostName)’s \(GameNames.title(lobby.game)) lobby")
-                .accessibilityIdentifier("games-close-\(lobby.id)")
-            }
-            .frame(minHeight: SR.tapTarget)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("games-open-lobby-\(lobby.id)")
-    }
-
-    private var title: String {
-        let game = GameNames.title(lobby.game)
-        return lobby.mine ? "\(game) · you’re in it" : "\(lobby.hostName)’s \(game)"
-    }
-
-    /// "Sam and Robin in · Kit asked".
-    private var detail: String {
-        var parts: [String] = []
-        parts.append(lobby.players.isEmpty ? "Nobody in yet" : "\(GameNames.list(lobby.players)) in")
-        if !lobby.invited.isEmpty { parts.append("\(GameNames.list(lobby.invited)) asked") }
-        return parts.joined(separator: " · ")
-    }
-}
-
-/// An invitation: the game's badge, who asked, how hard, who else, how long
-/// it stays open — and Join or Decline, big enough for a thumb.
-struct GameInviteCard: View {
-    let invite: GameInvite
-    let busy: Bool
-    /// The server's clock, for "Closes in 2:41".
-    var serverNow: () -> Double? = { nil }
-    let join: () -> Void
-    let decline: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        SRCard(accented: true) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
-                    GameArtBadge(game: invite.game, side: 54)
-                    heading
-                }
-                closes
-                buttons
-            }
-        }
-        .accessibilityIdentifier("games-invite-\(invite.roomId)")
-    }
-
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(invite.hostName) invited you".uppercased())
-                .font(SR.Text.label())
-                .tracking(1.2)
-                .foregroundStyle(SR.accent)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(GameNames.title(invite.game))
-                .font(SR.Text.display(22))
-                .foregroundStyle(SR.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            if let about = invite.about {
-                Text(about)
-                    .font(SR.Text.bodyMedium(15))
-                    .foregroundStyle(SR.accentInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("games-invite-about-\(invite.roomId)")
-            }
-            Text("\(GameDifficulty.label(for: invite.difficulty)) · \(GameNames.list(invite.players))")
-                .font(SR.Text.secondary())
-                .foregroundStyle(SR.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        // Not combined: the quiz's "about" line keeps its own id for the tests.
-    }
-
-    /// How long the lobby stays open, ticking: the deadline is minutes.
-    @ViewBuilder
-    private var closes: some View {
-        if let end = invite.expiresAt {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                if let now = serverNow() {
-                    let left = Int(((end - now) / 1000).rounded(.down))
-                    Label(GamesPagePlan.closesLine(secondsLeft: left), systemImage: "timer")
-                        .font(SR.Text.mono())
-                        .foregroundStyle(left < 30 ? SR.accent : SR.inkMuted)
-                        .monospacedDigit()
-                }
-            }
-        }
-    }
-
-    private var buttons: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button {
-                SRHaptic.tap()
-                join()
-            } label: {
-                Group {
-                    if busy {
-                        ProgressView().tint(SR.cream)
-                    } else {
-                        SRButtonLabel(title: "Join", icon: "play.fill", fill: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .srButton(.prominent)
-            .controlSize(.large)
-            .accessibilityLabel("Join \(GameNames.title(invite.game))")
-            .accessibilityIdentifier("games-invite-join-\(invite.roomId)")
-            Button {
-                SRHaptic.select()
-                decline()
-            } label: {
-                SRButtonLabel(title: "Decline", fill: true)
-                    .frame(minHeight: 44)
-            }
-            .srButton(.regular)
-            .controlSize(.large)
-            .accessibilityIdentifier("games-invite-decline-\(invite.roomId)")
-        }
-        .disabled(busy)
-    }
-}
-
-/// A room I am in, to go back to: the game's badge, whose it is or whose move,
-/// and where it has got to.
-struct GameRoomRow: View {
-    let room: GameRoomSummary
-    /// The server's clock, for a durable game's "21 h left".
-    var serverNow: () -> Double? = { nil }
-
-    var body: some View {
-        SRCard(accented: room.myTurn, interactive: true) {
-            HStack(spacing: 12) {
-                GameArtBadge(game: room.game, side: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(GameNames.title(room.game))
-                        .font(SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    status
-                }
-                Spacer(minLength: 8)
-                SRGlassChip(text: phaseLabel, icon: phaseIcon, tone: phaseTone)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(SR.inkMuted)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: SR.tapTarget)
-        }
-        .background {
-            // My move: the row glows faintly in the game's colour, so it is
-            // found before it is read.
-            if room.myTurn {
-                RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous)
-                    .fill(GamesArt.hue(room.game).wash)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Resume")
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        if room.durable {
-            // Ticks once a minute: the deadline is hours, not seconds.
-            TimelineView(.periodic(from: .now, by: 60)) { _ in
-                Text(YourGames.status(room, atServer: serverNow()) ?? "Hosted by \(room.hostName)")
-                    .font(room.myTurn ? SR.Text.bodyMedium(15) : SR.Text.secondary())
-                    .foregroundStyle(room.myTurn ? SR.accentInk : SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("games-room-status-\(room.id)")
-            }
-            if room.pace == .async {
-                Text(YourGames.paceLine(room))
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } else {
-            Text("Hosted by \(room.hostName)")
-                .font(SR.Text.secondary())
-                .foregroundStyle(SR.inkMuted)
-        }
-    }
-
-    private var phaseLabel: String {
-        switch room.phase {
-        case .lobby: return "Lobby"
-        case .countdown, .armed, .result, .playing, .question, .reveal, .show, .input, .review: return "Playing"
-        case .finished: return "Finished"
-        case .closed: return "Closed"
-        case .unknown: return "Open"
-        }
-    }
-
-    private var phaseIcon: String {
-        switch room.phase {
-        case .lobby: return "hourglass"
-        case .countdown, .armed, .result, .playing, .question, .reveal, .show, .input, .review: return "play.fill"
-        case .finished: return "flag.checkered"
-        case .closed: return "xmark"
-        case .unknown: return "circle.fill"
-        }
-    }
-
-    private var phaseTone: Color {
-        switch room.phase {
-        case .lobby, .unknown: return SR.accentInk
-        case .countdown, .armed, .result, .playing, .question, .reveal, .show, .input, .review: return SR.good
-        case .finished, .closed: return SR.inkSecondary
-        }
     }
 }
 
