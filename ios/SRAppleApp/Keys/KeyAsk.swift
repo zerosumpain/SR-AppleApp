@@ -47,6 +47,10 @@ struct KeyAsk: Codable, Identifiable, Hashable {
     /// Whether jkai is waiting on this, and can be told no.
     var isRequest: Bool { connection == nil && jobId != nil && requestId != nil }
 
+    /// Whether this only changes where a stored key may go: there is no box for
+    /// a secret, and the key is neither shown nor replaced.
+    var changesReach: Bool { !fields.contains { $0.secret } }
+
     /// What Face ID says yes to, beside `signedAs`. Nil for a form that names
     /// neither a turn nor a connection, which nothing could answer.
     var subject: String? {
