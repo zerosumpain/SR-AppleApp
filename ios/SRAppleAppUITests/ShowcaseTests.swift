@@ -254,6 +254,38 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
+    /// What a main page opens stands on the look's own plain page: a thread,
+    /// Settings, and the widgets in its fixed colours.
+    @MainActor func testShowcaseLookPushed() {
+        for look in ["posters", "daylight", "signal"] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", "dark"])
+            openTab(app, "Chat")
+            let first = thread(app, "demo-thread-training")
+            if scroll(app, to: first) {
+                first.tap()
+                settle(app, seconds: 2)
+                attach(app, "Showcase — \(look), a thread")
+                openTab(app, "Home")
+            } else {
+                soft(false, "no thread to open")
+            }
+            guard app.openSettings() else { soft(false, "no way into Settings"); continue }
+            settle(app, seconds: 2)
+            attach(app, "Showcase — \(look), Settings")
+            let widgets = byId(app, "settings-widget-previews")
+            guard scroll(app, to: widgets) else { soft(false, "no widget previews row"); continue }
+            widgets.tap()
+            settle(app, on: byId(app, "widget-gallery"), seconds: 2)
+            attach(app, "Showcase — \(look), widgets")
+        }
+    }
+
+    /// A member has the looks too, on the pages a member has.
+    @MainActor func testShowcaseLookMember() {
+        photograph("posters", "light", pages: ["Family"], extra: ["-SRDemoMember"], as: "A member in Posters")
+        photograph("daylight", "dark", pages: ["Family"], extra: ["-SRDemoMember"], as: "A member in Daylight")
+    }
+
     /// Four of the fourteen palettes there were before: one light to a page,
     /// and marks that can be read on it.
     @MainActor func testShowcaseLookPalettes() {

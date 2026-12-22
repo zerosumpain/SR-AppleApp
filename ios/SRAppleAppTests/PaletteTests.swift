@@ -264,6 +264,38 @@ final class PaletteTests: XCTestCase {
         XCTAssertFalse(SRPaint(SRPalette.ocean).isFlat)
     }
 
+    /// A page pulled past either end shows its first poster above it and its
+    /// last below, and nothing between two that meet.
+    @MainActor func testThePostersRunOnPastThePage() throws {
+        let paint = SRPaint(SRLooks.posters)
+        let first = try XCTUnwrap(paint.poster(0, on: .home, dark: true)), second = try XCTUnwrap(paint.poster(1, on: .home, dark: true))
+        let wall = SRPosterWall(pieces: [.init(top: 0, ink: first), .init(top: 120.4, ink: second)], size: CGSize(width: 40, height: 200))
+        let image = try XCTUnwrap(ImageRenderer(content: wall.padding(.vertical, 300)).cgImage)
+        XCTAssertEqual(image.height, 800)
+
+        func pixel(_ y: Int) throws -> [Int] {
+            let one = try XCTUnwrap(image.cropping(to: CGRect(x: 20, y: y, width: 1, height: 1)))
+            var bytes = [UInt8](repeating: 0, count: 4)
+            let context = try XCTUnwrap(CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return bytes.map(Int.init)
+        }
+        func assertGround(_ y: Int, _ ink: SRPosterInk, line: UInt = #line) throws {
+            let hex = Int(ink.poster.ground), want = [hex >> 16, (hex >> 8) & 0xFF, hex & 0xFF, 255]
+            for (got, wanted) in zip(try pixel(y), want) { XCTAssertLessThanOrEqual(abs(got - wanted), 2, "at \(y)", line: line) }
+        }
+        for y in [2, 299, 300, 418] { try assertGround(y, first) }
+        for y in [422, 499, 500, 797] { try assertGround(y, second) }
+    }
+
+    /// Type on a token is the page's own colour; on a game's fixed one, white.
+    func testTypeOnAFill() {
+        for fill in [SR.accent, SR.accentInk, SR.good, SR.warn, SR.error] { XCTAssertEqual(SR.on(fill), SR.paper) }
+        XCTAssertEqual(SR.on(Color(hex: 0x1D4ED8)), .white)
+    }
+
     /// The hour changes the page, and never what is left for a widget.
     func testDaylightTurnsAndTheWidgetsDoNot() {
         let choice = SRPaletteChoice()
