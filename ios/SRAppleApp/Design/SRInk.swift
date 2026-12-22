@@ -395,8 +395,9 @@ struct SRInkReadiness: View {
 // MARK: - Placement
 
 extension View {
-    /// A `List` row that is an ink band edge to edge: no insets, no separator,
-    /// ink behind it so the row's own ground never shows as a cream sliver.
+    /// A `List` row that runs edge to edge: an ink band, or a length of the
+    /// line (`SRLineRow`). No insets, no separator, and nothing of the list's
+    /// own ground behind it to show as a cream sliver.
     func srInkRow() -> some View {
         self
             .listRowInsets(EdgeInsets())

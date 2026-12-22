@@ -69,6 +69,17 @@ final class FamilyForecastTests: XCTestCase {
         XCTAssertTrue(ForecastWords.nextLine(arriving, now: before).hasPrefix("Arriving Office "))
     }
 
+    /// The simulator is a 12-hour phone. A time with am and pm left off read
+    /// 05:41 for 17:41, a line below the sentence that had it right.
+    func testTimesAreOnTheTwentyFourHourClock() throws {
+        let start = Calendar.current.startOfDay(for: Date())
+        let evening = try XCTUnwrap(Calendar.current.date(bySettingHour: 17, minute: 41, second: 0, of: start))
+        let iso = ISO8601DateFormatter().string(from: evening)
+        XCTAssertEqual(ForecastWords.clock(iso), "17:41")
+        XCTAssertTrue(MoveHistoryWords.when(iso).hasSuffix(" · 17:41"), MoveHistoryWords.when(iso))
+        XCTAssertNil(ForecastWords.clock("yesterday"))
+    }
+
     func testClockWordsWrapTheDay() {
         XCTAssertEqual(ForecastWords.hhmm(504), "08:24")
         XCTAssertEqual(ForecastWords.hhmm(-10), "23:50")

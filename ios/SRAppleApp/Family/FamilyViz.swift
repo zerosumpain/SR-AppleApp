@@ -368,7 +368,8 @@ struct FamilyOrbitModel: Equatable {
             parts.append(facing && !youAreHome ? "with you" : "at home")
         } else {
             parts.append("\(FamilyOrbitMath.formatKm(person.km)) \(direction(person.bearing, heading: heading))")
-            if let place = person.place {
+            // "2.5 km from home" is the distance over again, not a place.
+            if let place = person.place, !place.hasSuffix(" from home") {
                 // Somebody at home while you are out: home is where they are.
                 if place != "Home" { parts.append("near \(place)") } else if facing { parts.append("at home") }
             }
@@ -434,6 +435,7 @@ struct FamilyOrbitView: View {
     @ScaledMetric(relativeTo: .body) private var planet: CGFloat = 34
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         GeometryReader { geo in
@@ -448,7 +450,8 @@ struct FamilyOrbitView: View {
             let turn = heading ?? 0
 
             ZStack {
-                OrbitRings(outer: model.outer, centre: centre, radius: radius, dark: scheme == .dark)
+                OrbitRings(outer: model.outer, centre: centre, radius: radius, dark: scheme == .dark,
+                           outerOnly: typeSize.isAccessibilitySize)
                     .equatable()
                 if heading != nil {
                     OrbitAhead(centre: centre, radius: radius).equatable()
@@ -563,6 +566,9 @@ struct OrbitRings: View, Equatable {
     let centre: CGPoint
     let radius: CGFloat
     let dark: Bool
+    /// Only the outer ring says how far it is: at the largest text sizes the
+    /// inner ones' figures landed on top of it.
+    var outerOnly = false
 
     var body: some View {
         let marks = FamilyOrbitMath.rings(outer: outer)
@@ -578,6 +584,7 @@ struct OrbitRings: View, Equatable {
                 let r = radius * FamilyOrbitMath.radius(km: km, maxKm: outer)
                 let ring = Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2))
                 context.stroke(ring, with: .color(lineColour), style: StrokeStyle(lineWidth: 1, dash: km == outer ? [] : [3, 4]))
+                if outerOnly && km != outer { continue }
                 let label = Text(FamilyOrbitMath.ringLabel(km))
                     .font(SR.Text.label(10))
                     .foregroundStyle(SR.inkMuted)
@@ -808,6 +815,8 @@ struct FamilyRibbonsModel: Equatable {
 struct FamilyRibbonsView: View {
     let model: FamilyRibbonsModel
     let colours: [String: Color]
+    /// What it is drawn on, which each row fills with before its own colour.
+    var ground: Color = SR.surface
     var now: Date = Date()
     /// Row pitch. The peaks rise to 1.7 of it, into the row above.
     @ScaledMetric(relativeTo: .body) private var pitch: CGFloat = 26
@@ -824,7 +833,6 @@ struct FamilyRibbonsView: View {
             let width = size.width - left - 4
             let span = model.end - model.start
             func x(_ t: Double) -> CGFloat { left + CGFloat(t / span) * width }
-            let ground = SR.surface
             for (index, row) in model.rows.enumerated() {
                 let baseline = pitch * 1.4 + pitch * CGFloat(index + 1) - 4
                 let colour = colours[row.subject] ?? SR.accent

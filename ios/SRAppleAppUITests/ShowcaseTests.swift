@@ -123,6 +123,41 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Home, an ordinary day")
     }
 
+    /// The other tabs are drawn as Home is: each one's top and a screen on, in
+    /// light.
+    @MainActor func testShowcaseLineLight() {
+        walkTheLine(launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", "light"]), "light")
+    }
+
+    /// And at an accessibility size, where a stop's figure goes under its
+    /// title and the line still runs through every stop.
+    @MainActor func testShowcaseLineAccessibilityText() {
+        walkTheLine(launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-UIPreferredContentSizeCategoryName",
+                            "UICTContentSizeCategoryAccessibilityL"]), "accessibility text")
+    }
+
+    @MainActor private func walkTheLine(_ app: XCUIApplication, _ look: String) {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        for tab in ["Family", "Games", "Chat", "Health", "More"] {
+            openTab(app, tab)
+            settle(app, on: byId(app, "\(tab.lowercased())-sentence"), seconds: 2)
+            attach(app, "Showcase — \(tab), \(look)")
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(tab), \(look), scrolled")
+        }
+        // And inside a conversation.
+        openTab(app, "Chat")
+        let training = thread(app, "demo-thread-training")
+        guard scroll(app, to: training) else { return soft(false, "no training thread to open") }
+        training.tap()
+        settle(app, on: byId(app, "chat-composer"), seconds: 2)
+        attach(app, "Showcase — Chat thread, \(look)")
+        app.swipeDown()
+        settle(app)
+        attach(app, "Showcase — Chat thread, \(look), its top")
+    }
+
     /// Settings → Home: what Home may bring up.
     @MainActor func testShowcaseHomeSettings() {
         let app = launch()
@@ -322,7 +357,7 @@ final class ShowcaseTests: XCTestCase {
     // MARK: - Family
 
     /// The Orbit on Home, then the tab it opens: the Orbit, the map, and
-    /// the cards — a low battery in red, a day that is not yours left off.
+    /// the places on its line.
     @MainActor func testShowcaseFamily() {
         let app = launch()
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
@@ -345,16 +380,31 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Family, Orbit")
         soft(app.selectFamilyTop("Map"), "no Map switch on Family")
         settle(app, on: byId(app, "family-map"), seconds: 3)
+        soft(byId(app, "family-pin-robin").waitForExistence(timeout: 5), "nobody drawn on the family map")
         attach(app, "Showcase — Family, map")
         let expand = byId(app, "family-map-expand")
         if expand.exists {
             expand.tap()
-            soft(byId(app, "family-map-collapse").waitForExistence(timeout: 5), "the map did not go full screen")
+            let collapse = byId(app, "family-map-collapse")
+            let full = collapse.waitForExistence(timeout: 5)
+            soft(full, "the map did not go full screen")
+            settle(app, seconds: 2)
+            soft(byId(app, "family-pin-robin").waitForExistence(timeout: 5), "nobody drawn on the full-screen map")
             attach(app, "Showcase — Family, map full screen")
-            byId(app, "family-map-collapse").tap()
+            // Left open it is over everything the next tests want.
+            if full { collapse.tap() }
         } else {
             soft(false, "no expand button on the map")
         }
+        // Dragged away, then the Orbit and back: a new map, on the family. It
+        // opened on the whole of America, every pin in one spot or off it.
+        byId(app, "family-map").swipeLeft()
+        soft(app.selectFamilyTop("Orbit"), "no Orbit switch on Family")
+        app.selectFamilyTop("Map")
+        settle(app, on: byId(app, "family-pin-robin"), seconds: 2)
+        let robin = byId(app, "family-pin-robin"), kit = byId(app, "family-pin-kit")
+        soft(robin.exists && kit.exists && robin.frame.midY - kit.frame.midY > 60, "the map did not come back to the family")
+        attach(app, "Showcase — Family, map after a drag")
         app.selectFamilyTop("Orbit")
 
         // A pile opens its people below at a tap — for three seconds — and
@@ -369,14 +419,37 @@ final class ShowcaseTests: XCTestCase {
             }
         }
         let sam = byId(app, "family-person-sam")
-        if sam.exists && sam.isHittable { sam.tap() }
+        guard scroll(app, to: sam) else { return soft(false, "no Sam on Family") }
+        sam.tap()
         settle(app, seconds: 3)
         soft(byId(app, "family-person-next").waitForExistence(timeout: 5), "no next move on Sam's page")
+        soft(byId(app, "family-pin-sam").waitForExistence(timeout: 5), "Sam is not drawn on Sam's map")
         attach(app, "Showcase — Family, one person")
 
         app.swipeUp()
         settle(app)
         attach(app, "Showcase — Family, scrolled")
+    }
+
+    /// An evening in: four people in one place are one stop, their faces a
+    /// third over one another. A tap opens them below it, and left alone they
+    /// fold away again.
+    @MainActor func testShowcaseFamilyTogether() {
+        let app = launch(["-SRDemoTogether", "-SRStoreShots"])
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        settle(app, on: byId(app, "today-family"), seconds: 3)
+        attach(app, "Showcase — Home, everyone in")
+        openTab(app, "Family")
+        settle(app, on: byId(app, "family-people"), seconds: 3)
+        attach(app, "Showcase — Family, everyone in")
+        let home = byId(app, "family-pile-home")
+        guard scroll(app, to: home) else { return soft(false, "four people at home are not one stop") }
+        // Clear of the tray, with room for the people to open below.
+        app.swipeUp()
+        home.tap()
+        soft(byId(app, "family-person-sam").waitForExistence(timeout: 2), "the people at home did not open below")
+        attach(app, "Showcase — Family, everyone in, opened")
+        soft(byId(app, "family-person-sam").waitForNonExistence(timeout: 12), "left alone, the choice did not fold away")
     }
 
     /// Coming up's journeys can be overruled — dismissed, then put back —
@@ -600,24 +673,19 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseChatList() {
         let app = launch()
         openTab(app, "Chat")
-        settle(app, on: thread(app, "demo-thread-training"))
+        settle(app, on: byId(app, "chat-sentence"), seconds: 2)
         attach(app, "Showcase — Chat threads")
+        // The day's questions come first; the threads are under them.
+        guard scroll(app, to: thread(app, "demo-thread-training")) else { return soft(false, "no threads under the day's questions") }
+        attach(app, "Showcase — Chat threads, scrolled")
     }
 
     @MainActor func testShowcaseChatThread() {
         let app = launch()
         openTab(app, "Chat")
         let first = thread(app, "demo-thread-training")
-        if first.waitForExistence(timeout: 15) {
-            first.tap()
-        } else {
-            // The redesign may rename the cell; fall back to the thread's title.
-            let byTitle = app.staticTexts.matching(
-                NSPredicate(format: "label CONTAINS[c] %@", "week 6 review")
-            ).firstMatch
-            soft(byTitle.waitForExistence(timeout: 5), "no thread cell to open")
-            if byTitle.exists { byTitle.tap() }
-        }
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
         settle(app, on: app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "42.1 km")
         ).firstMatch)
@@ -662,6 +730,7 @@ final class ShowcaseTests: XCTestCase {
         let app = launch()
         openTab(app, "Health")
         settle(app, on: byId(app, "health-readiness"))
+        soft(byId(app, "health-strip-sleep").isHittable, "no chips under the bar on Health")
         attach(app, "Showcase — Health")
 
         app.swipeUp()
@@ -1052,6 +1121,7 @@ final class ShowcaseTests: XCTestCase {
         openTab(app, "Games")
         settle(app, on: byId(app, "games-invite-g_demo_invite"))
         soft(byId(app, "games-delivery-note").exists, "no line saying invites need the app open")
+        soft(byId(app, "games-strip-all").isHittable, "no chips under the bar on Games")
         attach(app, "Showcase — Games")
 
         let new = byId(app, "games-new")

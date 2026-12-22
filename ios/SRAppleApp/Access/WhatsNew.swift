@@ -34,6 +34,17 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-22-one-line-everywhere", when: "December 2026", title: "Every page like Home", items: [
+            WhatsNewItem(icon: "text.line.first.and.arrowtriangle.forward", title: "Each page starts with the answer",
+                         detail: "Family says who's out and where, Games says whose move it is and More says what's waiting for you. Below that, one line runs down through the rest. Tap whatever you want on it."),
+            WhatsNewItem(icon: "figure.walk", title: "Keep scrolling on Home",
+                         detail: "Under today, the line carries on into you. Your rings and steps are there, and your sleep, recovery and training if the app has them."),
+            WhatsNewItem(icon: "circle.dashed", title: "How far away is that?",
+                         detail: "The outer ring round the house on Home now says how far away it is."),
+            WhatsNewItem(icon: "sparkle", title: "Chat knows your day",
+                         detail: "Chat opens with questions about what's really happening today. In a conversation you can see what jkai looked up, and each answer ends with useful next taps.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-22-one-line-home", when: "December 2026", title: "A calmer Home", items: [
             WhatsNewItem(icon: "point.topleft.down.to.point.bottomright.curvepath", title: "Your day on one line",
                          detail: "Home is one page now: how you're doing in a sentence, where everyone is, and a line down through the few things that need you today, in order. Tap any of them to open it."),

@@ -269,7 +269,7 @@ struct JourneyDestinationSheet: View {
 
 /// Time left to leave, counting down on the right of a journey's row:
 /// "42:10" inside the hour, "3:05:00" inside the day, "1d 4h" beyond, and
-/// LEAVE NOW in red once it has passed.
+/// "Now" in red once it has passed.
 struct LeaveCountdown: View {
     let leaveBy: Date
     var size: CGFloat = 20
@@ -280,7 +280,7 @@ struct LeaveCountdown: View {
             VStack(alignment: .trailing, spacing: 0) {
                 Group {
                     if left <= 0 {
-                        Text("NOW")
+                        Text("Now")
                     } else if left < 24 * 3600 {
                         Text(timerInterval: context.date...leaveBy, countsDown: true, showsHours: true)
                     } else {
@@ -292,9 +292,8 @@ struct LeaveCountdown: View {
                 .foregroundStyle(tint(left))
                 .lineLimit(1)
                 .multilineTextAlignment(.trailing)
-                Text(left <= 0 ? "LEAVE" : "TO LEAVE")
-                    .font(SR.Text.label())
-                    .tracking(1.1)
+                Text(left <= 0 ? "leave" : "to leave")
+                    .font(SR.Text.mono())
                     .foregroundStyle(left <= 0 ? SR.error : SR.inkMuted)
             }
             .accessibilityElement(children: .ignore)

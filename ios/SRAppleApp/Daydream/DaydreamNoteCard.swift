@@ -645,8 +645,7 @@ enum DaydreamCommissionStatus {
     }
 }
 
-/// Chips that wrap onto as many rows as they need. Also the Family tab's
-/// place piles (`FamilyPlaceStacks`).
+/// Chips that wrap onto as many rows as they need.
 struct DaydreamWrap: Layout {
     var spacing: CGFloat = 6
 

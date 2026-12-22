@@ -23,7 +23,7 @@ final class HealthHubTests: XCTestCase {
     @MainActor private func openInsights() -> XCUIApplication {
         let app = openHealth()
         let insights = app.buttons["health-insights"]
-        XCTAssertTrue(reveal(app, insights), "no Insights tile on the tab")
+        XCTAssertTrue(reveal(app, insights), "no Insights stop on the tab")
         insights.tap()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 10))
         return app
@@ -45,28 +45,35 @@ final class HealthHubTests: XCTestCase {
         return element.exists && element.isHittable
     }
 
-    /// The tab itself: the hero, the five areas, and this iPhone's heart rate
-    /// under them.
-    @MainActor func testTheAreasAndTheHeartRateDraw() {
+    /// The tab itself, top to bottom: last night, this iPhone's heart rate,
+    /// the week, and the pages further in. Each page has one way in.
+    @MainActor func testTheLineRunsFromLastNightToThePagesFurtherIn() {
         let app = openHealth()
-        for id in ["health-all-activities", "health-segments", "health-routes", "health-insights", "health-sleep"] {
-            let tile = app.buttons[id]
-            XCTAssertTrue(reveal(app, tile), "no \(id) tile on the tab")
-        }
-        shoot(app, "Health — the four areas")
+        let sentence = app.descendants(matching: .any)["health-sentence"].firstMatch
+        XCTAssertTrue(reveal(app, sentence), "no sentence at the top of the tab")
+        XCTAssertTrue(sentence.label.contains("primed at 72"), "the sentence does not say how you are: \(sentence.label)")
 
+        XCTAssertTrue(reveal(app, app.buttons["health-sleep"]), "no last night on the line")
+        shoot(app, "Health — the line leaves the rings")
         let chart = app.descendants(matching: .any)["Heart rate over the last 24 hours"].firstMatch
         XCTAssertTrue(reveal(app, chart), "the heart-rate chart did not draw")
         shoot(app, "Health — heart rate")
+
+        for id in ["health-all-activities", "health-insights", "health-routes", "health-segments"] {
+            XCTAssertTrue(reveal(app, app.buttons[id]), "no \(id) stop on the tab")
+        }
+        shoot(app, "Health — further in")
     }
 
     /// Sleep analytics: last night, the week from both devices, the overnight
-    /// vitals and /health's sleep reads, one push off the tab.
+    /// vitals and /health's sleep reads, one push off the tab. In by the strip
+    /// under the bar: its chips were out of sight for two months and nothing
+    /// here had ever tapped one.
     @MainActor func testSleepAnalyticsOpensWithTheNight() {
         let app = openHealth()
-        let tile = app.buttons["health-sleep"]
-        XCTAssertTrue(reveal(app, tile), "no Sleep analytics tile on the tab")
-        tile.tap()
+        let chip = app.buttons["health-strip-sleep"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10) && chip.isHittable, "the strip under the bar has no chips to tap")
+        chip.tap()
         XCTAssertTrue(app.navigationBars["Sleep analytics"].waitForExistence(timeout: 10), "Sleep analytics did not open")
         XCTAssertTrue(app.descendants(matching: .any)["sleep-last-night"].firstMatch.waitForExistence(timeout: 10), "no last night")
         shoot(app, "Health — sleep analytics")
@@ -75,21 +82,21 @@ final class HealthHubTests: XCTestCase {
         shoot(app, "Health — sleep analytics, vitals")
     }
 
-    /// The compact hero is the readiness answer, not a door to a second
-    /// Readiness screen: it says the verdict, and a figure line opens that
-    /// figure's own page.
-    @MainActor func testTheHeroSaysTheVerdictAndOpensAFigure() {
+    /// The rings are the readiness answer, not a door to a second Readiness
+    /// screen: they say the verdict, and a figure on the line under them opens
+    /// that figure's own page.
+    @MainActor func testTheRingsSayTheVerdictAndAFigureOpens() {
         let app = openHealth()
         let hero = app.descendants(matching: .any)["health-readiness"].firstMatch
-        XCTAssertTrue(reveal(app, hero), "no readiness card on the tab")
-        XCTAssertTrue(hero.label.localizedCaseInsensitiveContains("Primed"), "the card does not say the verdict")
+        XCTAssertTrue(reveal(app, hero), "no readiness on the tab")
+        XCTAssertTrue(hero.label.localizedCaseInsensitiveContains("Primed"), "the rings do not say the verdict")
         XCTAssertFalse(app.navigationBars["Readiness"].exists)
-        shoot(app, "Health — readiness hero")
+        shoot(app, "Health — readiness")
 
         let hrv = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "HRV")).firstMatch
-        XCTAssertTrue(reveal(app, hrv), "no HRV line on the hero")
+        XCTAssertTrue(reveal(app, hrv), "no HRV on the line")
         hrv.tap()
-        XCTAssertTrue(app.navigationBars["HRV"].waitForExistence(timeout: 10), "the HRV line did not open its page")
+        XCTAssertTrue(app.navigationBars["HRV"].waitForExistence(timeout: 10), "HRV did not open its page")
     }
 
     /// Insights: the read and the live tripwires, one push off the tab.

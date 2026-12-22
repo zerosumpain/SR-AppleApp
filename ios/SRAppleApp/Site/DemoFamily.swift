@@ -60,14 +60,25 @@ extension SRDemoFixtures {
         let alexOut = hhmm(127)
         let samOut = hhmm(160)
 
+        // An evening in (`-SRDemoTogether`): these three are home with Robin.
+        let together = SRDemo.isTogetherShot
+        let house = { (minutesAgo: Double) in "{\"lat\":40.7644,\"lon\":-73.9730,\"at\":\"\(at(minutesAgo))\"}" }
+        let alexIs = together ? #""status":"home","line":"At home · seen 2m ago""# : #""status":"out","line":"Bethesda Terrace · seen 2m ago""#
+        let alexAt = together ? house(2) : "{\"lat\":40.7740,\"lon\":-73.9708,\"at\":\"\(at(2))\"}"
+        let alexMoving = together ? "null" : "{\"mode\":\"walking\",\"speedKmh\":4.8,\"since\":\"\(at(9))\"}"
+        let samIs = together ? #""status":"home","line":"At home · seen 6m ago""# : #""status":"out","line":"At School · seen 6m ago""#
+        let samAt = together ? house(6) : "{\"lat\":40.7713,\"lon\":-73.9709,\"at\":\"\(at(6))\"}"
+        let patIs = together ? #""status":"home","line":"At home · seen 9m ago""# : #""status":"off","line":"Not sharing their location.""#
+        let patSeen = together ? "\"\(at(9))\"" : "null", patAt = together ? house(9) : "null"
+
         let json = """
         {"view":{"generatedAt":"\(at(1))","viewer":"owner","people":[
-          {"subject":"alex","name":"Alex","self":true,"status":"out","line":"Bethesda Terrace · seen 2m ago",
-           "batteryPct":64,"lastSeenAt":"\(at(2))","position":{"lat":40.7740,"lon":-73.9708,"at":"\(at(2))"},
-           "moving":{"mode":"walking","speedKmh":4.8,"since":"\(at(9))"},
+          {"subject":"alex","name":"Alex","self":true,\(alexIs),
+           "batteryPct":64,"lastSeenAt":"\(at(2))","position":\(alexAt),
+           "moving":\(alexMoving),
            "today":{"firstOut":"\(alexOut)","minutesOut":127,"distanceKm":4.6,"stops":["Home","The Boathouse","Bethesda Terrace"],"trail":[\(walk.joined(separator: ","))]}},
-          {"subject":"sam","name":"Sam","self":false,"status":"out","line":"At School · seen 6m ago",
-           "batteryPct":18,"lastSeenAt":"\(at(6))","position":{"lat":40.7713,"lon":-73.9709,"at":"\(at(6))"},
+          {"subject":"sam","name":"Sam","self":false,\(samIs),
+           "batteryPct":18,"lastSeenAt":"\(at(6))","position":\(samAt),
            "today":{"firstOut":"\(samOut)","minutesOut":312,"distanceKm":1.9,"stops":["Home","School"],"trail":[\(school.joined(separator: ","))]},
            "days":[\(days.joined(separator: ","))]},
           {"subject":"robin","name":"Robin","self":false,"status":"home","line":"At home · seen 4m ago",
@@ -75,8 +86,8 @@ extension SRDemoFixtures {
            "today":{"firstOut":null,"minutesOut":0,"distanceKm":0,"stops":[],"trail":[]}},
           {"subject":"kit","name":"Kit","self":false,"status":"unknown","line":"Last at The Reservoir · 2h ago",
            "batteryPct":null,"lastSeenAt":"\(at(130))","position":{"lat":40.7851,"lon":-73.9626,"at":"\(at(130))"},"today":null},
-          {"subject":"pat","name":"Pat","self":false,"status":"off","line":"Not sharing their location.",
-           "batteryPct":null,"lastSeenAt":null,"position":null,"today":null}
+          {"subject":"pat","name":"Pat","self":false,\(patIs),
+           "batteryPct":null,"lastSeenAt":\(patSeen),"position":\(patAt),"today":null}
         ],"access":\(accessJSON)},"updated":"\(at(1))"}
         """
         do {

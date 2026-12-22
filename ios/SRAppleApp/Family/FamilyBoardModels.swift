@@ -573,6 +573,11 @@ enum FamilyTaskRules {
         board.open.filter(\.isOpen)
     }
 
+    /// Still to do by this person, or by anybody: not somebody else's.
+    static func mine(_ board: FamilyTasksBoard) -> [FamilyTask] {
+        toDo(board).filter { $0.assignee == nil || $0.assignee == board.me.id }
+    }
+
     /// Owed rewards, one group per person who earned them, most owed first.
     struct OwedGroup: Identifiable, Equatable {
         let id: String

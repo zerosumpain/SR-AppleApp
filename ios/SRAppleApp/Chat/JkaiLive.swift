@@ -50,6 +50,8 @@ final class JkaiLive: ObservableObject {
         } else {
             features = .off
         }
+        // The demo has no channel: its threads say what they would.
+        if SRDemo.isOn { marks = SRDemoFixtures.threadMarks }
     }
 
     /// The one dot a thread row shows, if any.

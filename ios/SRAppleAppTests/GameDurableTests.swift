@@ -54,7 +54,7 @@ final class GameDurableTests: XCTestCase {
         XCTAssertFalse(room.durable)
         XCTAssertEqual(room.pace, .live)
         XCTAssertFalse(room.myTurn)
-        XCTAssertNil(YourGames.status(room, atServer: now), "a room that is not durable keeps 'Hosted by'")
+        XCTAssertEqual(words(room), .init(detail: "Hosted by John", figure: "Playing"), "a room that is not durable says whose it is")
         XCTAssertEqual(lobby.paces, [:])
     }
 
@@ -100,26 +100,28 @@ final class GameDurableTests: XCTestCase {
         XCTAssertEqual(YourGames.ordered(rooms).map(\.id),
                        ["mine-soon", "mine-later", "live", "live-2", "recent", "old"],
                        "my moves by deadline, then games in play now in the site's order, then the newest change")
-        XCTAssertEqual(YourGames.myMoves(rooms), 2)
     }
 
     func testTheRowSaysWhoseMoveAndHowLongIsLeft() {
         let mine = GameRoomSummary(id: "a", game: "homestead", phase: .playing, hostName: "Sam",
                                    durable: true, pace: .async, myTurn: true, waitingFor: ["John"], dueAt: now + 21.5 * hour)
-        XCTAssertEqual(YourGames.status(mine, atServer: now), "Your move · 21 h left")
-        XCTAssertEqual(YourGames.status(mine, atServer: nil), "Your move", "no clock yet: no promise of time")
+        XCTAssertEqual(words(mine), .init(detail: "21 h left, hosted by Sam", figure: "Your move", mine: true))
+        XCTAssertEqual(words(mine, at: nil), .init(detail: "Hosted by Sam", figure: "Your move", mine: true), "no clock yet: no promise of time")
 
         let waiting = GameRoomSummary(id: "b", game: "homestead", phase: .playing, hostName: "Sam",
                                       durable: true, pace: .async, waitingFor: ["Rory"], dueAt: now + hour)
-        XCTAssertEqual(YourGames.status(waiting, atServer: now), "Waiting for Rory")
-
-        let discard = GameRoomSummary(id: "c", game: "homestead", phase: .playing, hostName: "Sam",
-                                      durable: true, waitingFor: ["Rory", "Katie", "Sam"])
-        XCTAssertEqual(YourGames.status(discard, atServer: now), "Waiting for Rory, Katie and Sam")
+        XCTAssertEqual(words(waiting).detail, "Waiting for Rory")
 
         let lobby = GameRoomSummary(id: "d", game: "homestead", phase: .lobby, hostName: "Sam", durable: true)
-        XCTAssertNil(YourGames.status(lobby, atServer: now), "waiting on nobody: the row says who hosts")
+        XCTAssertEqual(words(lobby), .init(detail: "Hosted by Sam", figure: "Lobby"), "waiting on nobody: the row says who hosts")
     }
+
+    /// What a room's stop says at the site's clock.
+    private func words(_ room: GameRoomSummary, at clock: Double?) -> GamesLine.Words {
+        GamesLine.words(.init(room, atServer: clock))
+    }
+
+    private func words(_ room: GameRoomSummary) -> GamesLine.Words { words(room, at: now) }
 
     func testDeadlineCopy() {
         XCTAssertEqual(GameDeadline.left(until: now + 23.99 * hour, atServer: now), "23 h left", "hours round down")
@@ -209,9 +211,10 @@ final class GameDurableTests: XCTestCase {
         let durable = lobby.rooms.filter { $0.durable && $0.game == "homestead" }
         XCTAssertEqual(durable.map(\.id), [SRDemoFixtures.demoDurableMineRoom, SRDemoFixtures.demoDurableWaitingRoom])
         XCTAssertEqual(YourGames.ordered(lobby.rooms).first?.id, SRDemoFixtures.demoDurableMineRoom)
-        let status = YourGames.status(durable[0], atServer: lobby.serverNow)
-        XCTAssertEqual(status, "Your move · 21 h left")
-        XCTAssertEqual(YourGames.status(durable[1], atServer: lobby.serverNow), "Waiting for Sam")
+        let mine = words(durable[0], at: lobby.serverNow)
+        XCTAssertEqual(mine.figure, "Your move")
+        XCTAssertTrue(mine.detail.hasPrefix("21 h left"), mine.detail)
+        XCTAssertEqual(words(durable[1], at: lobby.serverNow).detail, "Waiting for Sam")
 
         let snapshot = try XCTUnwrap(SRDemoFixtures.route(method: "GET", path: "/api/native/games/\(SRDemoFixtures.demoDurableMineRoom)",
                                                           query: [:], body: nil, clock: clock))

@@ -137,7 +137,7 @@ enum MoveHistoryWords {
     static func when(_ iso: String) -> String {
         guard let date = parseTimestamp(iso) else { return "" }
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + " · "
-            + date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+            + HomeBriefing.clock(date, .current)
     }
 
     static func symbol(mode: String) -> String {

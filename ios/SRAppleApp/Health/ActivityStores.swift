@@ -60,6 +60,10 @@ enum TrailPath {
 /// paged by `nextBefore` on the list screen.
 @MainActor
 final class ActivitiesStore: ObservableObject {
+    /// The newest page, for the week's bars on Home and on Health. The list
+    /// itself keeps its own: it pages back, and those two never do.
+    static let shared = ActivitiesStore()
+
     @Published private(set) var rows: [ActivityRow] = []
     @Published private(set) var state: TrailLoad = .idle
     @Published private(set) var loadingMore = false
@@ -67,6 +71,7 @@ final class ActivitiesStore: ObservableObject {
 
     let pageSize: Int
     private let client = SiteClient.shared
+    private let reading = SharedRead()
 
     init(pageSize: Int = 30) {
         self.pageSize = pageSize
@@ -75,7 +80,11 @@ final class ActivitiesStore: ObservableObject {
     var hasMore: Bool { nextBefore != nil }
 
     func load() async {
-        guard AccessStore.ownerSite, state != .loading else { return }
+        guard AccessStore.ownerSite else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
         state = .loading
         do {
             let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize))

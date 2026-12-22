@@ -621,15 +621,27 @@ final class TrailSnapshotTests: XCTestCase {
 
     @MainActor func testTheHealthHero() throws {
         let summary: HealthSummary = try TrailSamples.decode(Self.summary)
+        let readiness = try XCTUnwrap(summary.readiness)
+        var body = HomeBody.Facts()
+        HomeFacts.add(summary, week: ActivitiesStore(), to: &body)
+        let stops = HealthLine.stops(body).night
+        XCTAssertEqual(stops.map(\.kind), [.sleep, .hrv, .heart])
         snapshot(
-            List {
-                HealthCompactHero(summary: summary, rings: ActivityRingsStore.demo).srInkRow()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HealthRingsHead(
+                        readiness: .init(score: readiness.score, label: readiness.label, recommendation: readiness.recommendation),
+                        rings: ActivityRingsStore.demo
+                    )
+                    .padding(.bottom, 34)
+                    ForEach(stops) { SRStopRow(stop: $0.drawn) }
+                }
+                .srLine([SR.Hue.move.base])
             }
-            .listStyle(.insetGrouped)
             .srPaper()
             .navigationTitle("Health")
             .navigationBarTitleDisplayMode(.inline),
-            name: "Health — the compact hero",
+            name: "Health — the rings and the line that leaves them",
             height: 600
         )
     }

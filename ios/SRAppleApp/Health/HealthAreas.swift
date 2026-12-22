@@ -2,14 +2,15 @@ import SwiftUI
 
 // MARK: - Colour, across Health
 //
-// Every screen on the Health stack speaks the same two colours, and says the
-// same thing with each:
+// Every screen pushed from the Health tab speaks the same two colours, and says
+// the same thing with each. (The tab itself has no band: it is the line, like
+// every tab — `HealthLineViews.swift`.)
 //
 // - BROWN — the ink band — is the screen's headline. One band, at the top, on
-//   every screen: readiness on the tab, the week on Activities, form on
-//   Segments, your routes on Routes, the read on Insights, the outing, the
-//   stretch or the route on a detail. Everything under it is paper. A second
-//   band would be a second headline, and a tall one reads as intensity.
+//   every screen: the week on Activities, form on Segments, your routes on
+//   Routes, the read on Insights, the outing, the stretch or the route on a
+//   detail. Everything under it is paper. A second band would be a second
+//   headline, and a tall one reads as intensity.
 // - ORANGE ON BROWN (`accentOnDark`) is the kicker and the ONE lit figure: the
 //   number the screen is about. Distance for a week, best time for a segment,
 //   how many are improving. If two figures are lit, neither is.
@@ -18,163 +19,6 @@ import SwiftUI
 //   live flag, the selected filter. Never body copy, never decoration.
 // - Olive stays "the right way" and red stays "tripped". Neither is orange's
 //   job, and orange is neither of theirs.
-
-// MARK: - The four areas
-
-/// The ways off the Health tab, two by two under the ink hero: Activities,
-/// Segments, Routes, Insights, then Sleep analytics.
-///
-/// The tab used to stack the read, the tripwires, the moves, recent
-/// activities and "The full picture" under the hero — nine sections a thumb
-/// scrolled past to reach the one it wanted. Now the hero answers "how am I
-/// doing" and these four say where everything else lives, each one push away.
-struct HealthAreasGrid: View {
-    let week: HealthWeek?
-    let hub: HubDigest?
-    let noticed: Int
-
-    var body: some View {
-        SRTileGrid {
-            HealthAreaTile(
-                title: "Activities",
-                icon: "figure.run",
-                detail: activitiesLine,
-                route: .activities,
-                identifier: "health-all-activities"
-            )
-            HealthAreaTile(
-                title: "Segments",
-                icon: "flag.checkered",
-                detail: segmentsLine,
-                route: .segments,
-                identifier: "health-segments"
-            )
-            HealthAreaTile(
-                title: "Routes",
-                icon: "point.topleft.down.to.point.bottomright.curvepath",
-                detail: "Plan, save and follow",
-                route: .routes,
-                identifier: "health-routes"
-            )
-            HealthAreaTile(
-                title: "Insights",
-                icon: "sparkles",
-                detail: insightsLine,
-                route: .insights,
-                identifier: "health-insights",
-                flagged: liveTripwires > 0
-            )
-            HealthAreaTile(
-                title: "Sleep analytics",
-                icon: "moon.stars",
-                detail: sleepLine,
-                route: .sleep,
-                identifier: "health-sleep",
-                flagged: hub?.vitals?.rows.contains { $0.disagree != nil } ?? false
-            )
-        }
-    }
-
-    /// Last night's sleep, then the server's own read of the overnight pairs
-    /// ("Devices agree", "SpO₂ apart") — the phone does not judge them itself.
-    private var sleepLine: String {
-        let parts = [hub?.sleep?.lastNight.map { "\($0.asleep) last night" }, hub?.vitals?.headline].compactMap { $0 }
-        return parts.isEmpty ? "Last night, Watch and WHOOP" : parts.joined(separator: " · ")
-    }
-
-    private var activitiesLine: String {
-        guard let week else { return "Every workout" }
-        if week.activities == 0 { return "None this week" }
-        return "\(week.activities) this week · \(TrailFormat.km(fromKm: week.distanceKm)) km"
-    }
-
-    private var segmentsLine: String {
-        guard let segments = hub?.segments else { return "Your efforts, compared" }
-        if let near = segments.gettable.first {
-            // The thing worth going out for, first.
-            return "Best in reach: \(near.name)"
-        }
-        return "\(segments.improving) improving · \(segments.slipping) slipping"
-    }
-
-    private var liveTripwires: Int { hub?.tripwires.filter(\.live).count ?? 0 }
-
-    private var insightsLine: String {
-        guard let hub else { return "The read, forecasts, verdict" }
-        if liveTripwires > 0 {
-            return liveTripwires == 1 ? "1 tripwire live" : "\(liveTripwires) tripwires live"
-        }
-        if noticed > 0 { return noticed == 1 ? "1 thing noticed" : "\(noticed) things noticed" }
-        if !hub.tripwires.isEmpty { return "All clear" }
-        return "The read, forecasts, verdict"
-    }
-}
-
-/// One area: a glyph, its name, and a line on what is in it.
-///
-/// A Button that pushes, not a NavigationLink — inside a List row a
-/// NavigationLink earns a disclosure chevron, and the hero's tiles found that
-/// four of them draw chevrons in the gutters between tiles.
-struct HealthAreaTile: View {
-    let title: String
-    let icon: String
-    let detail: String
-    let route: HealthRoute
-    let identifier: String
-    /// Something inside wants a look: the glyph takes the accent's dot.
-    var flagged = false
-    @EnvironmentObject private var router: Router
-
-    var body: some View {
-        Button {
-            SRHaptic.tap()
-            router.health.append(route)
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top) {
-                    Image(systemName: icon)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(SR.accent)
-                        .frame(width: 28, height: 28, alignment: .leading)
-                        .overlay(alignment: .topTrailing) {
-                            if flagged {
-                                Circle().fill(SR.accent).frame(width: 7, height: 7).offset(x: 2, y: -2)
-                            }
-                        }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(SR.inkGhost)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(SR.Text.display(19))
-                        .foregroundStyle(SR.ink)
-                        .lineLimit(1)
-                        // "Sleep analytics" is the longest name and the tile
-                        // is half a phone wide; a touch smaller beats an ellipsis.
-                        .minimumScaleFactor(0.85)
-                    // Two lines reserved, so the four tiles stand the same
-                    // height whatever each has to say.
-                    Text(detail)
-                        .font(SR.Text.mono())
-                        .foregroundStyle(SR.inkMuted)
-                        .lineLimit(2, reservesSpace: true)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(SR.cardPadding)
-            .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4, interactive: true)
-            .contentShape(RoundedRectangle(cornerRadius: SR.Glass.innerRadius + 4, style: .continuous))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(title), \(detail)")
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
-    }
-}
 
 // MARK: - Days
 

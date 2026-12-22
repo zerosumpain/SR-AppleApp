@@ -5,7 +5,8 @@ import Foundation
 /// The Family tab's Orbit is a square disc of initials. Home's is wide and
 /// shallow, straight on the page, and it says who is who in words — so it has
 /// one more job: no name may land on a face, on another name, on the house, or
-/// under the line that runs from the house down to the day.
+/// under the line that runs from the house down to the day. The outer ring says
+/// how far away it is, clear of all of that too.
 ///
 /// Points, y down. Foundation only and pure: the same people always give the
 /// same picture, and the Linux harness tests it (`scripts/home-check.sh`).
@@ -61,10 +62,44 @@ enum HomeOrbitLayout {
         return (CGPoint(x: sun.x, y: sun.y + drop * 0.75), CGPoint(x: node.x, y: sun.y + drop * 0.52))
     }
 
-    /// Points along that curve, for keeping things off it.
+    /// A curve of the line, from where it leaves.
+    struct Curve: Equatable {
+        let end: CGPoint
+        let control1: CGPoint
+        let control2: CGPoint
+    }
+
+    /// The way from a page's start to its first stop, clear of that stop's
+    /// words: they begin at `words` across and `top` down. With room to fall it
+    /// is the `bend` Home draws. With little, that curve is still crossing the
+    /// words as it lands (it went through the "N" of Family's first stop), so
+    /// it goes over sooner, and lands as low as leaves them clear. PURE.
+    static func fall(from start: CGPoint, to node: CGPoint, words: CGFloat, top: CGFloat) -> Curve {
+        let (a, b) = bend(from: start, to: node)
+        guard curve(start, a, b, node, count: 60).contains(where: { $0.x > words && $0.y > top }) else {
+            return Curve(end: node, control1: a, control2: b)
+        }
+        let full = node.y - start.y
+        func over(_ drop: CGFloat) -> Curve {
+            Curve(end: CGPoint(x: node.x, y: start.y + drop), control1: CGPoint(x: start.x, y: start.y + drop * 0.7),
+                  control2: CGPoint(x: node.x, y: start.y + drop * 0.3))
+        }
+        // Its shape is the same at any drop, so it is always the same share of
+        // the way down when it passes the edge of the words.
+        let whole = over(full)
+        let edge = curve(start, whole.control1, whole.control2, whole.end, count: 60).first { $0.x <= words }
+        let share = max(0.1, ((edge?.y ?? node.y) - start.y) / max(1, full))
+        return over(min(full, max(20, (top - start.y) / share)))
+    }
+
+    /// Points along the bend, for keeping things off it.
     static func samples(from a: CGPoint, to d: CGPoint, count: Int = 28) -> [CGPoint] {
         let (b, c) = bend(from: a, to: d)
-        return (0...count).map { step in
+        return curve(a, b, c, d, count: count)
+    }
+
+    private static func curve(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, count: Int) -> [CGPoint] {
+        (0...count).map { step in
             let t = CGFloat(step) / CGFloat(count), u = 1 - t
             let k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t
             return CGPoint(x: k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x, y: k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y)
@@ -204,6 +239,40 @@ enum HomeOrbitLayout {
             if trouble > area(rect) * 0.04 { dropped.insert(i) }
         }
         return items.indices.map { dropped.contains($0) ? nil : options[$0][chosen[$0]] }
+    }
+
+    // MARK: - The scale
+
+    /// Where the outer ring says how far away it is, once everybody and their
+    /// names are placed: on the ring itself, starting where the Family tab
+    /// writes it (low on the right) and going round to the first spot clear of
+    /// every face, every name, the house and the line. With nowhere clear at
+    /// all it takes the least crowded: the distance is always said. PURE.
+    static func scale(_ size: CGSize, spots: [Spot], in frame: Frame) -> CGRect {
+        let bounds = CGRect(origin: .zero, size: frame.size)
+        let line = frame.end.map { samples(from: frame.centre, to: $0) } ?? []
+        var taken: [CGRect] = [square(frame.centre, frame.sun)]
+        for spot in spots {
+            taken.append(square(spot.centre, spot.size + 6))
+            if let name = spot.label { taken.append(name) }
+        }
+        // Both ways round from there, a little further each time.
+        var turns: [CGFloat] = [0]
+        for step in 1...18 { turns += [CGFloat(step) * -10, CGFloat(step) * 10] }
+        var best = CGRect.zero, least = CGFloat.infinity
+        for turn in turns {
+            let angle: CGFloat = (45 + turn) * .pi / 180
+            let middle = CGPoint(x: frame.centre.x + frame.radii.width * cos(angle), y: frame.centre.y + frame.radii.height * sin(angle))
+            let rect = CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width, height: size.height)
+            let wide = rect.insetBy(dx: -4, dy: -3)
+            let cut: CGFloat = rect.width * rect.height - overlap(rect, bounds)
+            let crossed = CGFloat(line.filter { wide.contains($0) }.count)
+            var trouble: CGFloat = cut * 3 + crossed * 60
+            for other in taken { trouble += overlap(wide, other) }
+            if trouble < 0.5 { return rect }
+            if trouble < least { best = rect; least = trouble }
+        }
+        return best
     }
 
     // MARK: - Geometry

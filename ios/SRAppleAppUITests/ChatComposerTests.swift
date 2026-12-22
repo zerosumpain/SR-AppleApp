@@ -15,7 +15,8 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(app.trayButton("Chat").waitForExistence(timeout: 20))
         app.trayButton("Chat").tap()
         let thread = app.descendants(matching: .any)["thread-demo-thread-training"].firstMatch
-        XCTAssertTrue(thread.waitForExistence(timeout: 15))
+        // Under the day's questions: a List has no row for it until then.
+        XCTAssertTrue(app.scrollDown(to: thread))
         thread.tap()
 
         let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
@@ -50,7 +51,8 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(app.trayButton("Chat").waitForExistence(timeout: 20))
         app.trayButton("Chat").tap()
         let thread = app.descendants(matching: .any)["thread-demo-thread-training"].firstMatch
-        XCTAssertTrue(thread.waitForExistence(timeout: 15))
+        // Under the day's questions: a List has no row for it until then.
+        XCTAssertTrue(app.scrollDown(to: thread))
         thread.tap()
 
         let attach = app.descendants(matching: .any)["chat-attach"].firstMatch
@@ -74,7 +76,8 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(app.trayButton("Chat").waitForExistence(timeout: 20))
         app.trayButton("Chat").tap()
         let thread = app.descendants(matching: .any)["thread-demo-thread-training"].firstMatch
-        XCTAssertTrue(thread.waitForExistence(timeout: 15))
+        // Under the day's questions: a List has no row for it until then.
+        XCTAssertTrue(app.scrollDown(to: thread))
         thread.tap()
         return app
     }
@@ -106,12 +109,13 @@ final class ChatComposerTests: XCTestCase {
         for _ in 0..<4 where !(chart.exists && chart.isHittable) { app.swipeDown() }
         XCTAssertTrue(chart.waitForExistence(timeout: 5), "the chart did not draw")
         shoot(app, "Chat — chart and sources")
-        let sources = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "sources")).firstMatch
-        if sources.exists && sources.isHittable {
-            sources.tap()
-            XCTAssertTrue(app.staticTexts["Marathon taper, what the studies say"].waitForExistence(timeout: 5))
-            shoot(app, "Chat — sources sheet")
-        }
+        // What an answer looked up is over it, between the question and the words.
+        let sources = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "2 sources")).firstMatch
+        for _ in 0..<4 where !(sources.exists && sources.isHittable) { app.swipeDown() }
+        XCTAssertTrue(sources.isHittable, "the sources are not over their answer")
+        sources.tap()
+        XCTAssertTrue(app.staticTexts["Marathon taper, what the studies say"].waitForExistence(timeout: 5))
+        shoot(app, "Chat — sources sheet")
     }
 
     /// The desk drawer: opens from the toolbar on the answer being read,
@@ -172,7 +176,10 @@ final class ChatComposerTests: XCTestCase {
         let new = app.buttons["thread-new"]
         XCTAssertTrue(new.waitForExistence(timeout: 15))
         new.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Check the house")).firstMatch.waitForExistence(timeout: 15))
+        // The demo's day has a late task on it, so the first question is that.
+        XCTAssertTrue(app.buttons["chat-ask-task"].firstMatch.waitForExistence(timeout: 15), "the late task is not a question")
+        let asks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chat-ask-"))
+        XCTAssertGreaterThanOrEqual(asks.count, 3, "a new thread should offer a few questions about today")
         shoot(app, "Chat — a new thread")
     }
 }

@@ -122,6 +122,32 @@ enum LiveSteps {
             store.execute(query)
         }
     }
+
+    /// Steps on each of the `days` whole days before today, oldest first: the
+    /// little bars at the foot of Home. Empty when Apple Health says nothing,
+    /// which it also does when it was never allowed to be asked.
+    static func before(days: Int, now: Date = Date()) async -> [Double] {
+        if SRDemo.isOn { return Array([8_300, 11_250, 7_400, 8_800, 12_100, 6_900].suffix(days)) }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        guard HKHealthStore.isHealthDataAvailable(),
+              let type = HKQuantityType.quantityType(forIdentifier: .stepCount),
+              let start = calendar.date(byAdding: .day, value: -days, to: today) else { return [] }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: today, options: .strictStartDate)
+        return await withCheckedContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum,
+                                                    anchorDate: today, intervalComponents: DateComponents(day: 1))
+            query.initialResultsHandler = { _, results, _ in
+                var totals: [Double] = []
+                // The end is inside the last whole day: today is `today(now:)`'s.
+                results?.enumerateStatistics(from: start, to: today.addingTimeInterval(-1)) { day, _ in
+                    totals.append(day.sumQuantity()?.doubleValue(for: .count()) ?? 0)
+                }
+                continuation.resume(returning: totals.contains { $0 > 0 } ? totals : [])
+            }
+            store.execute(query)
+        }
+    }
 }
 
 /// The family task list, from the site (`/api/native/family/tasks`).

@@ -103,6 +103,16 @@ enum SRDemo {
         #endif
     }
 
+    /// `-SRDemoTogether` as well: an evening in, with four of the family at
+    /// home, so the showcase can photograph several people in one place.
+    static var isTogetherShot: Bool {
+        #if DEBUG
+        return isShowcase && ProcessInfo.processInfo.arguments.contains("-SRDemoTogether")
+        #else
+        return false
+        #endif
+    }
+
     /// What demo mode may use: everything, as the owner, unless a member.
     static var access: AppAccess {
         isMember ? AppAccess(family: true, games: true) : .everything
@@ -466,13 +476,12 @@ enum SRDemoFixtures {
                    series: [7200, 8100, 10400, 6600, 9900, 8300, 11250, 7400, 8800, 12100, 6900, 9400, 8700, 9120]),
     ]
 
-    /// Today's own recovery figure, so the sun's middle ring reads from a
-    /// figure as it does on a real morning rather than from the readiness
-    /// factor. Only in Today's payload: the Health hub's figures are its own
-    /// fixture and agree with their own verdict.
+    /// Recovery, first of the four the site sends. In Today's payload too, so
+    /// Home has it before the longer answer (with the fortnight) lands.
     static let recoveryFigure = DemoFigure(
         key: "recovery", label: "Recovery", value: 68, unit: "%", display: "68",
-        delta: 6, deltaDisplay: "+6 vs 7d", direction: "up", improving: true, caption: "this morning", series: []
+        delta: 6, deltaDisplay: "+6 vs 7d", direction: "up", improving: true, caption: "this morning",
+        series: [58, 61, 55, 63, 60, 66, 62, 57, 64, 59, 65, 61, 63, 68]
     )
 
     static func figureJSON(_ f: DemoFigure, withSeries: Bool) -> String {
@@ -504,7 +513,7 @@ enum SRDemoFixtures {
           "isMock": false,
           "strap": "Recovered and ready.",
           "readiness": \(readiness),
-          "figures": \(list(figures.map { figureJSON($0, withSeries: true) })),
+          "figures": \(list(([recoveryFigure] + figures).map { figureJSON($0, withSeries: true) })),
           "week": {"activities": 5, "distanceKm": 42.1, "durationMinutes": 268, "elevationM": 412, "avgRecovery": 68, "avgSleep": 82},
           "records": [
             {"label": "Longest run", "display": "21.1 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 142).prefix(10))))},
@@ -889,6 +898,9 @@ enum SRDemoFixtures {
                    messageCount: 23, preview: "Kept 6, archived 14. The three on database internals are worth reading in order.",
                    minutesAgo: 60 * 24 * 4),
     ]
+
+    /// One waiting on you and one just answered, as the jkai channel marks them.
+    static let threadMarks: [String: Set<JkaiRowMark>] = ["demo-thread-backups": [.waiting], "demo-thread-blog": [.reply]]
 
     static func conversationJSON(_ t: DemoThread, _ clock: DemoClock) -> String {
         """

@@ -112,70 +112,74 @@ enum FamilyQuickSend {
 }
 
 /// The quick lines down the page, for the Chat page's family side (John,
-/// 2026-10-27: "quick messages should be a vertical list"). One tap sends,
-/// like the strip; the row then says so and offers Undo for five seconds.
+/// 2026-10-27: "quick messages should be a vertical list"): stops on its line.
+/// One tap sends, like the strip; the row then says so and offers Undo for
+/// five seconds.
 struct FamilyQuickList: View {
+    let lines: [String]
+    /// Each line's own length of the page's.
+    let spans: [LineSpan]
+    let ramp: [Color]
     var identifier = "family-quick-list"
     @ObservedObject private var store = FamilyMessagesStore.shared
     @State private var sent: String?
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 48
+
+    /// Where you are, when the map knows, then the ones that never change.
+    @MainActor
+    static func lines() -> [String] {
+        (FamilyComposerAccessories.whereIAm().map { [$0] } ?? []) + FamilyMessageTools.quickSend
+    }
 
     var body: some View {
         let here = FamilyComposerAccessories.whereIAm()
-        let lines = (here.map { [$0] } ?? []) + FamilyMessageTools.quickSend
         VStack(spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.element) { index, line in
-                if index > 0 { Divider().overlay(SR.divider).padding(.leading, 48) }
-                row(line, icon: line == here ? "location.fill" : "paperplane",
-                    id: line == here ? "\(identifier)-where" : "\(identifier)-\(line)")
+                row(line, here: line == here, span: spans.indices.contains(index) ? spans[index] : nil)
             }
         }
-        .srGlassCard(.paper)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
 
-    private func row(_ line: String, icon: String, id: String) -> some View {
-        HStack(spacing: 0) {
+    private func row(_ line: String, here: Bool, span: LineSpan?) -> some View {
+        let gone = sent == line
+        let mark: SRStopMark = gone ? .symbol("checkmark", .steps) : here ? .symbol("location.fill", .family) : .ring(SR.Hue.messages.base)
+        return SRLineRow(mark: mark, span: span, ramp: ramp) {
             Button {
                 SRHaptic.select()
                 send(line)
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: sent == line ? "checkmark.circle.fill" : icon)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(sent == line ? SR.good : SR.accentDeep)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    Text(sent == line ? "Sent “\(line)”" : line)
-                        .font(SR.Text.body(16))
-                        .foregroundStyle(SR.ink)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                }
-                .padding(.leading, 12)
-                .frame(minHeight: rowHeight)
-                .contentShape(Rectangle())
+                Text(gone ? "Sent “\(line)”" : line)
+                    .font(SRType.rounded(17, .semibold, .headline))
+                    .foregroundStyle(SR.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(store.isBusy("new") || sent == line)
-            .accessibilityLabel(sent == line ? "Sent \(line)" : line)
-            .accessibilityHint(sent == line ? "" : "Sends this to everyone in the family")
-            .accessibilityIdentifier(id)
+            .disabled(store.isBusy("new") || gone)
+            .accessibilityLabel(gone ? "Sent \(line)" : line)
+            .accessibilityHint(gone ? "" : "Sends this to everyone in the family")
+            .accessibilityIdentifier(here ? "\(identifier)-where" : "\(identifier)-\(line)")
 
-            if sent == line {
+            if gone {
                 Button("Undo") {
                     withAnimation(.snappy) { sent = nil }
                     FamilyQuickSend.takeBack(line)
                 }
-                .font(SR.Text.title(14))
+                .font(SR.Text.title(15))
                 .foregroundStyle(SR.accentDeep)
-                .padding(.horizontal, 14)
-                .frame(minHeight: rowHeight)
+                .padding(.leading, 12)
+                .frame(minHeight: 48)
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("\(identifier)-undo")
                 .transition(.opacity)
+            } else {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SR.inkGhost)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -268,37 +272,41 @@ final class BatPhone: ObservableObject {
 /// where you are, your battery and a map link (`BatPhone`). Nothing sounds or
 /// shows on this phone; for a minute after, it offers to take it back.
 ///
-/// Three sizes. `.bar` is the beacon at Home's top left, `.compact` looks
+/// Three looks. `.bar` is the beacon at Home's top left, `.compact` looks
 /// like any other quick action, for the quick strip. Both are two taps, with
 /// no pop-up: "Are you sure?" is exactly what a person who needs this to be
 /// discreet cannot have on the screen. The first tap arms it for three
 /// seconds ("Tap to send"); the second sends.
 ///
-/// `.large` is the Chat page's (John: "bat phone button should be bigger but
-/// with a guard protecting accidental pressing"): a press and hold, with a
-/// ring that fills over a second and a half — let go early and nothing is
-/// sent. VoiceOver gets a plain action instead, since a double-tap is already
-/// deliberate.
+/// `.line` is the Chat page's (John: "bat phone button should be bigger but
+/// with a guard protecting accidental pressing"), the biggest stop on its
+/// line: a press and hold, with a ring that fills over a second and a half —
+/// let go early and nothing is sent. VoiceOver gets a plain action instead,
+/// since a double-tap is already deliberate.
 struct BatPhoneButton: View {
-    enum Size { case bar, compact, large }
+    enum Size {
+        case bar, compact
+        /// With its own length of the line, and the line's colours.
+        case line(LineSpan, [Color])
+    }
 
     var onFill = false
     var size: Size = .compact
     @ObservedObject private var bat = BatPhone.shared
     @State private var armed = false
     @State private var confirmingUndo = false
-    /// The large button's ring: 0 at rest, 1 when the hold has been long enough.
+    /// The held button's ring: 0 at rest, 1 when the hold has been long enough.
     @State private var progress: CGFloat = 0
     @ScaledMetric(relativeTo: .title) private var ring: CGFloat = 58
 
-    /// How long the large button must be held.
+    /// How long it must be held.
     static let hold: Double = 1.5
 
     var body: some View {
         switch size {
         case .bar: bar
         case .compact: compact
-        case .large: large
+        case .line(let span, let ramp): held(span, ramp: ramp)
         }
     }
 
@@ -406,49 +414,31 @@ struct BatPhoneButton: View {
         Task { await bat.send() }
     }
 
-    // MARK: Large
+    // MARK: On the line
 
-    private var large: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().stroke(SR.error.opacity(0.18), lineWidth: 5)
-                    Circle()
-                        .trim(from: 0, to: bat.sent != nil ? 1 : progress)
-                        .stroke(bat.sent != nil ? SR.good : SR.error, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    if bat.sending {
-                        ProgressView().tint(SR.error)
-                    } else {
-                        Image(systemName: bat.sent != nil ? "checkmark" : FamilyAlarmKind.quiet.symbol)
-                            .font(.system(size: ring * 0.36, weight: .semibold))
-                            .foregroundStyle(bat.sent != nil ? SR.good : SR.error)
-                    }
-                }
-                .frame(width: min(ring, 84), height: min(ring, 84))
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+    /// The ring is the stop's mark, so it sits on the line; the whole row is
+    /// what is held.
+    private func held(_ span: LineSpan, ramp: [Color]) -> some View {
+        let across = min(ring, 68)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 13) {
+                beacon
+                    .frame(width: across, height: across)
+                    .anchorPreference(key: SRLineAnchors.self, value: .center) { [.init(anchor: $0)] }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Bat phone")
-                        .font(SR.Text.title(20))
+                        .font(SRType.rounded(21, .heavy, .title3))
                         .foregroundStyle(SR.ink)
-                    Text(largeDetail)
-                        .font(SR.Text.secondary(13))
+                    Text(heldDetail)
+                        .font(SR.Text.secondary(14))
                         .foregroundStyle(bat.failed ? SR.error : SR.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous)
-                    .fill(SR.error.opacity(0.08 + 0.14 * progress))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous)
-                    .strokeBorder(SR.error.opacity(0.45), lineWidth: 1.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous))
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: Self.hold, maximumDistance: 40) {
                 progress = 0
                 fire()
@@ -471,25 +461,58 @@ struct BatPhoneButton: View {
             .accessibilityAction { if bat.sent == nil && !bat.sending { fire() } }
             .accessibilityIdentifier("bat-phone-large")
 
-            if bat.sent != nil {
-                Button {
-                    SRHaptic.select()
-                    Task { await bat.takeBack() }
-                } label: {
-                    Label("Take it back", systemImage: "arrow.uturn.backward")
-                        .font(SR.Text.bodyMedium(14))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .srButton(.regular)
-                .accessibilityHint("Deletes the bat phone message")
-                .accessibilityIdentifier("bat-phone-undo")
-                .transition(.opacity)
-            }
+            if bat.sent != nil { takeBackButton.padding(.leading, across + 13) }
         }
+        .padding(.leading, SRLine.rail - across / 2)
+        .padding(.trailing, SRLine.trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SRSpanBehind(span: span, ramp: ramp))
+        // The row fills with the hold, so it is plain what is being held.
+        .background(
+            LinearGradient(colors: [SR.error.opacity(0.28), SR.error.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .opacity(progress)
+        )
         .animation(.snappy, value: bat.sent)
     }
 
-    private var largeDetail: String {
+    private var beacon: some View {
+        ZStack {
+            Circle().fill(SR.paper)
+            Circle().fill(SR.error.opacity(0.10))
+            Circle().strokeBorder(SR.error.opacity(0.28), lineWidth: 5)
+            Circle()
+                .inset(by: 2.5)
+                .trim(from: 0, to: bat.sent != nil ? 1 : progress)
+                .stroke(bat.sent != nil ? SR.good : SR.error, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if bat.sending {
+                ProgressView().tint(SR.error)
+            } else {
+                Image(systemName: bat.sent != nil ? "checkmark" : FamilyAlarmKind.quiet.symbol)
+                    .font(.system(size: min(ring, 68) * 0.38, weight: .semibold))
+                    .foregroundStyle(bat.sent != nil ? SR.good : SR.error)
+            }
+        }
+    }
+
+    private var takeBackButton: some View {
+        Button {
+            SRHaptic.select()
+            Task { await bat.takeBack() }
+        } label: {
+            Label("Take it back", systemImage: "arrow.uturn.backward")
+                .font(SR.Text.title(15))
+                .foregroundStyle(SR.accentDeep)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Deletes the bat phone message")
+        .accessibilityIdentifier("bat-phone-undo")
+        .transition(.opacity)
+    }
+
+    private var heldDetail: String {
         if bat.sending { return "Sending…" }
         if bat.sent != nil { return "Sent to the family, with where you are. Nothing showed or sounded here." }
         if bat.failed { return FamilyMessagesStore.shared.message.map { "Not sent: \($0) Hold to try again." } ?? "Not sent. Hold to try again." }

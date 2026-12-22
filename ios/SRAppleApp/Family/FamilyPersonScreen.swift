@@ -53,6 +53,8 @@ struct FamilyPersonScreen: View {
                                 .padding(10)
                         }
                     }
+                    // A container, or its id replaces the pin's and the buttons'.
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("family-person-map")
             }
             ScrollView {

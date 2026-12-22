@@ -264,6 +264,8 @@ extension FamilyPerson {
         for prefix in ["At ", "Last at ", "Near ", "near "] where head.hasPrefix(prefix) {
             head = String(head.dropFirst(prefix.count))
         }
+        // "Last 4 km from home": nowhere it has a name for, so a distance.
+        if head.hasPrefix("Last "), head.hasSuffix(" from home") { head = String(head.dropFirst("Last ".count)) }
         guard !head.isEmpty else { return nil }
         return head.lowercased() == "home" ? "Home" : head
     }
