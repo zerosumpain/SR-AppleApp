@@ -41,6 +41,7 @@ struct SiteAlert: Codable, Identifiable, Hashable {
         case "intel": return "sparkle.magnifyingglass"
         case "news": return "newspaper.fill"
         case "connections": return "key.slash"
+        case WildmindLink.category: return "mountain.2.fill"
         default: return "bell.fill"
         }
     }

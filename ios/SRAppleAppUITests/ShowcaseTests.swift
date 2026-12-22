@@ -346,26 +346,23 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — More")
     }
 
-    /// Wildmind from More: the valley drawn natively, its readings, and a
-    /// person's pinned card.
+    /// Wildmind from More: the two of them, what they have left and the ways
+    /// further in; then the map, and a person's pinned card on it.
     @MainActor func testShowcaseWildmind() {
         let app = launch()
-        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        openTab(app, "More")
-        settle(app, on: byId(app, "more-screen"))
-        let tile = byId(app, "more-wildmind")
-        guard scroll(app, to: tile) else { return soft(false, "no Wildmind card in More") }
-        tile.tap()
-        settle(app, on: byId(app, "wildmind-screen"), seconds: 3)
-        soft(byId(app, "wildmind-map").waitForExistence(timeout: 10), "no map on the Wildmind page")
+        guard openWildmind(app) else { return }
+        soft(byId(app, "wildmind-sentence").waitForExistence(timeout: 10), "no sentence on the Wildmind page")
+        settle(app, seconds: 2)
         attach(app, "Showcase — Wildmind")
 
-        let readings = byId(app, "wildmind-readings")
-        soft(scroll(app, to: readings), "no readings under the map")
+        let link = byId(app, "wildmind-open-map")
+        guard scroll(app, to: link) else { return soft(false, "no way to the map on the Wildmind page") }
         settle(app)
-        attach(app, "Showcase — Wildmind, readings")
+        attach(app, "Showcase — Wildmind, further in")
+        link.tap()
+        settle(app, on: byId(app, "wildmind-map"), seconds: 3)
+        attach(app, "Showcase — Wildmind map")
 
-        // Back up to the map, and tap JKai.
         let jkai = byId(app, "wildmind-person-main")
         guard scroll(app, to: jkai) else { return soft(false, "no JKai on the map") }
         jkai.tap()
@@ -373,7 +370,46 @@ final class ShowcaseTests: XCTestCase {
         soft(card.waitForExistence(timeout: 5), "tapping JKai pinned no card")
         if card.exists && !card.isHittable { app.swipeUp() }
         settle(app)
-        attach(app, "Showcase — Wildmind, JKai")
+        attach(app, "Showcase — Wildmind map, JKai")
+    }
+
+    /// Stats, a part at a time from the strip that jumps to each.
+    @MainActor func testShowcaseWildmindStats() {
+        let app = launch()
+        guard openWildmind(app) else { return }
+        let link = byId(app, "wildmind-open-stats")
+        guard scroll(app, to: link) else { return soft(false, "no Stats link on the Wildmind page") }
+        link.tap()
+        settle(app, on: byId(app, "wildmind-stats-sentence"), seconds: 2)
+        attach(app, "Showcase — Wildmind stats")
+        for part in ["now", "stores", "today", "trends", "totals", "lives"] {
+            guard jump(app, to: part) else { continue }
+            attach(app, "Showcase — Wildmind stats, \(part)")
+        }
+        // Another trend, over the whole life.
+        guard jump(app, to: "trends") else { return }
+        let whole = app.segmentedControls.buttons["This whole life"]
+        if whole.waitForExistence(timeout: 5) { whole.tap() } else { soft(false, "no whole life on Trends") }
+        let food = byId(app, "wildmind-trend-food")
+        if scroll(app, to: food, swipes: 3) { food.tap() } else { soft(false, "no food trend") }
+        settle(app)
+        attach(app, "Showcase — Wildmind stats, one trend over the whole life")
+    }
+
+    /// One part of Stats, from its strip.
+    @MainActor private func jump(_ app: XCUIApplication, to part: String) -> Bool {
+        let chip = byId(app, "wildmind-stats-strip-\(part)")
+        let strip = byId(app, "wildmind-stats-strip")
+        // The strip runs off the side of the page.
+        if chip.exists, !chip.isHittable, strip.exists { strip.swipeLeft() }
+        if chip.exists, !chip.isHittable, strip.exists { strip.swipeRight() }
+        guard chip.exists, chip.isHittable else {
+            soft(false, "no \(part) on the Stats strip")
+            return false
+        }
+        chip.tap()
+        settle(app)
+        return true
     }
 
     /// Talk, from "Whisper to JKai": the thread with the composer up, then a
@@ -447,29 +483,129 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    /// Inventions: the list with the refused ideas, then one opened.
+    /// Inventions: the newest, the problems with what answers each, the refused
+    /// ideas, one problem whole, and a search.
     @MainActor func testShowcaseWildmindInventions() {
         let app = launch()
         guard openWildmind(app) else { return }
         let link = byId(app, "wildmind-open-inventions")
         guard scroll(app, to: link) else { return soft(false, "no Inventions link on the Wildmind page") }
         link.tap()
-        let basket = byId(app, "wildmind-invention-reed_basket")
-        settle(app, on: basket, seconds: 2)
+        settle(app, on: byId(app, "wildmind-newest"), seconds: 3)
         attach(app, "Showcase — Wildmind inventions")
-
+        for screen in 2...4 {
+            pageDown(app)
+            attach(app, "Showcase — Wildmind inventions, \(screen)")
+        }
         let refused = byId(app, "wildmind-inventions-refused")
-        if scroll(app, to: refused) {
+        soft(scroll(app, to: refused), "no refused ideas on Inventions")
+        settle(app)
+        attach(app, "Showcase — Wildmind inventions, refused ideas")
+
+        let cooking = byId(app, "wildmind-needs-cooking")
+        let strip = byId(app, "wildmind-needs")
+        if cooking.exists, !cooking.isHittable { strip.swipeLeft() }
+        if cooking.exists, cooking.isHittable {
+            cooking.tap()
             settle(app)
-            attach(app, "Showcase — Wildmind inventions, refused ideas")
+            attach(app, "Showcase — Wildmind inventions, one problem")
         } else {
-            soft(false, "no refused ideas on Inventions")
+            soft(false, "no Cooking on the strip of problems")
         }
 
-        guard scroll(app, to: basket) else { return soft(false, "no Reed basket to open") }
-        basket.tap()
-        settle(app, on: byId(app, "wildmind-invention-screen"), seconds: 2)
-        attach(app, "Showcase — Wildmind invention, Reed basket")
+        let field = app.searchFields.firstMatch
+        if !field.exists { app.swipeDown() }
+        if field.waitForExistence(timeout: 5) {
+            field.tap()
+            field.typeText("clay")
+            settle(app)
+            attach(app, "Showcase — Wildmind inventions, a search")
+        } else {
+            soft(false, "no search on Inventions")
+        }
+    }
+
+    /// One invention explained, top to bottom, opened by the link its alert
+    /// carries; then the hook it is made from.
+    @MainActor func testShowcaseWildmindInvention() {
+        let app = launch()
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        open(app, "invention?id=many_hook_set_line")
+        settle(app, on: byId(app, "wildmind-invention-sentence"), seconds: 3)
+        attach(app, "Showcase — Wildmind invention")
+        for screen in 2...6 {
+            pageDown(app)
+            attach(app, "Showcase — Wildmind invention, \(screen)")
+        }
+        let hook = byId(app, "wildmind-relative-bone_hook_hand_line")
+        guard scroll(app, to: hook) else { return soft(false, "nothing it came from to open") }
+        hook.tap()
+        settle(app, seconds: 3)
+        attach(app, "Showcase — Wildmind invention, what it came from")
+    }
+
+    /// The same four pages in the light, and at a size the words need room for.
+    @MainActor func testShowcaseWildmindLight() {
+        fourPages(launch(["-sr.appearance", "light"]), "light")
+    }
+
+    @MainActor func testShowcaseWildmindLargeText() {
+        fourPages(launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]), "large text")
+    }
+
+    @MainActor private func fourPages(_ app: XCUIApplication, _ look: String) {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        for (name, path, landmark, screens) in [
+            ("page", "", "wildmind-sentence", 2), ("stats", "stats", "wildmind-stats-sentence", 5),
+            ("inventions", "inventions", "wildmind-inventions-sentence", 2),
+            ("invention", "invention?id=many_hook_set_line", "wildmind-invention-sentence", 5),
+        ] {
+            open(app, path)
+            settle(app, on: byId(app, landmark), seconds: 3)
+            attach(app, "Showcase — Wildmind \(look), \(name)")
+            guard screens > 1 else { continue }
+            for screen in 2...screens {
+                pageDown(app)
+                attach(app, "Showcase — Wildmind \(look), \(name) \(screen)")
+            }
+        }
+    }
+
+    /// The other valleys the demo can be: JKai just gone, the next life two
+    /// days old, and one from before Stats, where every page still has
+    /// something on it.
+    @MainActor func testShowcaseWildmindOtherDays() {
+        for scene in ["died", "next", "older"] {
+            let app = launch(["-SRDemoWildmind", scene])
+            soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+            open(app, "")
+            settle(app, on: byId(app, "wildmind-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene)")
+            open(app, "stats")
+            settle(app, on: byId(app, "wildmind-stats-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), stats")
+            open(app, "inventions")
+            settle(app, seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), inventions")
+            guard scene == "older" else { continue }
+            open(app, "invention?id=reed_basket")
+            settle(app, on: byId(app, "wildmind-invention-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), invention")
+        }
+    }
+
+    /// A page of Wildmind's by its link, as a tapped alert opens it.
+    @MainActor private func open(_ app: XCUIApplication, _ path: String) {
+        app.open(URL(string: "sr://wildmind/\(path)")!)
+    }
+
+    /// Two thirds of a screen further down, and stopped: a flick runs on past
+    /// what the next picture should start with.
+    @MainActor private func pageDown(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.80))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.16))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.25)
+        settle(app, seconds: 1)
     }
 
     // MARK: - Family

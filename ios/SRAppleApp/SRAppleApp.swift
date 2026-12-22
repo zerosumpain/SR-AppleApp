@@ -429,6 +429,13 @@ import Combine
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
+        // "JKai has died" (`url: sr://wildmind/stats`), "New from Wren: Reed
+        // fish net" (`url: sr://wildmind/invention?id=…`): the page it is about.
+        if let link = WildmindLink.from(category: category, userInfo: content.userInfo) {
+            Self.pending.wildmind = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
         if category == "connections" {
             Self.pending.openConnections = true
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
@@ -528,6 +535,8 @@ import Combine
     var key: KeyLink?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
+    /// A page of Wildmind's, from a tapped death or discovery.
+    var wildmind: WildmindLink?
     var openAlerts = false
     var openConnections = false
     var daydreamCommission: String?
@@ -591,6 +600,11 @@ import Combine
         if let driveLink {
             router.openDrive(driveLink)
             self.driveLink = nil
+            tab = nil
+        }
+        if let wildmind {
+            router.openWildmind(wildmind)
+            self.wildmind = nil
             tab = nil
         }
         if let tab { router.show(tab) }

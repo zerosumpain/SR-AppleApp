@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import SRAppleApp
 
@@ -187,10 +188,11 @@ final class WildmindTests: XCTestCase {
         let base = "https://strangeramblings.com/api/native/wildmind/"
         WildmindDemoLane.shared.reset()
         defer { WildmindDemoLane.shared.reset() }
-        for path in ["talk?limit=20", "chronicle?id=companion", "inventions", "whispers?limit=5"] {
+        for path in ["talk?limit=20", "chronicle?id=companion", "inventions", "whispers?limit=5", "stats", "invention?id=reed_basket", "pictures?ids=reed_basket&size=small"] {
             let reply = SRDemoFixtures.reply(method: "GET", url: URL(string: base + path)!, body: nil)
             XCTAssertEqual(reply.status, 200, path)
         }
+        XCTAssertEqual(SRDemoFixtures.reply(method: "GET", url: URL(string: base + "invention?id=a_wheel")!, body: nil).status, 404)
         let talk = try JSONDecoder().decode(
             WildmindTalkPage.self,
             from: SRDemoFixtures.reply(method: "GET", url: URL(string: base + "talk?kinds=diary")!, body: nil).body
@@ -202,6 +204,44 @@ final class WildmindTests: XCTestCase {
         XCTAssertEqual(SRDemoFixtures.reply(method: "GET", url: URL(string: base + "whisper")!, body: nil).status, 404)
         XCTAssertEqual(SRDemoFixtures.reply(method: "GET", url: URL(string: base + "talk/extra")!, body: nil).status, 404)
         XCTAssertEqual(SRDemoFixtures.reply(method: "POST", url: URL(string: String(base.dropLast()))!, body: nil).status, 404)
+    }
+
+    /// A tapped alert's link is a way in, with the valley's page beneath it:
+    /// Back from an invention goes by way of the inventions.
+    func testALinkIsAStackOfPages() throws {
+        func path(_ link: String) throws -> [WildmindPage] { WildmindPage.path(to: try XCTUnwrap(WildmindLink.from(link: link), link)) }
+        XCTAssertEqual(try path("sr://wildmind"), [])
+        XCTAssertEqual(try path("sr://wildmind/stats"), [.stats])
+        XCTAssertEqual(try path("sr://wildmind/invention?id=reed_fish_net"), [.inventions, .invention("reed_fish_net")])
+        XCTAssertEqual(try path("sr://wildmind/talk"), [.talk(compose: false)])
+        XCTAssertEqual(try path("sr://wildmind/something-newer"), [])
+    }
+
+    /// Every invention the demo tells of has its drawing in the app.
+    func testTheDemoDrawsAllItTellsOf() throws {
+        let base = "https://strangeramblings.com/api/native/wildmind/"
+        func body(_ path: String) -> Data { SRDemoFixtures.reply(method: "GET", url: URL(string: base + path)!, body: nil).body }
+        let ids = try JSONDecoder().decode(WildmindInventions.self, from: body("inventions")).inventions.map(\.id)
+        XCTAssertGreaterThan(ids.count, 10)
+        for size in ["small", "large"] {
+            let reply = try JSONDecoder().decode(WildmindPictures.self, from: body("pictures?ids=\(ids.joined(separator: ","))&size=\(size)"))
+            XCTAssertEqual(reply.pictures.map(\.id), ids, size)
+            for one in reply.pictures {
+                XCTAssertNotNil(Data(base64Encoded: one.png).flatMap { UIImage(data: $0) }, "\(one.id), \(size)")
+            }
+        }
+    }
+
+    /// A symbol that does not exist is an empty circle, and nothing says so.
+    func testEverySymbolIsOne() {
+        let words = ["Have to hand: a knife", "Work beside a lit fire", "Start from a hut", "Work at a kiln", "Mark out a floor", "Work for 2 hours", "Tie it"]
+        let recipe = WildmindExplained.Recipe(steps: words)
+        let pages = ["chart.xyaxis.line", "lightbulb.fill", "text.bubble.fill", "book.fill", "map.fill", "mountain.2.fill", "trophy.fill", "sum", "heart.fill",
+                     "basket.fill", "clock.fill", "lightbulb.slash", "questionmark.circle", "thermometer.medium", "face.smiling", "bolt.fill", "fork.knife",
+                     "square.grid.2x2.fill", "clock.arrow.circlepath", "moon.zzz", "exclamationmark", "checkmark", "plus", "hammer.fill"]
+        let all = pages + WildmindThings.needs.map(\.symbol) + WildmindThings.Family.allCases.map(\.symbol)
+            + WildmindThings.Part.allCases.map(\.symbol) + WildmindThings.steps(recipe).map(\.symbol)
+        for name in Set(all).sorted() { XCTAssertNotNil(UIImage(systemName: name), name) }
     }
 
     /// `?have=` goes into the query as it is, so only the site's own version

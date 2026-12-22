@@ -148,6 +148,22 @@ final class Router: ObservableObject {
         openFromHub(MorePage.wildmind)
     }
 
+    /// One of Wildmind's own pages: a tapped alert that JKai or Wren has died,
+    /// or that they made something new, or `sr://wildmind/…`. The valley's page
+    /// is beneath it, so Back walks up through it.
+    func openWildmind(_ link: WildmindLink) {
+        guard AccessStore.shared.current.owner else { show(.today); return }
+        // A link closes whatever modal was up: the alert it was read in.
+        sheet = nil
+        var path = NavigationPath()
+        path.append(HubRef())
+        path.append(MorePage.wildmind)
+        for page in WildmindPage.path(to: link) { path.append(page) }
+        today = path
+        hubHost = .today
+        tab = .today
+    }
+
     /// Captures, a page in the hub — the owner's alone. `id`: one capture
     /// above the list (a tapped "Capture ready", the Live Activity's link).
     func openCaptures(_ link: CaptureLink = CaptureLink(captureId: nil)) {
@@ -794,6 +810,11 @@ struct ContentView: View {
                 router.openDrive(drive)
                 return
             }
+            // sr://wildmind[/stats, /invention?id=…] — an alert, or a link.
+            if let link = WildmindLink.from(url: url) {
+                router.openWildmind(link)
+                return
+            }
             // sr://pair?join=…&server=… — "Open SR" on the install page: the
             // link that put the app here connects the phone as its person.
             if let payload = PairingPayload.fromLink(url.absoluteString) {
@@ -1015,7 +1036,7 @@ struct ContentView: View {
                 case .wildmind: WildmindScreen()
                 }
             }
-            // Talk, Chronicle and Inventions, from the Wildmind page.
+            // Everything further in from the Wildmind page.
             .navigationDestination(for: WildmindPage.self) { WildmindPageView(page: $0) }
             .navigationDestination(for: FamilyPage.self) { familyPage($0) }
             // One person's moves looked back over, from a name under Next moves.
