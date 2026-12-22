@@ -11,7 +11,12 @@ import SwiftUI
 struct WildmindChronicleScreen: View {
     @ObservedObject private var valley = WildmindStore.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var person: WildmindTalkFilter.Who = .main
+    @State private var person: WildmindTalkFilter.Who
+
+    /// `who`: whose to open on, by id; JKai's unless it says Wren.
+    init(who: String = WildmindWho.main) {
+        _person = State(initialValue: who == WildmindWho.companion ? .companion : .main)
+    }
 
     private var mainName: String { valley.answer?.snapshot?.main?.name ?? "JKai" }
     private var companionName: String { valley.answer?.snapshot?.companion?.name ?? "Wren" }

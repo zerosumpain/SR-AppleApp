@@ -539,13 +539,65 @@ struct WildmindMapLayout {
     }
 }
 
-/// Each person's colour on the map and on their card: JKai in the accent,
-/// the companion in petrol, anyone else in a Wildmind-only ochre.
+/// Wildmind's colours, all of them the app's own tokens: JKai in the accent
+/// and Wren in the accent's ink, on the map and on every page; a hue for each
+/// problem an invention solves, and for what a thing is made of.
 enum WildmindTone {
-    static let other = Color(light: 0x8C6A12, dark: 0xC9A445)
+    /// Anybody who is neither of the two.
+    static var other: Color { SR.inkSecondary }
 
     static func of(_ person: WildmindPerson) -> Color {
         person.isMain ? SR.accent : person.id == "companion" ? SR.accentInk : other
+    }
+
+    /// A hue wherever it is a line or a mark on the page rather than a fill
+    /// with something on it. The one place Wildmind asks, so a palette that
+    /// keeps the two apart has one line to change here.
+    static func drawn(_ hue: SR.Hue) -> Color { hue.base }
+
+    /// How a stop's figure is coloured.
+    static func ink(_ tone: HomeInsight.Tone) -> Color {
+        switch tone {
+        case .plain: return SR.ink
+        case .good: return SR.good
+        case .warn: return SR.warn
+        case .bad: return SR.error
+        }
+    }
+
+    /// Each problem's own, by the valley's key for it.
+    static func need(_ key: String?) -> SR.Hue {
+        switch key {
+        case "warmth"?: return .steps
+        case "food"?: return .health
+        case "cooking"?: return .family
+        case "water"?: return .trips
+        case "sleep"?: return .daydream
+        case "carrying"?: return .tasks
+        case "tools"?: return .flows
+        case "heat"?: return .alerts
+        case "materials"?: return .backlog
+        case "travel"?: return .news
+        case "safety"?: return .messages
+        case "comfort"?: return .games
+        default: return .wildmind
+        }
+    }
+
+    static func family(_ family: WildmindThings.Family) -> SR.Hue {
+        switch family {
+        case .plant: return .wildmind
+        case .wood: return .steps
+        case .stone: return .flows
+        case .clay: return .family
+        case .sticky: return .tasks
+        case .animal: return .backlog
+        case .water: return .trips
+        case .food: return .health
+        case .fuel: return .alerts
+        case .metal: return .messages
+        case .made: return .daydream
+        }
     }
 }
 

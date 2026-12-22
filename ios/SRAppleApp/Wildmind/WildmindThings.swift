@@ -101,6 +101,18 @@ enum WildmindThings {
         return LineSentence(runs: runs)
     }
 
+    /// The panel with one problem open: "They have invented 62 things to get
+    /// food. Hunger has ended 3 of the 26 lives before this one." PURE.
+    static func lead(_ group: Group) -> LineSentence {
+        let n = group.all.count
+        let things = n == 1 ? "one thing" : "\(HomeBriefing.grouped(n)) things"
+        guard let need = need(group.problem.key) else {
+            return LineSentence(runs: [.init(group.problem.label + ": "), .init(things, .strong), .init(".")])
+        }
+        let why = group.problem.why.map { " " + ($0.hasSuffix(".") ? $0 : $0 + ".") } ?? ""
+        return LineSentence(runs: [.init("They have invented "), .init(things, .strong), .init(" \(need.purpose).\(why)")])
+    }
+
     /// What it does; an older valley says only what it is.
     static func does(_ entry: WildmindInventionEntry) -> String? { entry.does ?? entry.description }
 
@@ -173,6 +185,68 @@ enum WildmindThings {
         x.picture = entry.picture
         x.summary = entry.summary
         return x
+    }
+
+    // MARK: - The page about it
+
+    /// What the page is made of, in the order it is read: what it is and why
+    /// they wanted it, how it is made and what that does, why that works, and
+    /// then what became of it.
+    enum Part: String, CaseIterable {
+        case what, why, made, works, changed, use, from, ledTo, tries
+
+        var symbol: String {
+            switch self {
+            case .what: return "info"
+            case .why: return "questionmark"
+            case .made: return "hammer.fill"
+            case .works: return "gearshape.fill"
+            case .changed: return "arrow.up.right"
+            case .use: return "hand.raised.fill"
+            case .from: return "arrow.down.to.line"
+            case .ledTo: return "arrow.triangle.branch"
+            case .tries: return "xmark"
+            }
+        }
+    }
+
+    /// Only the parts there is something to say in. PURE.
+    static func parts(_ x: WildmindExplained) -> [Part] {
+        Part.allCases.filter { part in
+            switch part {
+            case .what: return x.what != nil || !x.figures.isEmpty
+            case .why: return x.why.map { $0 != WildmindExplained.Why() } ?? false
+            case .made: return x.recipe != nil || !x.does.isEmpty || x.summary != nil
+            case .works: return x.how.map { $0 != WildmindExplained.How() } ?? false
+            case .changed: return !x.changed.isEmpty
+            case .use: return x.use?.says != nil
+            case .from: return !x.from.isEmpty
+            case .ledTo: return !x.ledTo.isEmpty
+            case .tries: return tries(x.tries) != nil
+            }
+        }
+    }
+
+    static func title(_ part: Part, _ x: WildmindExplained) -> String {
+        switch part {
+        case .what: return "What it is"
+        case .why: return "Why \(x.by ?? "they") wanted it"
+        case .made: return x.recipe == nil && x.summary == nil ? "What it does" : "How it is made"
+        case .works: return "Why it works"
+        case .changed: return "What it changed"
+        case .use: return x.placed ? "How often it is built" : "How much it is used"
+        case .from: return "What it came from"
+        case .ledTo: return "What it led to"
+        case .tries: return tries(x.tries) ?? ""
+        }
+    }
+
+    static func detail(_ part: Part, _ x: WildmindExplained) -> String? {
+        switch part {
+        case .why: return x.season.map { "It was \($0)" }
+        case .made: return x.recipe?.takes.map { "\($0.uppercasedFirst) of work" }
+        default: return nil
+        }
     }
 
     // MARK: - Why they wanted it

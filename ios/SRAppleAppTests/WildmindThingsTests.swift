@@ -71,6 +71,16 @@ final class WildmindThingsTests: XCTestCase {
         XCTAssertEqual(WildmindThings.lead(reply).spoken, "Nothing has been invented yet. The first idea is usually a tool.")
     }
 
+    func testOneProblemsSentence() throws {
+        let groups = WildmindThings.groups(try list())
+        let warmth = try XCTUnwrap(groups.first { $0.id == "warmth" })
+        XCTAssertEqual(WildmindThings.lead(warmth).spoken, "They have invented 4 things to keep warm and dry. \(try XCTUnwrap(warmth.problem.why))")
+        let raft = try XCTUnwrap(groups.first { $0.id == "travel" })
+        XCTAssertTrue(WildmindThings.lead(raft).spoken.hasPrefix("They have invented one thing to get about."))
+        let other = WildmindThings.Group(problem: .init(key: "other", label: "Everything else", count: 2), used: [], unmade: [.init(id: "a", name: "A"), .init(id: "b", name: "B")])
+        XCTAssertEqual(WildmindThings.lead(other).spoken, "Everything else: 2 things.")
+    }
+
     func testCredit() throws {
         let reply = try list()
         func credit(_ id: String) throws -> String { WildmindThings.credit(try XCTUnwrap(reply.inventions.first { $0.id == id })) }
@@ -225,6 +235,36 @@ final class WildmindThingsTests: XCTestCase {
         XCTAssertNil(x.use)
         XCTAssertNil(x.need)
         XCTAssertEqual(WildmindThings.lead(x).spoken, "Wren invented the reed basket on day 4.")
+    }
+
+    /// The parts of the page in the order they are read, and none that is empty.
+    func testOnlyThePartsWithSomethingToSay() throws {
+        let line = try page("many_hook_set_line")
+        XCTAssertEqual(WildmindThings.parts(line), [.what, .why, .made, .works, .changed, .use, .from, .tries])
+        XCTAssertEqual(WildmindThings.title(.why, line), "Why Wren wanted it")
+        XCTAssertEqual(WildmindThings.title(.made, line), "How it is made")
+        XCTAssertTrue(WildmindThings.detail(.made, line)?.hasSuffix("of work") == true, WildmindThings.detail(.made, line) ?? "nothing")
+        XCTAssertEqual(WildmindThings.detail(.why, line), "It was spring")
+        XCTAssertEqual(WildmindThings.parts(WildmindExplained(id: "x", name: "X")), [])
+        var bare = WildmindExplained(id: "x", name: "X")
+        bare.why = .init()
+        bare.how = .init()
+        bare.use = .init()
+        bare.does = ["It cuts."]
+        XCTAssertEqual(WildmindThings.parts(bare), [.made], "An empty answer is not a part.")
+        XCTAssertEqual(WildmindThings.title(.made, bare), "What it does")
+        XCTAssertEqual(WildmindThings.title(.why, bare), "Why they wanted it")
+    }
+
+    /// From an older valley the list has all there is, and that is still a page.
+    func testTheShortPage() throws {
+        let reply = try list(older: true)
+        let basket = WildmindThings.explained(try XCTUnwrap(reply.inventions.first { $0.id == "reed_basket" }))
+        let parts = WildmindThings.parts(basket)
+        XCTAssertEqual(parts.first, .what)
+        XCTAssertTrue(parts.contains(.made))
+        XCTAssertEqual(WildmindThings.title(.made, basket), "How it is made")
+        XCTAssertNil(WildmindThings.detail(.made, basket))
     }
 
     // MARK: - The replies

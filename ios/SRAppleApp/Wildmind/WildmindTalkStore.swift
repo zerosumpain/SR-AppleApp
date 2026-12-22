@@ -17,7 +17,8 @@ enum WildmindLoadPhase: Equatable {
     case offline
     /// The site has no such route yet: SR-Main is older than the app (404).
     case notOnSite
-    /// The valley has nobody by that id (chronicle 404 `no-such-person`).
+    /// The valley has nobody, or nothing, by that id (404 `no-such-person`,
+    /// `no-such-invention`).
     case missing
     /// The site refused this phone (a member's, or viewing as one).
     case refused(String)
@@ -30,7 +31,7 @@ enum WildmindLoadPhase: Equatable {
         if let error = error as? SiteError {
             switch error {
             case .expired: return .failed(error.localizedDescription)
-            case .status(404, "no-such-person"): return .missing
+            case .status(404, "no-such-person"), .status(404, "no-such-invention"): return .missing
             default: break
             }
             switch error.status {
@@ -51,8 +52,11 @@ protocol WildmindOwnerReply: Decodable {
 
 extension WildmindChronicle: WildmindOwnerReply {}
 extension WildmindInventions: WildmindOwnerReply {}
+extension WildmindDigest: WildmindOwnerReply {}
+extension WildmindExplainedReply: WildmindOwnerReply {}
 
-/// One owner route, read whole: Chronicle (per person) and Inventions.
+/// One owner route, read whole: Stats, Chronicle (per person), Inventions, and
+/// one invention explained.
 @MainActor
 final class WildmindFeed<Value: WildmindOwnerReply>: ObservableObject {
     @Published private(set) var phase: WildmindLoadPhase = .loading
@@ -114,12 +118,25 @@ final class WildmindFeed<Value: WildmindOwnerReply>: ObservableObject {
 /// answer at once.
 @MainActor
 enum WildmindFeeds {
+    static let stats = WildmindFeed<WildmindDigest>(path: "api/native/wildmind/stats")
     static let inventions = WildmindFeed<WildmindInventions>(path: "api/native/wildmind/inventions")
+    private static var explained: [String: WildmindFeed<WildmindExplainedReply>] = [:]
     private static let chronicleMain = WildmindFeed<WildmindChronicle>(path: "api/native/wildmind/chronicle?id=main")
     private static let chronicleCompanion = WildmindFeed<WildmindChronicle>(path: "api/native/wildmind/chronicle?id=companion")
 
     static func chronicle(_ person: WildmindTalkFilter.Who) -> WildmindFeed<WildmindChronicle> {
         person == .companion ? chronicleCompanion : chronicleMain
+    }
+
+    /// What the list says of one of them, once the list has been read.
+    static func entry(_ id: String) -> WildmindInventionEntry? { inventions.value?.inventions.first { $0.id == id } }
+
+    /// One invention's page. Kept, so going back to one draws it at once.
+    static func invention(_ id: String) -> WildmindFeed<WildmindExplainedReply> {
+        if let feed = explained[id] { return feed }
+        let feed = WildmindFeed<WildmindExplainedReply>(path: "api/native/wildmind/invention?id=\(WildmindLink.cleanId(id) ?? "")")
+        explained[id] = feed
+        return feed
     }
 }
 

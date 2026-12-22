@@ -303,6 +303,42 @@ final class WildmindLineTests: XCTestCase {
         XCTAssertEqual(odd.last?.companion?.figure, "3")
     }
 
+    func testTheAirSaysOnlyWhatIsKnown() {
+        var d = WildmindDigest()
+        XCTAssertNil(WildmindLine.air(d))
+        d.now = .init(season: "autumn", weather: "clear", temperature: 14.2)
+        XCTAssertEqual(WildmindLine.air(d), "Autumn, clear, 14\u{00B0}C")
+        d.valley = .init(day: 4306, clock: "Day 4306, 17:11")
+        XCTAssertEqual(WildmindLine.air(d), "17:11 in autumn, clear, 14\u{00B0}C")
+        d.now = .init(temperature: -3.6)
+        XCTAssertEqual(WildmindLine.air(d), "17:11, -4\u{00B0}C")
+    }
+
+    func testShelvesShowWhatEachHasAndNeverANoughtForNotKnown() {
+        func person(_ id: String, _ name: String, _ left: Double?, _ band: WildmindDigest.Band?, alive: Bool = true) -> WildmindDigest.Person {
+            .init(id: id, name: name, alive: alive, stores: [.init(key: "food", label: "Food", unit: "days", left: left, band: band, held: 55, of: "portions of berries", recent: [3, nil, 2])])
+        }
+        var d = WildmindDigest()
+        d.people = [person("main", "JKai", 0.8, .tight), person("companion", "Wren", nil, nil)]
+        let shelf = WildmindLine.shelves(d)
+        XCTAssertEqual(shelf.map(\.label), ["Food"])
+        XCTAssertNil(shelf[0].note)
+        XCTAssertEqual(shelf[0].stocks.map(\.figure), ["0.8 days", "Not known"])
+        XCTAssertEqual(shelf[0].stocks.map(\.tone), [.bad, .plain])
+        XCTAssertEqual(shelf[0].stocks[0].spoken, "JKai, 0.8 days, 55 portions of berries")
+        XCTAssertEqual(shelf[0].stocks[0].trend, .days([3, 2]))
+        d.people = [person("main", "JKai", 0, .tight, alive: false), person("companion", "Wren", 0, .tight)]
+        XCTAssertEqual(WildmindLine.shelves(d)[0].stocks.map(\.figure), ["None"], "The dead have nothing put by.")
+    }
+
+    func testWaterThatIsAlwaysNearIsNeverAnAlarm() {
+        var d = WildmindDigest()
+        d.people = [.init(id: "main", name: "JKai", stores: [.init(key: "water", label: "Water", unit: "days", left: 0.4, band: .tight, flow: true)])]
+        let shelf = WildmindLine.shelves(d)
+        XCTAssertEqual(shelf.first?.note, "There is always more near")
+        XCTAssertEqual(shelf.first?.stocks.first?.tone, .plain)
+    }
+
     // MARK: - Trends
 
     func testAChartIsBrokenWhereNothingIsKnown() throws {
@@ -333,10 +369,35 @@ final class WildmindLineTests: XCTestCase {
         XCTAssertEqual(WildmindLine.reading(81.4, try trend("qol")), "81")
         XCTAssertEqual(WildmindLine.unit(try trend("sleep")), "Hours a day")
         XCTAssertNil(WildmindLine.unit(try trend("inventions")))
-        XCTAssertEqual(Set(trends.list.map(\.group)), Set(WildmindLine.groups.map(\.key)))
+        XCTAssertEqual(Set(trends.list.map(\.group)), Set(WildmindLine.groups.map(\.id)))
+    }
+
+    /// A finger between two days reads the nearer, and a day nobody knows is
+    /// not known, not nought.
+    func testReadingADayOffTheChart() {
+        let trend = WildmindDigest.Trend(key: "health", label: "Health", unit: "out of 100", group: "body", places: 0,
+                                         people: [.init(id: "main", life: [50, 60], recent: [81, nil, 77])])
+        let trends = WildmindDigest.Trends(life: .init(from: 1, to: 200, days: [1, 101]), recent: .init(from: 198, to: 200, days: [198, 199, 200]), list: [trend])
+        XCTAssertEqual(WildmindLine.nearest(198.4, .recent, trends), 198)
+        XCTAssertEqual(WildmindLine.nearest(9_999, .life, trends), 101)
+        XCTAssertEqual(WildmindLine.value(trend, "main", on: 200, .recent, trends), 77)
+        XCTAssertNil(WildmindLine.value(trend, "main", on: 199, .recent, trends))
+        XCTAssertNil(WildmindLine.value(trend, "companion", on: 200, .recent, trends))
+        XCTAssertEqual(WildmindLine.when(199, trend, .recent, trends), "Out of 100, day 199")
+        XCTAssertEqual(WildmindLine.when(nil, trend, .recent, trends), "Out of 100, days 198 to 200")
+        let count = WildmindDigest.Trend(key: "inventions", label: "Inventions so far", unit: "", group: "making", places: 0, people: [])
+        XCTAssertEqual(WildmindLine.when(nil, count, .life, trends), "Days 1 to 101")
+        XCTAssertNil(WildmindLine.nearest(1, .life, .init(life: .init(from: nil, to: nil, days: []), recent: .init(from: nil, to: nil, days: []), list: [])))
     }
 
     // MARK: - Every life
+
+    func testWhatEndedTheOthers() {
+        var d = WildmindDigest()
+        XCTAssertEqual(WildmindLine.endings(d), [])
+        d.causes = [.init(words: "the cold", n: 22), .init(words: "hunger", n: 11)]
+        XCTAssertEqual(WildmindLine.endings(d), [.init(id: "The cold", n: 22, share: 1), .init(id: "Hunger", n: 11, share: 0.5)])
+    }
 
     func testEveryLifeInWords() throws {
         let d = try digest()

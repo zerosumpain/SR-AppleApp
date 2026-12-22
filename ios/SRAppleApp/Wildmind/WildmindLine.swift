@@ -389,6 +389,58 @@ enum WildmindLine {
         d.valley?.clock.flatMap { WildmindTalkWords.time(of: $0) }.flatMap { $0.contains(":") ? $0 : nil }
     }
 
+    /// "17:11 in autumn, clear, 14\u{00B0}C": what it is like out there. PURE.
+    static func air(_ d: WildmindDigest) -> String? {
+        guard let now = d.now else { return nil }
+        let when = [clock(d), now.season].compactMap { $0 }.joined(separator: " in ")
+        let warm = now.temperature.map { "\(Int($0.rounded()))\u{00B0}C" }
+        let parts = [when.isEmpty ? nil : when, now.weather, warm].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ").uppercasedFirst
+    }
+
+    /// What one of them has of one thing.
+    struct Stock: Equatable, Identifiable {
+        /// main or companion.
+        let id: String
+        let name: String
+        let figure: String
+        let tone: Tone
+        /// "55 portions of berries".
+        let held: String?
+        let trend: LineTrend?
+
+        var spoken: String { [name, figure, held].compactMap { $0 }.joined(separator: ", ") }
+    }
+
+    struct Shelf: Equatable, Identifiable {
+        /// food, water or fuel.
+        let id: String
+        let label: String
+        /// Where being short of it is not the same as being in want of it.
+        let note: String?
+        let stocks: [Stock]
+    }
+
+    /// What each of them has put by, thing by thing. PURE.
+    static func shelves(_ d: WildmindDigest) -> [Shelf] {
+        ["food", "water", "fuel"].compactMap { key in
+            let mine = d.people.filter(\.alive).compactMap { person in person.store(key).map { (person: person, store: $0) } }
+            guard let first = mine.first?.store else { return nil }
+            let stocks = mine.map { one -> Stock in
+                let left = one.store.left
+                let figure = left.map { $0 == 0 ? "None" : amount($0, one.store.unit) } ?? "Not known"
+                return Stock(id: one.person.id, name: one.person.name, figure: figure, tone: first.flow || left == nil ? .plain : tone(one.store.band),
+                             held: held(one.store), trend: trend(one.store.recent))
+            }
+            return Shelf(id: key, label: first.label, note: mine.allSatisfy(\.store.flow) ? "There is always more near" : nil, stocks: stocks)
+        }
+    }
+
+    private static func held(_ store: WildmindDigest.Store) -> String? {
+        guard let held = store.held, held > 0, let of = store.of else { return nil }
+        return "\(number(held)) \(of)"
+    }
+
     // MARK: - Stats: trends
 
     enum Span: String, CaseIterable, Hashable {
@@ -397,8 +449,15 @@ enum WildmindLine {
         var label: String { self == .recent ? "Last 30 days" : "This whole life" }
     }
 
-    static let groups: [(key: String, label: String)] = [
-        ("body", "How they have been"), ("stores", "What they had put by"), ("time", "Where the days went"), ("making", "What they made"),
+    /// The trends, in the order they are read.
+    struct TrendGroup: Equatable, Identifiable {
+        let id: String
+        let label: String
+    }
+
+    static let groups = [
+        TrendGroup(id: "body", label: "How they have been"), TrendGroup(id: "stores", label: "What they had put by"),
+        TrendGroup(id: "time", label: "Where the days went"), TrendGroup(id: "making", label: "What they made"),
     ]
 
     /// A point on a chart. A stretch with nothing known ends one run and
@@ -420,6 +479,25 @@ enum WildmindLine {
             if let value { dots.append(Dot(day: day, value: value, run: run)) } else if dots.last?.run == run { run += 1 }
         }
         return dots
+    }
+
+    /// The day nearest to where a finger is on the chart. PURE.
+    static func nearest(_ day: Double, _ span: Span, _ trends: WildmindDigest.Trends) -> Double? {
+        (span == .life ? trends.life : trends.recent).days.min { abs($0 - day) < abs($1 - day) }
+    }
+
+    /// What one of them read on one of the chart's days; nil when nobody knows.
+    static func value(_ trend: WildmindDigest.Trend, _ who: String, on day: Double, _ span: Span, _ trends: WildmindDigest.Trends) -> Double? {
+        dots(trend, who, span, trends).first { $0.day == day }?.value
+    }
+
+    /// "Out of 100 on day 4,291", or the stretch the chart covers.
+    static func when(_ day: Double?, _ trend: WildmindDigest.Trend, _ span: Span, _ trends: WildmindDigest.Trends) -> String {
+        let days = span == .life ? trends.life : trends.recent
+        let of = unit(trend).map { $0 + ", " } ?? ""
+        if let day { return "\(of)day \(HomeBriefing.grouped(Int(day)))".uppercasedFirst }
+        guard let from = days.days.first, let to = days.days.last else { return of }
+        return "\(of)days \(HomeBriefing.grouped(Int(from))) to \(HomeBriefing.grouped(Int(to)))".uppercasedFirst
     }
 
     /// The figure beside a trend: the last day known.
@@ -453,6 +531,19 @@ enum WildmindLine {
     }
 
     // MARK: - Stats: every life
+
+    /// What ended the lives before this one, as shares of the commonest.
+    struct Ending: Equatable, Identifiable {
+        /// "The cold".
+        let id: String
+        let n: Int
+        let share: Double
+    }
+
+    static func endings(_ d: WildmindDigest) -> [Ending] {
+        let most = Double(d.causes.map(\.n).max() ?? 1)
+        return d.causes.filter { $0.n > 0 }.map { Ending(id: $0.words.uppercasedFirst, n: $0.n, share: Double($0.n) / max(1, most)) }
+    }
 
     /// "JKai died of hunger", "Wren left the valley", "Still going". PURE.
     static func end(_ life: WildmindDigest.Past) -> String {
