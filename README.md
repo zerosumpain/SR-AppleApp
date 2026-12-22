@@ -283,10 +283,45 @@ The **Chat** and **News** tabs are native SwiftUI, not a web view. They read
   base, and all four row actions (save, keep in graph, link in note, commission
   research). A saved story is the same row the desk shows.
 
-Four turns a chat can take are **not** answerable here — a plan approval, a
-dangerous-command confirmation, a clarification, and a credential request. All
-four are desk-shaped. The app names the gate and offers the website rather than
-spinning on a turn that will never resolve.
+Everything jkai stops for is answered here, on the same card in the thread and
+on **Waiting on you**:
+
+| jkai stops for | Answered with |
+| --- | --- |
+| something that sends, changes, deletes, spends or starts a build | **Approve** and Face ID, or **Reject** |
+| a plan | **Approve**, a change to it, or **Reject** |
+| a question | one of its choices, or a reply |
+| a key or a password | a private form and Face ID, or **Reject** |
+
+- **The site checks the Face ID, not only the app.** `Site/Presence.swift` keeps
+  a key in the Secure Enclave that Face ID alone opens, and a yes is signed with
+  it over exactly the thing on the card. Without that signature the site refuses.
+  A no needs nothing, and neither does a plan or a question.
+- **From the lock screen,** Approve opens the app and asks for Face ID at once if
+  the notification showed all of it. If it could not, the card comes first.
+  Reject works where it is.
+- **A key never goes into the thread.** The form (`Keys/KeyForm.swift`) sends it
+  to the site's own store, encrypted, and jkai is told only that there is one.
+
+A kind of stop this build has not heard of still says so and offers the website.
+
+### Waiting on you
+
+One list of everything that is held up until the owner answers
+(`GET /api/native/waiting`), opened from Home, Chat or More whenever there is
+something in it, and from the alert about it.
+
+- **Now** is a turn jkai has stopped in the middle of. **Stopped** is a dropped
+  connection, a workflow that failed or has a question, and a paused build. **When
+  you like** is the workflow doctor's fixes, Daydream's notes and the best few
+  ideas for the site.
+- The site writes the words and says which answers each one takes, and
+  `POST /api/native/waiting/answer` carries one out. So something new to ask is a
+  change to the site and not to the app.
+- A yes that starts a build asks for Face ID over that item, that button and the
+  version that was read. One that has changed since is refused and shown again.
+- What could not be read is named. It never says nothing is waiting when it does
+  not know.
 
 ### On the Watch
 

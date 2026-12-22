@@ -34,6 +34,25 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-22-from-your-phone", when: "December 2026", title: "Say yes from your phone", items: [
+            WhatsNewItem(icon: "paintpalette", title: "Five new looks",
+                         detail: "Unless you've picked your own colours, the app now follows the sun, from first light to moonlight. Settings → Colours has Posters, Ember, Aurora and Signal too, and every palette you already had is easier to read."),
+            WhatsNewItem(icon: "faceid", title: "Approve with Face ID",
+                         detail: "When jkai wants to send or change something, the card shows everything it'll do. Say yes in the app or from the lock screen, with Face ID. It no longer asks before looking something up.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "tray.full", title: "Waiting on you",
+                         detail: "Approvals, plans, questions, stopped workflows, paused builds and ideas are in one list, and you answer them there. Home tells you when something is held up.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "key.fill", title: "Keys and sign-ins",
+                         detail: "When jkai needs a key, or a connection wants its password again, you get a private form in the app. The key goes to the site's safe store and never into the chat.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "hammer", title: "Start a build",
+                         detail: "Ask jkai for a change to the site, read the whole brief and what it may spend, then start it with Face ID.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "leaf", title: "Wildmind, up close",
+                         detail: "How JKai and Wren are doing, their figures, and everything they've invented with how each one works. You're told if either of them dies, and about a discovery no more than once a day.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-22-one-line-everywhere", when: "December 2026", title: "Every page like Home", items: [
             WhatsNewItem(icon: "text.line.first.and.arrowtriangle.forward", title: "Each page starts with the answer",
                          detail: "Family says who's out and where, Games says whose move it is and More says what's waiting for you. Below that, one line runs down through the rest. Tap whatever you want on it."),
