@@ -123,8 +123,10 @@ struct ReadinessDial: View {
 
 private extension ActivityRingsStore.Ring {
     /// Move in its own hue, Exercise in Health's, Stand in Trips' blue — the
-    /// Watch's red, green and cyan, in the reader's palette.
+    /// Watch's red, green and cyan, in the reader's palette. Where features are
+    /// grey, the look has three colours of its own for them.
     var tint: Color {
+        if SRPaint.current.isGrey { return SRPaint.current.rings[key == "move" ? 0 : key == "exercise" ? 1 : 2] }
         switch key {
         case "move": return SR.Hue.move.onPage
         case "exercise": return SR.Hue.health.onPage
