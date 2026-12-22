@@ -40,7 +40,10 @@ final class HomeNavigationTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.openHub(), "More did not open the More apps page")
         XCTAssertTrue(app.tray.exists, "no tray on More")
-        XCTAssertTrue(app.trayButton("More").isSelected, "More is not lit on More")
+        // Waited for: while More slides in, the page beneath still has its own
+        // tray, where More is not lit, and one look can land on that one.
+        let lit = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: app.trayButton("More"))
+        XCTAssertEqual(XCTWaiter().wait(for: [lit], timeout: 10), .completed, "More is not lit on More")
         // Settings is one of the big four: a 2x2 square.
         let settings = app.descendants(matching: .any)["open-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
