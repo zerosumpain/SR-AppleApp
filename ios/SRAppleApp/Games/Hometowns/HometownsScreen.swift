@@ -921,7 +921,7 @@ struct HometownsPausedBanner: View {
         HStack(spacing: 10) {
             Image(systemName: "moon.zzz.fill")
                 .font(SR.Text.title(17))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(SR.accentInk))
                 .accessibilityHidden(true)

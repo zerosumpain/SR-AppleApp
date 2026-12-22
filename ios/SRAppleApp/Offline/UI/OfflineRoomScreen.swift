@@ -143,7 +143,7 @@ struct OfflineRadar: View {
                 .shadow(color: SR.accent.opacity(0.35), radius: 10, x: 0, y: 4)
             Image(systemName: "antenna.radiowaves.left.and.right")
                 .font(.system(size: size * 0.15, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: active && !reduceMotion)
         }
         .frame(width: size, height: size)
@@ -818,7 +818,7 @@ struct OfflineConnectionCard: View {
                 HStack(spacing: 10) {
                     Image(systemName: symbol)
                         .font(SR.Text.title(16))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(statusTone))
                         .accessibilityHidden(true)

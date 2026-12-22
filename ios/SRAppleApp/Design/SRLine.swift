@@ -692,8 +692,10 @@ struct SRSpanLine: View {
             switch span.above {
             case .none: break
             case .solid:
+                // A point past the middle: two lengths that only meet there
+                // leave a hairline in a row with no mark over the join.
                 solid.move(to: CGPoint(x: x, y: 0))
-                solid.addLine(to: CGPoint(x: x, y: y))
+                solid.addLine(to: CGPoint(x: x, y: span.below == .solid ? y + 1 : y))
             case .dotted where passing: break
             case .dotted:
                 // Half a gap in from the edge, as the row above starts its own.

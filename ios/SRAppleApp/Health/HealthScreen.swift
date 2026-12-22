@@ -176,7 +176,7 @@ struct HealthScreen: View {
                                     timeline: heart.timeline, failed: heart.failed)
                     ForEach(stops.day) { figure($0) }
                 }
-                .srPoster(1)
+                .srPoster(1, room: 14, foot: 8)
                 VStack(alignment: .leading, spacing: 0) {
                     if owner { ways((stops.night + stops.day).map(\.kind)) }
                     family

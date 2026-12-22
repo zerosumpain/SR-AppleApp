@@ -348,7 +348,7 @@ struct DrawGuessRoleBadge: View {
     var body: some View {
         Image(systemName: icon)
             .font(SR.Text.title(20))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.on(tone))
             .frame(width: 46, height: 46)
             .background(Circle().fill(tone))
             .accessibilityHidden(true)
@@ -1267,7 +1267,7 @@ struct DrawGuessRevealCard: View {
             } else {
                 Image(systemName: "pencil.tip")
                     .font(SR.Text.title())
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.on(tone))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(tone))
                     .accessibilityHidden(true)

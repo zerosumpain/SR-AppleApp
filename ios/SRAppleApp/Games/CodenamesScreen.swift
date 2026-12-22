@@ -252,7 +252,7 @@ struct CodenamesLobbyPanel: View {
                 .tracking(1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .foregroundStyle(picked ? Color.white : tone)
+                .foregroundStyle(picked ? SR.on(tone) : tone)
                 .frame(maxWidth: .infinity, minHeight: SR.tapTarget)
                 .background(Capsule().fill(picked ? tone : Color.clear))
                 .overlay(Capsule().strokeBorder(tone.opacity(picked ? 0 : 0.6), lineWidth: 1.5))

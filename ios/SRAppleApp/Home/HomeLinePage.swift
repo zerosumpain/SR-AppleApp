@@ -67,6 +67,7 @@ struct HomeLinePage: View {
         // Under the day, so it waits for the day: anything drawn before the
         // boards have answered would be pushed down as they do.
         let body = settled ? HomeBody.stops(HomeFacts.body(tail, health: health, facts: facts), shows: shows) : []
+        let drawn = settled || !stops.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
@@ -77,10 +78,10 @@ struct HomeLinePage: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .srPoster(0)
+            .srPoster(0, foot: hasFamily ? 12 : 0)
             HomeStopList(stops: stops, settled: settled, faces: FamilyFaces(view: view), open: open)
                 .padding(.top, hasFamily ? 0 : 20)
-                .srPoster(1)
+                .srPoster(1, room: drawn ? 8 : 0, foot: drawn ? 8 : 0)
             if !body.isEmpty {
                 HomeBodyList(stops: body, open: openBody)
                     .srPoster(2)

@@ -90,6 +90,10 @@ enum SR {
     /// Error, lifted for the band.
     static var errorOnDark: Color { SRPaint.current.errorOnDark }
 
+    /// Type on a fill that may be one of the tokens above, which take the
+    /// page's own colour, or a game's own fixed one, made to carry white.
+    static func on(_ fill: Color) -> Color { SRPaint.current.means(fill) ? paper : .white }
+
     /// A card's border.
     static var line: Color { SRPaint.current.line }
     /// A rule between rows.

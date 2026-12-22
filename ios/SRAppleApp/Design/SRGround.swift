@@ -168,9 +168,12 @@ extension View {
     /// not there today leaves its number unused, so the ones around it still
     /// differ. The section must run the full width of the page, inside `srLine`.
     ///
-    /// `room` is what a section of cards needs above them there, so the first
-    /// does not touch the poster's edge. Words have room enough already.
-    func srPoster(_ index: Int, room: CGFloat = 0) -> some View { modifier(SRPosterSection(index: index, room: room)) }
+    /// `room` is what it needs above it there and `foot` below, so nothing
+    /// touches the poster's edge. A heading brings its own. Both zero for a
+    /// section with nothing in it, which is then no poster at all.
+    func srPoster(_ index: Int, room: CGFloat = 0, foot: CGFloat = 0) -> some View {
+        modifier(SRPosterSection(index: index, room: room, foot: foot))
+    }
 
     /// The posters behind a page whose line is only the top of it (Games,
     /// More), on the stack that holds the line and the rest. Elsewhere `srLine`
@@ -186,6 +189,7 @@ extension View {
 private struct SRPosterSection: ViewModifier {
     let index: Int
     let room: CGFloat
+    let foot: CGFloat
     @Environment(\.srPage) private var page
     @Environment(\.colorScheme) private var scheme
 
@@ -193,6 +197,7 @@ private struct SRPosterSection: ViewModifier {
         if let page, let poster = SRPaint.current.poster(index, on: page, dark: scheme == .dark) {
             content
                 .padding(.top, room)
+                .padding(.bottom, foot)
                 .modifier(SRPosterColours(poster: poster))
                 .transformAnchorPreference(key: SRLineAnchors.self, value: .topLeading) { points, top in
                     points.append(.init(anchor: top, poster: poster))

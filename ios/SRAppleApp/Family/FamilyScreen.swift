@@ -155,9 +155,9 @@ struct FamilyScreen: View {
                     }
                     .srPoster(0)
                     VStack(alignment: .leading, spacing: 0) { here(view) }
-                        .srPoster(1)
+                        .srPoster(1, room: 14, foot: 6)
                     VStack(alignment: .leading, spacing: 0) { next(view) }
-                        .srPoster(2)
+                        .srPoster(2, foot: hasNext ? 14 : 0)
                     VStack(alignment: .leading, spacing: 0) { dayAndNote(view, colours: colours) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .srPoster(3)
@@ -206,6 +206,10 @@ struct FamilyScreen: View {
             FamilyNextStops(forecast: f, me: view.people.first(where: \.isSelf)?.subject, faces: FamilyFaces(view: view))
         }
         if !gifts.gifts.isEmpty { RouteGiftStops(store: gifts) }
+    }
+
+    private var hasNext: Bool {
+        forecast.forecast.map { FamilyNextStops.hasContent($0) } == true || !gifts.gifts.isEmpty
     }
 
     /// Each person's day as a ridge (how far from home, when), and what this

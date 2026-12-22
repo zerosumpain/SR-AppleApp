@@ -218,7 +218,7 @@ struct CarProCareerView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: icon)
                     .font(SR.Text.title(18))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.on(tint))
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(tint))
                     .accessibilityHidden(true)

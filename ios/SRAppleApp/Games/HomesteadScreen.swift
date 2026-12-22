@@ -199,7 +199,7 @@ struct HomesteadHowToPlay: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.on(tint))
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(tint))
                 .accessibilityHidden(true)
@@ -373,7 +373,7 @@ struct HomesteadPlaying: View {
         if let refusal = store.refusal {
             Label(refusal, systemImage: "exclamationmark.circle")
                 .font(SR.Text.bodyMedium(15))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(Capsule().fill(SR.error.opacity(0.94)))
@@ -1069,7 +1069,7 @@ struct HomesteadActionBar: View {
         }
         .frame(maxWidth: .infinity, minHeight: 60)
         .padding(.vertical, 4)
-        .foregroundStyle(picked ? Color.white : SR.ink)
+        .foregroundStyle(picked ? SR.paper : SR.ink)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(picked ? SR.accent : SR.surface.opacity(0.85))
@@ -2020,7 +2020,7 @@ struct HomesteadLogList: View {
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: entry.symbol)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.on(tint))
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(tint))
                 .accessibilityHidden(true)
@@ -2117,7 +2117,7 @@ struct HomesteadFinished: View {
                 if iWon {
                     Image(systemName: "crown.fill")
                         .font(.system(size: 36, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                 } else {
                     HomesteadPieceIcon(piece: .town, colour: colour, side: 50)
                 }
