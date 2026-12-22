@@ -35,11 +35,7 @@ final class ColoursUITests: XCTestCase {
         ocean.tap()
         expectation(for: picked, evaluatedWith: ocean)
         waitForExpectations(timeout: 5)
-        // Any of the wheels will do. One swipe in a sheet of this height can
-        // carry the first, the family's, up under the title.
-        let wheels = any.matching(NSPredicate(format: "identifier BEGINSWITH 'colours-hue-'"))
-        for _ in 0..<6 where wheels.count == 0 { app.swipeUp() }
-        XCTAssertGreaterThan(wheels.count, 0, "no colour wheels under the palettes")
+        XCTAssertTrue(app.scrollDown(to: any["colours-hue-family"].firstMatch), "no colour wheel for the family")
 
         any["colours-done"].firstMatch.tap()
         XCTAssertTrue(app.tray.waitForExistence(timeout: 10), "the app did not come back after the palette changed")
