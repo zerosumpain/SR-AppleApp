@@ -75,9 +75,9 @@ no category was ever registered, so no alert had a button anywhere. Now:
   read on the website. It is owner-only, like every inbox call, because a
   notification can outlive the access that raised it. If the request fails,
   nothing changes, so the badge never drops against a server that disagrees.
-- **Lapsed connections get no buttons.** The only fix is re-authorising in a
-  browser, which a wrist cannot do, and clearing one would hide the only alert
-  that means something has stopped working.
+- **Lapsed connections get no buttons.** The fix is a sign-in in a browser or a
+  password typed into the app, and a wrist can do neither. Clearing one would
+  hide the only alert that means something has stopped working.
 - **One button opens the app: Approve on a confirmation.** The site takes that
   yes only with a signature Face ID opened (`Site/Presence.swift`), and iOS
   asks for Face ID only in the app. Pressed on the wrist it opens the Watch app

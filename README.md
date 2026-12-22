@@ -302,6 +302,7 @@ on **Waiting on you**:
   Reject works where it is.
 - **A key never goes into the thread.** The form (`Keys/KeyForm.swift`) sends it
   to the site's own store, encrypted, and jkai is told only that there is one.
+  The same form puts a dropped connection right, where a typed password can.
 
 A kind of stop this build has not heard of still says so and offers the website.
 

@@ -184,6 +184,20 @@ final class AlertActionsTests: XCTestCase {
         }
     }
 
+    func testATapOnAKeyRequestOpensItsForm() throws {
+        // Worn with no buttons of its own: a key cannot be typed into one.
+        var info: [AnyHashable: Any] = [
+            "id": "a1", "category": "chat", "url": "/jkai?c=conv-1", "gate": "secret", "jobId": "job-1", "requestId": "r-1", "conversationId": "conv-1",
+        ]
+        let tap = { AlertActions.outcome(action: UNNotificationDefaultActionIdentifier, categoryIdentifier: AlertActions.alertCategory, userInfo: $0) }
+        XCTAssertEqual(tap(info), .key(try XCTUnwrap(KeyLink(userInfo: info))))
+        XCTAssertEqual(AlertActions.outcome(action: AlertActions.read, categoryIdentifier: AlertActions.alertCategory, userInfo: info), .read(id: "a1"))
+        // A phone that hides details is sent only the thread, which has the card.
+        info["gate"] = nil
+        info["requestId"] = nil
+        XCTAssertEqual(tap(info), .open(category: "chat"))
+    }
+
     func testATapOnAGateStillOpensChat() {
         let outcome = AlertActions.outcome(action: UNNotificationDefaultActionIdentifier, categoryIdentifier: AlertActions.confirmCategory, userInfo: confirmInfo)
         XCTAssertEqual(outcome, .open(category: "chat"))

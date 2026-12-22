@@ -113,6 +113,16 @@ enum SRDemo {
         #endif
     }
 
+    /// `-SRDemoKeys` as well: Apple has turned down the calendar password, so
+    /// the showcase can photograph a connection put right in the private form.
+    static var isKeysShot: Bool {
+        #if DEBUG
+        return isShowcase && ProcessInfo.processInfo.arguments.contains("-SRDemoKeys")
+        #else
+        return false
+        #endif
+    }
+
     /// What demo mode may use: everything, as the owner, unless a member.
     static var access: AppAccess {
         isMember ? AppAccess(family: true, games: true) : .everything
@@ -272,6 +282,8 @@ enum SRDemoFixtures {
             // the list of what is waiting has no thread to play it in.
             return SRDemoSession.shared.answerCard(jobId: query["jobId"] ?? "", body: body, clock: clock)
                 ?? WaitingDemo.shared.acknowledge(jobId: query["jobId"] ?? "")
+        case ("POST", "api/native/keys"):
+            return SRDemoSession.shared.answerKey(body: body, clock: clock)
         case ("GET", "api/workflows/orchestrator/chat/stream"):
             return SRDemoSession.shared.stream(jobId: query["jobId"] ?? "")
         case ("DELETE", "api/native/account"):

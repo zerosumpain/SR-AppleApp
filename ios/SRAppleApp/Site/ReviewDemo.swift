@@ -163,8 +163,10 @@ final class SRDemoSession: @unchecked Sendable {
     private var sent: [String: [String]] = [:]
     /// Replies waiting to be streamed, by job id.
     private var replies: [String: String] = [:]
-    /// Turns stopped at an approval, by job id: their thread, what they ask, and nil until answered.
+    /// Turns stopped at a card, by job id: their thread, what they ask, and nil until answered.
     private var cards: [String: (conversation: String, ask: DemoAsk, answer: String?)] = [:]
+    /// Connections put right in this demo.
+    private var repaired: Set<String> = []
     private var turns = 0
     private var tasks: FamilyTasksBoard?
     private var newTasks = 0
@@ -174,6 +176,7 @@ final class SRDemoSession: @unchecked Sendable {
         sent = [:]
         replies = [:]
         cards = [:]
+        repaired = []
         turns = 0
         tasks = nil
         newTasks = 0
@@ -216,7 +219,7 @@ final class SRDemoSession: @unchecked Sendable {
         let card = cards[jobId]
         lock.unlock()
         if let card, card.answer == nil {
-            return Self.events([["type": "connected"], ["type": "status", "text": card.ask.doing], card.ask.card], from: 1)
+            return Self.events([["type": "connected"], ["type": "status", "text": card.ask.doing], card.ask.card(jobId: jobId)], from: 1)
         }
         guard let reply else { return nil }
 
@@ -235,40 +238,81 @@ final class SRDemoSession: @unchecked Sendable {
     func answerCard(jobId: String, body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
         let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         guard let decision = fields["decision"] as? String else { return nil }
-        lock.lock(); defer { lock.unlock() }
-        guard let card = cards[jobId], card.answer == nil else { return nil }
-        let reply = decision == "approved" ? card.ask.yes : card.ask.no
-        cards[jobId] = (card.conversation, card.ask, decision)
-        replies[jobId] = reply
-        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
-        return #"{"ok":true}"#
+        return settle(jobId, key: false, decision, yes: decision == "approved", clock) ? #"{"ok":true}"# : nil
     }
 
-    /// The two things the demo's jkai will not do without a yes, as the site
-    /// words them.
+    /// The card is answered, and what jkai says next is ready to stream. A key
+    /// is answered with its form and nothing else, as on the site.
+    private func settle(_ jobId: String, key: Bool, _ answer: String, yes: Bool, _ clock: SRDemoFixtures.DemoClock) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let card = cards[jobId], (card.ask == .key) == key, card.answer == nil else { return false }
+        cards[jobId] = (card.conversation, card.ask, answer)
+        let reply = yes ? card.ask.yes : card.ask.no
+        replies[jobId] = reply
+        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
+        return true
+    }
+
+    // MARK: Keys
+
+    /// `POST api/native/keys`: a private form saved, or turned down. What was
+    /// typed is not read, let alone kept.
+    func answerKey(body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if let connection = fields["connection"] as? String {
+            lock.lock(); defer { lock.unlock() }
+            repaired.insert(connection)
+            return #"{"ok":true,"text":"Apple accepted it. Your 4 calendars are back."}"#
+        }
+        let no = fields["refuse"] as? Bool == true
+        guard settle(fields["jobId"] as? String ?? "", key: true, no ? "refused" : "stored", yes: !no, clock) else { return nil }
+        return no ? #"{"ok":true,"text":"Turned down. jkai is carrying on without it."}"#
+            : #"{"ok":true,"text":"Saved. jkai is carrying on."}"#
+    }
+
+    func isRepaired(_ connection: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return repaired.contains(connection)
+    }
+
+    /// What the demo's jkai stops for, as the site words it: two things it will
+    /// not do without a yes, and one it has no key for.
     private enum DemoAsk {
-        case email, build
+        case email, build, key
 
         static func about(_ message: String) -> DemoAsk? {
             let text = message.lowercased()
-            return text.contains("email") ? .email : text.contains("build") ? .build : nil
+            if text.contains("email") { return .email }
+            // Before the tides: a page about them is a build.
+            if text.contains("build") { return .build }
+            return text.contains("tide") ? .key : nil
         }
 
-        var doing: String { self == .email ? "Writing the email" : "Pricing the build" }
+        var doing: String {
+            switch self {
+            case .email: return "Writing the email"
+            case .build: return "Pricing the build"
+            case .key: return "Looking up the tides"
+            }
+        }
 
         var yes: String {
-            self == .email
-                ? "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
-                : "Started. I'll say here when there's a preview to look at.\n\n*(Demo mode: nothing was started.)*"
+            switch self {
+            case .email: return "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
+            case .build: return "Started. I'll say here when there's a preview to look at.\n\n*(Demo mode: nothing was started.)*"
+            case .key: return "High water on Saturday is at 10:42 and again at 23:05. The beach is at its widest just before five.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
+            }
         }
 
         var no: String {
-            self == .email
-                ? "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
-                : "Not started. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was started.)*"
+            switch self {
+            case .email: return "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
+            case .build: return "Not started. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was started.)*"
+            case .key: return "No problem. I have no tide times without it, so check a harbour board before you set off.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
+            }
         }
 
-        var card: [String: Any] {
+        func card(jobId: String) -> [String: Any] {
             switch self {
             case .email:
                 return Self.confirm("demo-card", "Send email to robin@example.com?", "Send this email?", [
@@ -285,6 +329,21 @@ final class SRDemoSession: @unchecked Sendable {
                     ("Spend", "up to 25 rounds, 2 hours, $2"),
                     ("Quota now", "ChatGPT 34% of the 5-hour window, 12% of the week"),
                 ], note: "It never goes live by itself.")
+            case .key:
+                // As SR-Main writes one (`formForRequest`).
+                return [
+                    "type": "secret_request", "requestId": "demo-key", "provider": "custom", "title": "Tide tables",
+                    "form": [
+                        "id": "demo-key", "jobId": jobId, "requestId": "demo-key", "title": "Key for Tide tables",
+                        "why": "I can look up high water at Whitby on Saturday, but the tide service wants a key first. A free one is enough.",
+                        "fields": [
+                            ["name": "api_key", "label": "API key", "secret": true, "hint": "On your account page, under API keys."],
+                            ["name": "bind:host", "label": "Only ever send it to", "secret": false, "value": "api.example.com",
+                             "hint": "Check this is the service's own address. The key cannot go anywhere else."],
+                        ],
+                        "note": "jkai can use it to read at the address below, and never sees it.",
+                    ],
+                ]
             }
         }
 

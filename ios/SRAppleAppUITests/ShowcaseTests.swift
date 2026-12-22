@@ -918,6 +918,72 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Chat, something waiting")
     }
 
+    // MARK: - Keys
+
+    /// jkai stops for a key, it is typed into the private form and the turn
+    /// carries on. Then a calendar password, put right from Settings.
+    @MainActor func testShowcaseKeyForm() {
+        let app = launch(["-SRDemoKeys"])
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("When is high tide on Saturday?")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "key-ask-open"))
+        attach(app, "Showcase — Key, jkai asks")
+
+        app.buttons["key-ask-open"].tap()
+        let key = app.secureTextFields["key-form-api_key"]
+        settle(app, on: key)
+        attach(app, "Showcase — Key, private form")
+        guard key.exists else { return soft(false, "no box for the key") }
+        soft(!app.buttons["key-form-save"].isEnabled, "Save is offered with nothing typed")
+        key.tap()
+        key.typeText("demo-key-0000")
+        settle(app)
+        attach(app, "Showcase — Key, typed")
+        app.buttons["key-form-save"].tap()
+        settle(app, on: byId(app, "key-form-said"))
+        attach(app, "Showcase — Key, saved")
+        app.buttons["key-form-done"].tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "10:42")).firstMatch
+        settle(app, on: answer)
+        soft(answer.exists, "the turn did not carry on")
+        soft(!byId(app, "key-ask-card").exists, "the card is still up")
+        attach(app, "Showcase — Key, jkai carries on")
+
+        // Larger text, straight to the connection.
+        let large = launch(["-SRDemoKeys", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        soft(large.openSettings(), "no way into Settings")
+        let connections = large.buttons["settings-connections"]
+        guard connections.waitForExistence(timeout: 10) else { return soft(false, "no Connections row in Settings") }
+        connections.tap()
+        let fix = large.buttons["connection-fix-integration:apple-calendar:3"]
+        settle(large, on: fix)
+        attach(large, "Showcase — Key, a dropped connection")
+        guard scroll(large, to: fix) else { return soft(false, "no Fix for the calendar") }
+        fix.tap()
+        let password = large.secureTextFields["key-form-password"]
+        settle(large, on: password)
+        attach(large, "Showcase — Key, calendar form")
+        guard scroll(large, to: password) else { return soft(false, "no box for the password") }
+        password.tap()
+        password.typeText("abcd-efgh-ijkl-mnop")
+        settle(large)
+        attach(large, "Showcase — Key, calendar typed")
+        large.buttons["key-form-save"].tap()
+        settle(large, on: byId(large, "key-form-said"))
+        attach(large, "Showcase — Key, calendar back")
+        large.buttons["key-form-done"].tap()
+        settle(large, on: byId(large, "connection-gmail:2"))
+        soft(!fix.exists, "the calendar is still listed")
+        attach(large, "Showcase — Key, one connection left")
+    }
+
     // MARK: - News
 
     @MainActor func testShowcaseNewsList() {

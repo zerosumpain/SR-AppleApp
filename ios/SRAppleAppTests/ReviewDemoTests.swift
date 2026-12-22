@@ -104,6 +104,36 @@ final class ReviewDemoTests: XCTestCase {
         }
     }
 
+    /// A turn that stops for a key: the form it sends, the answer it takes, and
+    /// what was typed in none of what the demo keeps or says.
+    func testAKeyTypedInTheDemoIsKeptNowhere() async throws {
+        ReviewDemo.shared.enter()
+        struct Started: Decodable { let jobId: String }
+        let turn = Data(#"{"message":"When is high tide?","conversationId":"demo-thread-new"}"#.utf8)
+        let job = try JSONDecoder().decode(Started.self, from: try await SiteClient.shared.post("api/workflows/orchestrator/chat", body: turn)).jobId
+
+        let stopped = try XCTUnwrap(SRDemoSession.shared.stream(jobId: job))
+        let frame = try XCTUnwrap(stopped.components(separatedBy: "data: ").last)
+        let ask = try XCTUnwrap(KeyAsk(frame: try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any])))
+        XCTAssertEqual(ask.subject, "\(job):demo-key")
+
+        let proof = try await Presence.shared.prove(KeyAsk.signedAs, try XCTUnwrap(ask.subject), reason: ask.title)
+        let said = try await KeyPost.send(.saving(ask, ["api_key": "PLANTED"], proof))
+        XCTAssertEqual(said, "Saved. jkai is carrying on.")
+        let after = try XCTUnwrap(SRDemoSession.shared.stream(jobId: job))
+        XCTAssertTrue(after.contains("High"))
+        for words in [stopped, after, said] + SRDemoSession.shared.sentMessages(conversation: "demo-thread-new") {
+            XCTAssertFalse(words.contains("PLANTED"))
+        }
+        XCTAssertTrue(Recorder.paths.isEmpty, "nothing of it left the phone")
+
+        // Once is once.
+        do {
+            _ = try await KeyPost.send(.refusing(ask))
+            XCTFail("answered twice")
+        } catch {}
+    }
+
     func testSigningOutOrDeletingTheAccountInTheDemoJustLeavesIt() async throws {
         ReviewDemo.shared.enter()
         // Settings → Delete account ends with the site's DELETE and a sign-out.

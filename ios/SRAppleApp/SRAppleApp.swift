@@ -354,6 +354,10 @@ import Combine
             Self.pending.approve = link
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
+        case .key(let link):
+            Self.pending.key = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
         case .familyReply(let messageId, let body):
             await Self.replyToFamily(messageId, body)
             return
@@ -520,6 +524,8 @@ import Combine
     var approve: ApproveLink?
     /// What is waiting on the owner, from a tapped "Autopilot needs you".
     var waiting: WaitingRef?
+    /// "jkai needs a key", tapped.
+    var key: KeyLink?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
     var openAlerts = false
@@ -568,6 +574,13 @@ import Combine
         if let waiting {
             router.openWaiting(waiting, fresh: true)
             self.waiting = nil
+            tab = nil
+        }
+        if let key {
+            router.keyTapped = key
+            // A turn with no thread has its card on the list of what is waiting.
+            if let thread = key.conversationId { router.openThread(thread) } else { router.openWaiting(fresh: true) }
+            self.key = nil
             tab = nil
         }
         if let chatThread {

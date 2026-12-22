@@ -570,6 +570,8 @@ struct ChatScreen: View {
     @State private var deskOpen = false
     @State private var deskFocus: String?
     @State private var deskVisibility = DeskVisibility()
+    /// The private form, while it is up.
+    @State private var keyForm: KeyAsk?
 
     init(conversation: Conversation, opening: String? = nil) {
         self.conversation = conversation
@@ -620,6 +622,7 @@ struct ChatScreen: View {
             }
             .srGround(.quiet)
             .scrollDismissesKeyboard(.interactively)
+            .srKeyForm($keyForm, store: store)
             // A swipe in from the RIGHT edge opens the desk. The left edge is
             // the system's swipe-back and stays that way.
             .overlay(alignment: .trailing) {
@@ -866,7 +869,7 @@ struct ChatScreen: View {
     }
 
     /// What hangs off the last turn.
-    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify, approval }
+    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify, approval, key }
 
     private var waiting: [Waiting] {
         var out: [Waiting] = []
@@ -878,6 +881,7 @@ struct ChatScreen: View {
         if store.plan != nil { out.append(.plan) }
         if store.clarify != nil { out.append(.clarify) }
         if store.approval != nil { out.append(.approval) }
+        if store.keyAsk != nil { out.append(.key) }
         return out
     }
 
@@ -912,6 +916,15 @@ struct ChatScreen: View {
                 ApprovalCard(gate: approval, answering: store.answering) { yes in
                     atBottom = true
                     Task { await store.answerApproval(yes) }
+                }
+            }
+        case .key:
+            if let ask = store.keyAsk {
+                KeyAskCard(ask: ask, answering: store.answering) {
+                    keyForm = ask
+                } reject: {
+                    atBottom = true
+                    Task { await store.rejectKey() }
                 }
             }
         }
@@ -1105,7 +1118,7 @@ struct ChatScreen: View {
     /// A thread with nothing in it yet, and nothing on its way.
     private var showsStarters: Bool {
         store.messages.isEmpty && !store.loading && !store.sending
-            && store.blocked == nil && store.plan == nil && store.clarify == nil && store.approval == nil
+            && store.blocked == nil && store.plan == nil && store.clarify == nil && store.approval == nil && store.keyAsk == nil
     }
 
     // MARK: - Voice
