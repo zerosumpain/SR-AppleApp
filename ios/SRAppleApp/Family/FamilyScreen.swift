@@ -42,6 +42,9 @@ struct FamilyScreen: View {
     @State private var mapExpanded = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var camera: MapCameraPosition = .automatic
+    /// Where the map was last moved to by hand; nil while it is framed on the
+    /// family. The full-screen map opens there.
+    @State private var looking: MKCoordinateRegion?
     /// Today's lines on the map. Off on arrival, not remembered.
     @State private var showTracks = false
     /// The top of the page: the Orbit (how far, which way) or the map
@@ -205,7 +208,11 @@ struct FamilyScreen: View {
 
     /// The map, as it was before the Orbit: pinned, pannable, expandable.
     private func mapPanel(_ view: HouseholdView, focus: [CLLocationCoordinate2D]?) -> some View {
-        FamilyMapCanvas(people: view.people, interactive: true, showTrails: showTracks, focus: focus, camera: $camera)
+        // Read here, not in the cover: one that only the cover reads can be
+        // out of date in it.
+        let from = looking
+        return FamilyMapCanvas(people: view.people, interactive: true, showTrails: showTracks, focus: focus,
+                               moved: { looking = $0 }, camera: $camera)
             // Two thirds of what it was: the people and their moves
             // below are the page now, the map is where.
             .frame(height: 260)
@@ -222,7 +229,7 @@ struct FamilyScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("family-map")
             .fullScreenCover(isPresented: $mapExpanded) {
-                FamilyFullMap(people: view.people, focus: focus, showTracks: $showTracks, camera: $camera) {
+                FamilyFullMap(people: view.people, focus: focus, from: from, showTracks: $showTracks) {
                     mapExpanded = false
                 }
             }
@@ -320,13 +327,17 @@ struct FamilyMapExpandButton: View {
     }
 }
 
-/// The family map, full screen: the same camera, the same tracks switch.
+/// The family map, full screen: it opens on what the small one was showing,
+/// with the same tracks switch.
 struct FamilyFullMap: View {
     let people: [FamilyPerson]
     var focus: [CLLocationCoordinate2D]? = nil
+    /// Where the small map had been moved to by hand, if it had.
+    var from: MKCoordinateRegion? = nil
     @Binding var showTracks: Bool
-    @Binding var camera: MapCameraPosition
     let close: () -> Void
+    /// Its own: a map cannot follow another's once a finger has moved it.
+    @State private var camera: MapCameraPosition = .automatic
     /// Its own copy of the switch. A full-screen cover is presented outside
     /// the tab's hierarchy and does not reliably redraw when the tab's state
     /// changes, so the tracks button here flipped the tab's flag and the map
@@ -335,7 +346,7 @@ struct FamilyFullMap: View {
 
     var body: some View {
         ZStack {
-            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, camera: $camera)
+            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, opening: from, camera: $camera)
                 .ignoresSafeArea()
             // The buttons INSIDE the safe area: laid over a map that ignores
             // it, the top corner sat under the status bar and took no taps.

@@ -396,7 +396,16 @@ final class ShowcaseTests: XCTestCase {
         } else {
             soft(false, "no expand button on the map")
         }
+        // Dragged away, then the Orbit and back: a new map, on the family. It
+        // opened on the whole of America, every pin in one spot or off it.
+        byId(app, "family-map").swipeLeft()
         soft(app.selectFamilyTop("Orbit"), "no Orbit switch on Family")
+        app.selectFamilyTop("Map")
+        settle(app, on: byId(app, "family-pin-robin"), seconds: 2)
+        let robin = byId(app, "family-pin-robin"), kit = byId(app, "family-pin-kit")
+        soft(robin.exists && kit.exists && robin.frame.midY - kit.frame.midY > 60, "the map did not come back to the family")
+        attach(app, "Showcase — Family, map after a drag")
+        app.selectFamilyTop("Orbit")
 
         // A pile opens its people below at a tap — for three seconds — and
         // then Sam's card is a link. No settling in between: it folds.

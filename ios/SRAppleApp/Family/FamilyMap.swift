@@ -18,7 +18,16 @@ struct FamilyMapCanvas: View {
     /// A place chosen on the strip above the map: frame these points instead
     /// of everyone, and keep them framed as people move. Nil: everyone.
     var focus: [CLLocationCoordinate2D]? = nil
+    /// Where to open instead, and stay: what somebody was already looking at
+    /// on another map.
+    var opening: MKCoordinateRegion? = nil
+    /// Told where the map comes to rest once somebody has moved it by hand,
+    /// and nil while it is still framed for them.
+    var moved: (MKCoordinateRegion?) -> Void = { _ in }
     @Binding var camera: MapCameraPosition
+    /// This map has been framed once. Coming back from a person's page is the
+    /// same map; the Orbit and back is a new one.
+    @State private var opened = false
     @AppStorage(FamilyMapLook.key) private var look: FamilyMapLook = .satellite
 
     var body: some View {
@@ -49,7 +58,17 @@ struct FamilyMapCanvas: View {
         // pin (a person's page, or everyone at home) zoomed to the rooftops,
         // and a long trail zoomed the whole family out. Re-framed as people
         // move until somebody pans or zooms; then the map is theirs.
-        .onAppear { frame() }
+        .onAppear {
+            if !opened, let opening {
+                camera = .region(opening)
+            } else {
+                frame(anew: !opened)
+            }
+            opened = true
+        }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            moved(camera.positionedByUser ? context.region : nil)
+        }
         .onChange(of: FamilyMapFraming.key(people)) { _, _ in frame() }
         // A place chosen (or "Everyone" again) is a request to look there now,
         // whoever last moved the map.
@@ -61,10 +80,14 @@ struct FamilyMapCanvas: View {
         return focus.map { p in "\((p.latitude * 1e4).rounded()),\((p.longitude * 1e4).rounded())" }.joined(separator: "|")
     }
 
-    private func frame(force: Bool = false) {
+    /// Everyone, or the place chosen. Not once somebody has moved the map,
+    /// unless they asked for it (`force`) or this is a new map (`anew`): a
+    /// new one cannot be told where the last was dragged to, and left with
+    /// that camera it opened on the whole of America.
+    private func frame(force: Bool = false, anew: Bool = false) {
         let points = focus ?? people.compactMap { $0.position?.coordinate }
         let span = focus == nil ? minSpanMetres : FamilyMapFraming.placeSpan
-        guard force || !camera.positionedByUser,
+        guard force || anew || (opening == nil && !camera.positionedByUser),
               let region = FamilyMapFraming.region(points, minSpanMetres: span)
         else { return }
         if force {
@@ -123,7 +146,9 @@ enum FamilyMapLook: String {
 
     var style: MapStyle {
         switch self {
-        case .satellite: return .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
+        // Flat. With the hills modelled, a map often opened with nobody on it:
+        // MapKit placed the pins only once the camera next moved.
+        case .satellite: return .hybrid(elevation: .flat, pointsOfInterest: .excludingAll)
         case .streets: return .standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll)
         }
     }
