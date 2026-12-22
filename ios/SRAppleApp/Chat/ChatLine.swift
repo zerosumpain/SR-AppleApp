@@ -321,6 +321,17 @@ enum ChatLine {
         }
     }
 
+    /// Whether a thread is on today's line: it has something to say, or it
+    /// moved today. The last few hours count too, so the line does not empty
+    /// at midnight under somebody who is still up. PURE.
+    static func onTheLine(_ moved: Date?, state: State?, now: Date, zone: TimeZone = .current) -> Bool {
+        if state != nil { return true }
+        guard let moved else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.isDate(moved, inSameDayAs: now) || now.timeIntervalSince(moved) < 6 * 3600
+    }
+
     /// Down the line from now: whatever has something for you, then the rest
     /// of the day as it went, newest first. Order within each is kept. PURE.
     static func ordered<T>(_ threads: [T], state: (T) -> State?) -> [T] {
@@ -418,7 +429,9 @@ enum ChatLine {
         // Its own link where it has one: `/health/sleep` says more than Health.
         let from = answer.steps.filter { !$0.failed }.compactMap { page($0.tool) }.first { pages.contains($0) }
         if let link = answer.links.first {
-            out.append(.init(id: link.id, label: link.label, icon: "arrow.up.right", act: .link(link.href)))
+            // One of the site's pages the app has too opens here, not there.
+            let own = page(href: link.href).flatMap { pages.contains($0) ? $0 : nil }
+            out.append(.init(id: link.id, label: link.label, icon: own?.icon ?? "arrow.up.right", act: own.map { .page($0) } ?? .link(link.href)))
         } else if let from {
             out.append(.init(id: from.rawValue, label: from.label, icon: from.icon, act: .page(from)))
         }
@@ -443,6 +456,20 @@ enum ChatLine {
         if has("family_task") { return .tasks }
         if has("family", "calendar") { return .family }
         return nil
+    }
+
+    /// The app's page for one of the site's paths; nil where only the site has it.
+    static func page(href: String) -> ChatPage? {
+        guard href.hasPrefix("/"), !href.hasPrefix("//") else { return nil }
+        let path = href.prefix { $0 != "?" && $0 != "#" }
+        switch path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path {
+        case "/health": return .health
+        case "/health/sleep": return .sleep
+        case "/health/activities": return .activities
+        case "/drive": return .drive
+        case "/jkai/canvas": return .flows
+        default: return nil
+        }
     }
 
     /// Questions that follow, in the words that will be sent.

@@ -441,7 +441,7 @@ struct HomeStopRow: View {
     private var drawn: SRStop {
         let hue = stop.source.map { HomeInsightRow.hue($0) } ?? .daydream
         let colour = stop.tone == .plain ? hue.base : stop.tone.colour
-        let mark: SRMark
+        let mark: SRStopMark
         if let subject = stop.subject {
             mark = .face(id: subject, subject: subject, name: subject, faces: faces)
         } else {
@@ -492,7 +492,7 @@ private struct HomeBodyList: View {
     private func drawn(_ stop: HomeBody.Stop) -> SRStop {
         let hue = Self.hue(stop.kind)
         // The rings are their own mark: under the figure they would be said twice.
-        var mark = SRMark.symbol(Self.symbol(stop.kind), hue), trend = stop.trend
+        var mark = SRStopMark.symbol(Self.symbol(stop.kind), hue), trend = stop.trend
         if case .goals(let shares)? = stop.trend {
             mark = .goals(shares)
             trend = nil

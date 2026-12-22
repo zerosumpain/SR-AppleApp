@@ -49,7 +49,7 @@ struct SRLead: View {
 // MARK: - A stop
 
 /// Where a stop sits on the line, drawn.
-enum SRMark {
+enum SRStopMark {
     /// Something that is happening, or waiting.
     case dot(Color)
     /// Not today, or nothing to do.
@@ -62,8 +62,8 @@ enum SRMark {
     case face(id: String, subject: String?, name: String, faces: FamilyFaces)
 }
 
-struct SRMarkView: View {
-    let mark: SRMark
+struct SRStopMarkView: View {
+    let mark: SRStopMark
 
     var body: some View {
         switch mark {
@@ -162,8 +162,10 @@ struct SRTrend: View {
 /// One stop, in the words and colours it is drawn with. A page keeps its own
 /// pure model of what its stops are; this is only how one looks.
 struct SRStop {
-    let mark: SRMark
+    let mark: SRStopMark
     let title: String
+    /// A small symbol after the title: a pinned thread's pin.
+    var badge: String? = nil
     var detail: String? = nil
     /// At the right: "16:32", "Late", "52 bpm".
     var figure: String? = nil
@@ -204,7 +206,7 @@ struct SRStopRow: View {
         SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp) {
             HStack(spacing: 13) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(stop.title)
+                    title
                         .font(SRType.rounded(17, .bold, .headline))
                         .foregroundStyle(SR.ink)
                         .lineLimit(large ? max(3, stop.titleLines) : stop.titleLines)
@@ -230,6 +232,12 @@ struct SRStopRow: View {
         }
     }
 
+    private var title: Text {
+        guard let badge = stop.badge else { return Text(verbatim: stop.title) }
+        return Text(verbatim: stop.title + " ")
+            + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
+    }
+
     @ViewBuilder
     private var figure: some View {
         if let text = stop.figure {
@@ -244,7 +252,7 @@ struct SRStopRow: View {
 
 /// Anything beside the line: a mark, and `content` where a stop's words go.
 struct SRLineRow<Content: View>: View {
-    let mark: SRMark?
+    let mark: SRStopMark?
     var later = false
     var tint: Color? = nil
     /// Set where rows draw their own length of the line.
@@ -257,7 +265,7 @@ struct SRLineRow<Content: View>: View {
     var body: some View {
         HStack(alignment: alignment, spacing: 13) {
             Group {
-                if let mark { SRMarkView(mark: mark) } else { Color.clear }
+                if let mark { SRStopMarkView(mark: mark) } else { Color.clear }
             }
             .frame(width: 30, height: 30)
             .anchorPreference(key: SRLineAnchors.self, value: .center) { anchor in
@@ -432,11 +440,18 @@ struct SRSpanLine: View {
                 endPoint: CGPoint(x: x, y: CGFloat(max(1, span.count) - span.index) * size.height)
             )
             var solid = Path(), dots = Path()
+            // A row it only passes, dotted, is one run from edge to edge.
+            let passing = mark == nil && span.above == .dotted && span.below == .dotted
+            if passing {
+                dots.move(to: CGPoint(x: x, y: 4.5))
+                dots.addLine(to: CGPoint(x: x, y: max(4.5, size.height - 4.5)))
+            }
             switch span.above {
             case .none: break
             case .solid:
                 solid.move(to: CGPoint(x: x, y: 0))
                 solid.addLine(to: CGPoint(x: x, y: y))
+            case .dotted where passing: break
             case .dotted:
                 // Half a gap in from the edge, as the row above starts its own.
                 dots.move(to: CGPoint(x: x, y: 4.5))
@@ -447,6 +462,7 @@ struct SRSpanLine: View {
             case .solid:
                 solid.move(to: CGPoint(x: x, y: y))
                 solid.addLine(to: CGPoint(x: x, y: size.height))
+            case .dotted where passing: break
             case .dotted:
                 // From the foot up, so the gap across the join is one gap.
                 dots.move(to: CGPoint(x: x, y: size.height - 4.5))

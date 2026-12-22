@@ -149,6 +149,19 @@ final class ChatLineTests: XCTestCase {
         XCTAssertEqual(ChatLine.ordered(["a", "b"]) { _ in nil }, ["a", "b"], "otherwise the day as it went")
     }
 
+    func testTheLineIsTodaysAndWhateverIsWaiting() {
+        func on(_ hoursAgo: Double, _ state: ChatLine.State? = nil, hour: Int = 15) -> Bool {
+            let now = facts(hour: hour).now
+            return ChatLine.onTheLine(now.addingTimeInterval(-hoursAgo * 3600), state: state, now: now, zone: london)
+        }
+        XCTAssertTrue(on(14), "one in the morning is today")
+        XCTAssertFalse(on(16), "last night is not")
+        XCTAssertTrue(on(16, .waiting), "unless it is waiting on you")
+        XCTAssertTrue(on(2, hour: 25), "one in the morning still has the evening")
+        XCTAssertFalse(on(9, hour: 25))
+        XCTAssertFalse(ChatLine.onTheLine(nil, state: nil, now: three, zone: london))
+    }
+
     // MARK: - An answer
 
     private func steps(_ names: String..., failed: Set<String> = []) -> [ChatLine.Step] {
@@ -174,9 +187,21 @@ final class ChatLineTests: XCTestCase {
                                      steps: steps("health_activities"), text: "…", newest: true)
         XCTAssertEqual(ChatLine.next(answer), [
             .init(id: "draft", label: "Draft week 7", icon: "arrow.turn.down.right", act: .compose("Use the selected context…")),
-            .init(id: "health", label: "Open health", icon: "arrow.up.right", act: .link("/health")),
+            .init(id: "health", label: "Open health", icon: "heart.fill", act: .page(.health)),
             .init(id: "desk", label: "On the desk", icon: "sidebar.right", act: .desk),
         ])
+    }
+
+    func testASitePathOpensTheAppsOwnPage() {
+        XCTAssertEqual(ChatLine.page(href: "/health/sleep?night=2026-10-27"), .sleep)
+        XCTAssertEqual(ChatLine.page(href: "/drive/"), .drive)
+        XCTAssertNil(ChatLine.page(href: "/blog/a-post"))
+        XCTAssertNil(ChatLine.page(href: "https://example.org/health"))
+        XCTAssertNil(ChatLine.page(href: "//example.org/health"))
+        let away = ChatLine.next(.init(links: [.init(id: "x", label: "Read it", href: "https://example.org")], text: "…"))
+        XCTAssertEqual(away.first?.act, .link("https://example.org"))
+        let shut = ChatLine.next(.init(links: [.init(id: "x", label: "Open Drive", href: "/drive")], text: "…"), pages: [.health])
+        XCTAssertEqual(shut.first?.act, .link("/drive"), "a page this person has not got stays a link")
     }
 
     func testAnOlderAnswerOnlyOpensThings() {
