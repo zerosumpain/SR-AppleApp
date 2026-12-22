@@ -121,18 +121,19 @@ final class TodayStore: ObservableObject {
 
 /// Home (the `today` tab).
 ///
-/// The first screen is the whole app at a glance: a greeting, the briefing —
-/// the three things worth knowing, ranked across everything — then one tile
-/// per feature this person may use, the family's Orbit first, each a chart
-/// with its numbers on it and a tap into the detail. Which tiles, in what
-/// order and at what size, is the reader's: Arrange on Home itself (drag,
-/// take off, add, resize — John, 2026-10-27: "organise widgets"), Settings →
-/// Home, or a long press on any tile. See `HomeLayout` and `HomeSizing`.
+/// One line through the day (John, 2026-12-22: "a much cleaner, pretty landing
+/// page with only key facts; less modular, more integrated connected"): a
+/// sentence about you, the family round the house, and one line that leaves
+/// the house and runs down through the few things that need you. No tiles, no
+/// arranging: a feature with nothing to say is not here, and is one tap away
+/// in the tray or More. `HomeLinePage` draws it; `HomeLine` decides it.
 ///
-/// Prism (2026-10-18) replaced the First Light sky here. What it kept: the
-/// urgent alert pinned under the bar, the bell, one request for the owner's
-/// figures (`/api/native/today`), every tile at a fixed height, and nothing
-/// animating while the page is idle.
+/// This file is what feeds it: the loads and when they repeat, the bar's bat
+/// phone and bell, the alert sheet, and where each stop goes.
+///
+/// What it kept from the tiles that were here (Prism, 2026-10-18): one request
+/// for the owner's figures (`/api/native/today`), nothing under the sentence
+/// moving as data lands, and nothing animating while the page is idle.
 struct TodayScreen: View {
     /// Held, not observed: it publishes on every upload and status line, and
     /// each one redrew all of Today. The one value drawn from it is mirrored
@@ -147,7 +148,6 @@ struct TodayScreen: View {
     @StateObject private var store = TodayStore()
     /// Today's Move, Exercise and Stand, live from Apple Health on this phone.
     @StateObject private var rings = ActivityRingsStore()
-    @ObservedObject private var noticed = NoticedFeedback.shared
     private var daydream: DaydreamStore { DaydreamStore.shared }
     /// What this person may use. The owner's cards (the site's figures,
     /// alerts, workflows, what the loop noticed) are not drawn for anybody
@@ -156,28 +156,20 @@ struct TodayScreen: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var connections: ConnectionsStore
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var typeSize
     /// The alert tapped on the card, read in full in a sheet.
     @State private var opened: SiteAlert?
-    /// Urgent alerts waved off the banner this session. Dismissing also marks
+    /// Urgent alerts waved off the page this session. Dismissing also marks
     /// the alert read, so this only bridges the moment before the inbox agrees.
     @State private var waved: Set<String> = []
     /// Today is the tab in front — the bell only rings while it is.
     @State private var onScreen = false
-    /// Which tiles, in what order — Settings → Home.
+    /// What Home may bring up — Settings → Home. The stored layout is the
+    /// tiles' own, so what somebody had taken off Home stays off it.
     @AppStorage(HomeLayout.key) private var homeLayout = ""
-    /// The workflows' three numbers, for the Flows tile. Read only while it
-    /// is on Home.
+    /// The owner's workflows, for the ones that are failing.
     @StateObject private var flowAttention = FlowAttentionStore()
-    /// Arrange: the tiles move, come off, go on and change size in place.
-    @State private var arranging = false
-    /// What the tiles that fold when empty (`HomeTileKind.adaptive`) are
-    /// sized by. Observed here because the SIZE is the grid's decision; each
-    /// tile still observes its own store for what it draws.
-    @ObservedObject private var forecast = FamilyForecastStore.shared
-    @ObservedObject private var corrections = JourneyCorrections.shared
-    @ObservedObject private var trips = TripStore.shared
-    @EnvironmentObject private var games: GamesStore
+    /// The boards have all answered (or refused) once.
+    @State private var settled = false
 
     /// How often the numbers are re-read while Today is on screen. Readiness
     /// and recovery move when a sync lands on the site; five minutes is often
@@ -186,41 +178,32 @@ struct TodayScreen: View {
 
     var body: some View {
         ScrollView {
-            // No page title: the greeting is the page's top, and straight
-            // under it the thing the app is opened for — where everyone is.
-            VStack(alignment: .leading, spacing: 18) {
-                HomeHeader(name: family.view?.people.first(where: \.isSelf)?.name,
-                           line: HomeHeader.line(view: access.current.family ? family.view : nil, tasksToDo: nil))
-                cards
+            VStack(alignment: .leading, spacing: 0) {
+                connect
+                HomeLinePage(health: store.payload?.health, rings: rings.rings, news: store.payload?.news,
+                             family: family, flows: flowAttention, hasFamily: access.allows(.family),
+                             hasReport: access.current.owner && site.paired, settled: settled,
+                             live: onScreen && scenePhase == .active, shows: { shows($0) }, urgent: urgent,
+                             openUrgent: { alert in
+                                 SRHaptic.tap()
+                                 opened = alert
+                                 Task { await alerts.markRead(alert.id) }
+                             },
+                             dismissUrgent: { alert in
+                                 SRHaptic.select()
+                                 withAnimation(.snappy) { _ = waved.insert(alert.id) }
+                                 Task { await alerts.markRead(alert.id) }
+                             },
+                             openFamily: { router.show(.family) },
+                             open: open)
             }
-            .padding(.horizontal, SR.gutter)
-            .padding(.bottom, 28)
+            .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .srGround(.warm)
-        // Pinned under the bar, not scrolled with the page: something urgent
-        // stays in view until it is opened or waved away.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if access.current.owner, let urgent = TodayAlerts.urgent(in: alerts.forToday, dismissed: waved) {
-                TodayUrgentBanner(
-                    alert: urgent,
-                    open: {
-                        SRHaptic.tap()
-                        opened = urgent
-                        Task { await alerts.markRead(urgent.id) }
-                    },
-                    dismiss: {
-                        SRHaptic.select()
-                        withAnimation(.snappy) { _ = waved.insert(urgent.id) }
-                        Task { await alerts.markRead(urgent.id) }
-                    }
-                )
-            }
-        }
         .navigationTitle("Home")
         // Trips push onto Today's own stack: no tab of their own.
         .tripDestinations()
-        .navigationDestination(for: HomeCustomizeRef.self) { _ in HomeCustomizeScreen() }
         // Inline, and the title itself is replaced by the `sr.` mark. There is
         // no headline on the page either: see `SRPageHeader` for why a large
         // title is not an option on this OS with a custom face, and the body
@@ -239,15 +222,13 @@ struct TodayScreen: View {
         }
         .srTabBar()
         .toolbar {
-            if arranging {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { finishArranging() }
-                        .fontWeight(.semibold)
-                        .accessibilityIdentifier("home-arrange-done-bar")
-                }
+            // Where every other place has the house. Home is where that goes,
+            // so its corner has the one thing that must always be in reach.
+            if access.familyBoards {
+                ToolbarItem(placement: .topBarLeading) { BatPhoneButton(size: .bar) }
             }
             // The bell is the site's inbox, which is the owner's.
-            if access.current.owner && !arranging {
+            if access.current.owner {
                 ToolbarItem(placement: .topBarTrailing) {
                     TodayBell(unread: alerts.unread, active: onScreen && scenePhase == .active) {
                         SRHaptic.tap()
@@ -286,7 +267,7 @@ struct TodayScreen: View {
                 rings.start()
                 await store.load()
                 daydream.seed(store.payload?.daydream)
-                    await family.load()
+                await family.load()
                 await loadFamilyBoards()
             }
         }
@@ -333,181 +314,47 @@ struct TodayScreen: View {
         }
     }
 
-    /// What this person may have on Home, in the default order.
-    private var availableTiles: [HomeTileKind] {
-        HomeTileKind.available(access: access.current, sitePaired: site.paired)
-    }
-    /// The morning report is the owner's, over the site — not drawn for a
-    /// member, nor while the owner is viewing the app as one.
-    private var ownsReport: Bool { access.current.owner && site.paired }
-
-    /// What Home draws, in order.
-    private var visibleTiles: [HomeTileKind] {
-        HomeLayout.decode(homeLayout).visible(availableTiles)
+    private var urgent: SiteAlert? {
+        access.current.owner ? TodayAlerts.urgent(in: alerts.forToday, dismissed: waved) : nil
     }
 
-    /// Each shown tile's size as drawn now: the reader's, folded to a square
-    /// when an adaptive tile has nothing to show.
-    private func drawnSizes(_ layout: HomeLayout, _ kinds: [HomeTileKind]) -> [HomeTileKind: HomeSize] {
-        // Uniquing rather than trapping: a repeated kind would crash Home.
-        Dictionary(kinds.map { kind in
-            (kind, HomeSizing.resolve(chosen: layout.size(of: kind), allowed: kind.sizes,
-                                      adaptive: kind.adaptive, hasContent: hasContent(kind)))
-        }, uniquingKeysWith: { first, _ in first })
+    /// Whether a fact may be on Home: this person has the feature, and has not
+    /// switched it off in Settings → Home.
+    private func shows(_ source: HomeInsight.Source) -> Bool {
+        guard let kind = HomeTileKind.home(for: source) else { return true }
+        return HomeTileKind.available(access: access.current, sitePaired: site.paired).contains(kind)
+            // Somebody off their usual pattern is a warning, not a choice.
+            && (source == .watch || HomeLayout.decode(homeLayout).shows(kind))
     }
 
-    /// Whether an adaptive tile has anything to show; nil while that is not
-    /// known yet, so a tile is never folded before its data has landed.
-    private func hasContent(_ kind: HomeTileKind) -> Bool? {
-        switch kind {
-        case .diary: return HomeDiaryTile.agenda(forecast: forecast.forecast, corrections: corrections, now: Date())?.hasContent
-        case .trips: return trips.running() != nil || trips.upcoming() != nil
-        case .moves: return HomeMovesTile.hasContent(forecast.forecast)
-        case .games: return games.lobby == nil ? nil : HomeGamesTile.hasContent(games)
-        case .flows: return HomeFlowsTile.hasContent(flowAttention)
-        default: return nil
-        }
-    }
-
-    private func updateLayout(_ change: (inout HomeLayout) -> Void) {
-        var next = HomeLayout.decode(homeLayout)
-        change(&next)
-        let raw = next.raw
-        guard raw != homeLayout else { return }
-        withAnimation(.snappy) { homeLayout = raw }
-    }
-
-    private func startArranging() {
-        SRHaptic.tap()
-        withAnimation(.snappy) { arranging = true }
-    }
-
-    private func finishArranging() {
-        SRHaptic.tap()
-        withAnimation(.snappy) { arranging = false }
-        // Tiles switched on while arranging may need their boards.
-        Task { await loadFamilyBoards() }
-    }
-
-    /// Everything under the greeting.
+    /// Above everything until this phone is connected.
     @ViewBuilder
-    private var cards: some View {
-        let layout = HomeLayout.decode(homeLayout)
-        let kinds = layout.visible(availableTiles)
-        if access.current.owner && !site.paired {
-            // The owner's QR. A member's phone pairs itself, and a
-            // member with neither chat nor news has nothing to pair.
-            connectCard
-        } else if !(companionPaired ?? companion.paired) && !access.current.owner {
-            // Nobody knows who this is yet: the companion is where that
-            // answer comes from.
-            companionCard
-        }
-        if arranging {
-            HomeArrangeBanner()
-        }
-        HomeGrid(kinds: kinds, sizes: drawnSizes(layout, kinds), briefingReport: ownsReport) { kind, size in
-            gridTile(kind, size: size, chosen: layout.size(of: kind))
-        }
-        .environment(\.homeColours, { router.openColours() })
-        if arranging {
-            HomeAddTiles(kinds: layout.addable(availableTiles)) { kind in
-                SRHaptic.tap()
-                updateLayout { $0.set(kind, shown: true) }
+    private var connect: some View {
+        Group {
+            if access.current.owner && !site.paired {
+                // The owner's QR. A member's phone pairs itself, and a
+                // member with neither chat nor news has nothing to pair.
+                connectCard
+            } else if !(companionPaired ?? companion.paired) && !access.current.owner {
+                // Nobody knows who this is yet: the companion is where that
+                // answer comes from.
+                companionCard
             }
         }
-        // Side by side, or stacked once the type is too big for two labels.
-        let footer = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        footer {
-            if arranging {
-                Button { finishArranging() } label: {
-                    SRButtonLabel(title: "Done", icon: "checkmark", fill: true)
-                }
-                .srButton(.prominent)
-                .controlSize(.large)
-                .accessibilityIdentifier("home-arrange-done")
-                Button {
-                    SRHaptic.tap()
-                    router.today.append(HomeCustomizeRef())
-                } label: {
-                    // The list in Settings → Home: every tile, with switches.
-                    SRButtonLabel(title: "List", icon: "list.bullet", fill: true)
-                }
-                .srButton(.regular)
-                .controlSize(.large)
-                .accessibilityIdentifier("home-customise")
-            } else {
-                Button { startArranging() } label: {
-                    // "Arrange", not "Arrange Home": half the width in capitals
-                    // cut it to "ARRANGE H…".
-                    SRButtonLabel(title: "Arrange", icon: "square.grid.2x2", fill: true)
-                }
-                .srButton(.regular)
-                .controlSize(.large)
-                .accessibilityIdentifier("home-arrange")
-                Button {
-                    SRHaptic.tap()
-                    router.openColours()
-                } label: {
-                    SRButtonLabel(title: "Colours", icon: "paintpalette.fill", fill: true)
-                }
-                .srButton(.regular)
-                .controlSize(.large)
-                .accessibilityIdentifier("home-colours")
-            }
-        }
-        .padding(.top, 4)
+        .padding(.horizontal, SR.gutter)
+        .padding(.bottom, 12)
     }
 
-    /// One tile at the size it is drawn — and, while arranging, inside the
-    /// arranging chrome (`HomeArrangeChrome`).
-    @ViewBuilder
-    private func gridTile(_ kind: HomeTileKind, size: HomeSize, chosen: HomeSize) -> some View {
-        if arranging {
-            let remove: (() -> Void)? = kind.alwaysShown ? nil : {
-                updateLayout { $0.set(kind, shown: false) }
-            }
-            let resize: (() -> Void)? = kind.sizes.count > 1 ? {
-                SRHaptic.select()
-                updateLayout { $0.set(kind, size: HomeSizing.next(after: chosen, allowed: kind.sizes)) }
-            } : nil
-            tile(kind)
-                .environment(\.homeTileSize, size)
-                .modifier(HomeArrangeChrome(
-                    kind: kind,
-                    size: chosen,
-                    remove: remove,
-                    resize: resize,
-                    nudge: { step in updateLayout { $0.nudge(kind, by: step, available: availableTiles) } },
-                    drop: { dragged in
-                        SRHaptic.select()
-                        updateLayout { $0.move(dragged, before: kind, available: availableTiles) }
-                    }
-                ))
-        } else {
-            tile(kind).environment(\.homeTileSize, size)
-        }
-    }
-
-    /// The boards behind whichever tiles are on. Nothing is read for a tile
-    /// that is off — except what the briefing ranks, which reads the same
-    /// boards whether or not their tiles are shown.
+    /// The boards the line is drawn from. Read whatever Settings → Home says:
+    /// the widgets, the Watch and More's doors are fed by the same reads.
     private func loadFamilyBoards() async {
-        let shown = Set(visibleTiles)
-        let briefing = shown.contains(.briefing)
-        if shown.contains(.flows) || (briefing && access.current.owner) { await flowAttention.load() }
-        // The owner's widgets that read a store of their own.
-        if access.current.owner && site.paired {
-            if shown.contains(.captures) { await CaptureStore.shared.load() }
-            if shown.contains(.wildmind) { await WildmindStore.shared.load() }
-        }
+        defer { settled = true }
+        if access.current.owner && site.paired { await flowAttention.load() }
         guard access.familyBoards else { return }
-        if shown.contains(.steps) || briefing { await FamilyStepsStore.shared.load() }
-        if shown.contains(.tasks) || briefing { await FamilyTasksStore.shared.load() }
-        if shown.contains(.backlog) { await FamilyBacklogStore.shared.load() }
-        if shown.contains(.messages) || shown.contains(.batPhone) || briefing { await FamilyMessagesStore.shared.load() }
-        // No card, but still read: every read reschedules this phone's
-        // leave-by reminders.
+        await FamilyStepsStore.shared.load()
+        await FamilyTasksStore.shared.load()
+        await FamilyMessagesStore.shared.load()
+        // Every read of it also reschedules this phone's leave-by reminders.
         await FamilyForecastStore.shared.load()
     }
 
@@ -570,141 +417,21 @@ struct TodayScreen: View {
         }
     }
 
-    // MARK: - Tiles
+    // MARK: - Where a stop goes
 
-    @ViewBuilder
-    private func tile(_ kind: HomeTileKind) -> some View {
-        let hide: (() -> Void)? = kind.alwaysShown ? nil : { updateLayout { $0.set(kind, shown: false) } }
-        let arrange = { startArranging() }
-        // A shortcut is one button; a square or wide widget has buttons of
-        // its own inside it, which a `Button` around it would swallow.
-        let hasButtons = HomeLayout.decode(homeLayout).size(of: kind) != .compact
-        switch kind {
-        case .briefing:
-            let report: (() -> Void)? = ownsReport ? { router.openMorningReport() } : nil
-            HomeBriefingTile(health: store.payload?.health, rings: rings.rings, news: store.payload?.news,
-                             household: access.current.family ? family.view : nil, flows: flowAttention,
-                             open: openInsight, hide: hide, customise: arrange,
-                             report: report)
-        case .family:
-            HomeTileButton(kind: kind, id: "today-family", action: { router.show(.family) }, hide: hide, customise: arrange, keepsChildren: true) {
-                HomeFamilyTile(store: family, watch: family.view?.watch, live: onScreen && scenePhase == .active)
-            }
-        case .health:
-            // The owner's figures are each a button into their own chart, so
-            // the tile keeps its children; a member's is one button.
-            let figures = access.current.owner && site.paired
-            let openFigure: ((HealthFigure) -> Void)? = figures ? { router.openHealthFigure($0) } : nil
-            HomeTileButton(kind: kind, id: "today-health", action: { router.show(.health) }, hide: hide, customise: arrange,
-                           keepsChildren: figures) {
-                HomeHealthTile(health: store.payload?.health, rings: rings.rings, showsReadiness: figures, openFigure: openFigure)
-            }
-        case .steps:
-            HomeTileButton(kind: kind, id: "today-steps", action: { router.openFamilyPage(.steps) }, hide: hide, customise: arrange) {
-                HomeStepsTile()
-            }
-        case .tasks:
-            HomeTileButton(kind: kind, id: "today-tasks", action: { router.openFamilyPage(.tasks) }, hide: hide, customise: arrange) {
-                HomeTasksTile()
-            }
-        case .trips:
-            HomeTripsTile(hide: hide, customise: arrange) { target in
-                switch target {
-                case .day(let day): router.openTrips(day: day)
-                case .list: router.openTrips()
-                case .plan: router.openTrips(start: true)
-                case .questions(let trip, let question): router.openTrip(TripLink(tripId: trip, date: nil, questionId: question))
-                }
-            }
-        case .moves:
-            HomeTileButton(kind: kind, id: "home-moves", action: { router.show(.family) }, hide: hide, customise: arrange) {
-                HomeMovesTile(colours: SR.PersonHue.assign((family.view?.people ?? []).map(\.subject)),
-                              initials: family.view?.initials ?? [:])
-            }
-        case .messages:
-            // The quick lines are buttons of their own.
-            HomeTileButton(kind: kind, id: "home-messages", action: { router.openFamilyPage(.messages) }, hide: hide, customise: arrange,
-                           keepsChildren: true) {
-                HomeMessagesTile()
-            }
-        case .batPhone:
-            // The bat phone is a button of its own; the rest of the tile
-            // opens msg family, where its message lands.
-            HomeTileButton(kind: kind, id: "home-bat-phone", action: { router.openFamilyPage(.messages) }, hide: nil, customise: arrange,
-                           keepsChildren: true) {
-                HomeBatPhoneTile()
-            }
-        case .diary:
-            HomeTileButton(kind: kind, id: "home-diary", action: { router.show(.family) }, hide: hide, customise: arrange) {
-                HomeDiaryTile()
-            }
-        case .backlog:
-            HomeTileButton(kind: kind, id: "today-backlog", action: { router.openFamilyPage(.backlog) }, hide: hide, customise: arrange) {
-                HomeBacklogTile()
-            }
-        case .games:
-            HomeTileButton(kind: kind, id: "today-games", action: { router.show(.games) }, hide: hide, customise: arrange) {
-                HomeGamesTile()
-            }
-        case .chat:
-            // A square or wide tile has its own "New question" button.
-            HomeTileButton(kind: kind, id: "today-ask", action: { router.show(.chat) }, hide: hide, customise: arrange,
-                           keepsChildren: hasButtons) {
-                HomeChatTile(thread: store.payload?.lastThread) { router.show(.chat) }
-            }
-        case .news:
-            HomeTileButton(kind: kind, id: "home-news", action: { router.show(.news) }, hide: hide, customise: arrange) {
-                HomeNewsTile(news: store.payload?.news)
-            }
-        case .daydream:
-            HomeTileButton(kind: kind, id: "today-daydream", action: { router.openDaydream() }, hide: hide, customise: arrange) {
-                HomeDaydreamTile()
-            }
-        case .flows:
-            HomeTileButton(kind: kind, id: "home-flows", action: { router.show(.flows) }, hide: hide, customise: arrange) {
-                HomeFlowsTile(store: flowAttention)
-            }
-        case .wildmind:
-            HomeTileButton(kind: kind, id: "home-wildmind", action: { router.openWildmind() }, hide: hide, customise: arrange) {
-                HomeWildmindTile()
-            }
-        case .travel:
-            // The four doors on a square are buttons of their own.
-            HomeTileButton(kind: kind, id: "home-travel", action: { router.push(TravelKitRef(), on: .today) }, hide: hide,
-                           customise: arrange, keepsChildren: hasButtons) {
-                HomeTravelTile { tool in
-                    if let tool { router.push(tool, on: .today) } else { router.push(TravelKitRef(), on: .today) }
-                }
-            }
-        case .captures:
-            HomeTileButton(kind: kind, id: "home-captures", action: { router.openCaptures() }, hide: hide, customise: arrange,
-                           keepsChildren: hasButtons) {
-                HomeCapturesTile()
-            }
+    /// The place it came from, as near the thing itself as the app goes.
+    private func open(_ stop: HomeStop) {
+        guard let source = stop.source else {
+            router.openMorningReport()
+            return
         }
-    }
-
-    /// A briefing line tapped: the place it came from, as near the figure as
-    /// the app goes — a health figure opens its own chart.
-    private func openInsight(_ line: HomeInsight) {
-        switch line.source {
+        switch source {
         case .watch, .moves, .diary: router.show(.family)
-        case .trip, .weather:
-            if let running = TripStore.shared.running() {
-                router.openTrips(day: TripDayRef(tripId: running.bundle.trip.id, date: running.date))
-            } else {
-                router.openTrips()
-            }
+        case .trip, .weather: openTrip()
         case .tasks, .rewards: router.openFamilyPage(.tasks)
         case .steps, .lead: router.openFamilyPage(.steps)
         case .messages, .mentions: router.openFamilyPage(.messages)
-        case .vitals, .sleep:
-            if let key = line.figureKey, let figure = store.payload?.health?.figures.first(where: { $0.key == key }) {
-                router.openHealthFigure(figure)
-            } else {
-                router.show(.health)
-            }
-        case .readiness, .rings: router.show(.health)
+        case .readiness, .sleep, .vitals, .rings: router.show(.health)
         case .flows: router.show(.flows)
         case .games, .turn: router.show(.games)
         case .daydream: router.openDaydream()
@@ -712,7 +439,17 @@ struct TodayScreen: View {
         case .calm: break
         }
     }
-}
 
-/// "Arrange Home", pushed onto Home's own stack.
-struct HomeCustomizeRef: Hashable {}
+    /// The day running now; else the next trip, at the first question it is
+    /// waiting on; else the list.
+    private func openTrip() {
+        let trips = TripStore.shared
+        if let running = trips.running() {
+            router.openTrips(day: TripDayRef(tripId: running.bundle.trip.id, date: running.date))
+        } else if let next = trips.upcoming(), let question = HomeTripWords.openQuestions(trips.bundles[next.id]).first {
+            router.openTrip(TripLink(tripId: next.id, date: nil, questionId: question.id))
+        } else {
+            router.openTrips()
+        }
+    }
+}

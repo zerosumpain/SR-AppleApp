@@ -56,7 +56,7 @@ struct FamilyTasksScreen: View {
             }
 
             Section {
-                FamilyShowOnToday(isOn: HomeShowsBinding.binding(.tasks, raw: $homeLayout), what: "what's left to do and what's owed")
+                FamilyShowOnToday(isOn: HomeShowsBinding.binding(.tasks, raw: $homeLayout), what: "Tasks that are late, due today or waiting for you to confirm.")
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())

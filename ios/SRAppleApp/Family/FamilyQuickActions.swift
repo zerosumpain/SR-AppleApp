@@ -268,12 +268,11 @@ final class BatPhone: ObservableObject {
 /// where you are, your battery and a map link (`BatPhone`). Nothing sounds or
 /// shows on this phone; for a minute after, it offers to take it back.
 ///
-/// Two sizes. `.compact` looks like any other quick action, for Home's top
-/// row and the quick strip: two taps, not a hold, because a hold inside a
-/// Home tile is the tile's long-press menu, and a pop-up asking "Are you
-/// sure?" is exactly what a person who needs this to be discreet cannot have
-/// on the screen. The first tap arms it for three seconds ("Tap to send");
-/// the second sends.
+/// Three sizes. `.bar` is the beacon at Home's top left, `.compact` looks
+/// like any other quick action, for the quick strip. Both are two taps, with
+/// no pop-up: "Are you sure?" is exactly what a person who needs this to be
+/// discreet cannot have on the screen. The first tap arms it for three
+/// seconds ("Tap to send"); the second sends.
 ///
 /// `.large` is the Chat page's (John: "bat phone button should be bigger but
 /// with a guard protecting accidental pressing"): a press and hold, with a
@@ -281,7 +280,7 @@ final class BatPhone: ObservableObject {
 /// sent. VoiceOver gets a plain action instead, since a double-tap is already
 /// deliberate.
 struct BatPhoneButton: View {
-    enum Size { case compact, large }
+    enum Size { case bar, compact, large }
 
     var onFill = false
     var size: Size = .compact
@@ -297,17 +296,44 @@ struct BatPhoneButton: View {
 
     var body: some View {
         switch size {
+        case .bar: bar
         case .compact: compact
         case .large: large
+        }
+    }
+
+    // MARK: Bar
+
+    /// Home's top left: the beacon alone until it is touched, then the words
+    /// that say what a second tap does. The same two taps as the others.
+    private var bar: some View {
+        guarded {
+            HStack(spacing: 5) {
+                if bat.sending {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: bat.sent != nil ? "checkmark" : FamilyAlarmKind.quiet.symbol)
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                if armed || bat.sent != nil || bat.failed {
+                    Text(armed ? "Tap to send" : bat.sent != nil ? "Sent" : "Retry")
+                        .font(SR.Text.title(14))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .foregroundStyle(armed || bat.failed ? SR.error : SR.ink)
+            .padding(.horizontal, armed || bat.sent != nil || bat.failed ? 8 : 0)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .animation(.snappy, value: armed)
         }
     }
 
     // MARK: Compact
 
     private var compact: some View {
-        Button {
-            tapped()
-        } label: {
+        guarded {
             HStack(spacing: 5) {
                 if bat.sending {
                     ProgressView().controlSize(.mini).tint(onFill ? .white : SR.ink)
@@ -326,6 +352,11 @@ struct BatPhoneButton: View {
             .overlay(Capsule().strokeBorder(onFill || armed ? Color.clear : SR.line, lineWidth: 1))
             .animation(.snappy, value: armed)
         }
+    }
+
+    /// The two taps, the undo and what VoiceOver says, round either look.
+    private func guarded<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
+        Button { tapped() } label: { label() }
         .buttonStyle(.plain)
         .disabled(bat.sending)
         .accessibilityLabel(bat.sent != nil ? "Bat phone sent" : armed ? "Bat phone, tap again to send" : "Bat phone")

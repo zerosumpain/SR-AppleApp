@@ -147,6 +147,17 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(HomeRows.pack([.health, .steps], folded: true), [.full(.health), .full(.steps)])
     }
 
+    // MARK: - The line's switches
+
+    func testEverythingOnTheLineHasASwitchThatIsListed() {
+        for source in HomeInsight.Source.allCases {
+            // News never makes the line, and a calm day is not a feature.
+            guard source != .news, let kind = HomeTileKind.home(for: source) else { continue }
+            XCTAssertTrue(HomeTileKind.onTheLine.contains(kind), "\(source) has no switch in Settings → Home")
+        }
+        XCTAssertEqual(Set(HomeTileKind.onTheLine).count, HomeTileKind.onTheLine.count)
+    }
+
     // MARK: - The header
 
     func testTheHeaderLineNamesOnePersonOut() throws {

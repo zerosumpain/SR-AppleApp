@@ -125,8 +125,8 @@ enum MorningReportCache {
     }
 }
 
-/// The morning report, pushed onto a stack: from Home's "Worth knowing"
-/// tile, or `Router.openMorningReport`. `day` nil is the newest.
+/// The morning report, pushed onto a stack: from Home's line in the morning,
+/// from More, or `Router.openMorningReport`. `day` nil is the newest.
 struct MorningReportRef: Hashable {
     var day: String? = nil
 }
@@ -176,6 +176,8 @@ struct MorningReportScreen: View {
             }
             return .systemAction
         })
+        // Today's, read: it leaves Home's line. An older day's does not count.
+        .onAppear { if day == nil { UserDefaults.standard.set(HomeLine.day(Date()), forKey: HomeLine.reportKey) } }
         .task { await store.load(day: day ?? store.day) }
         .srRefreshable { await store.load(day: store.day) }
         .overlay(alignment: .bottom) {
