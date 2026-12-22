@@ -519,13 +519,17 @@ struct FamilyTasksWidgetView: View {
 }
 
 /// A widget's ground: its feature's hue, with the same sheen as a Home tile.
+/// None on a hue of one colour, which is a flat look's (Posters, Signal), as
+/// its tiles have none.
 struct FamilyWidgetGround: View {
     let hue: SRHueSpec
 
     var body: some View {
         ZStack {
             hue.gradient
-            RadialGradient(colors: [.white.opacity(0.26), .clear], center: .topLeading, startRadius: 0, endRadius: 200)
+            if hue.glow != hue.base {
+                RadialGradient(colors: [.white.opacity(0.26), .clear], center: .topLeading, startRadius: 0, endRadius: 200)
+            }
         }
     }
 }

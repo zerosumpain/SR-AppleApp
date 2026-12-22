@@ -292,6 +292,15 @@ final class PaletteTests: XCTestCase {
         }
     }
 
+    /// So is a widget's ground, which has only the look's palette to go by.
+    @MainActor func testAFlatLooksWidgetIsFlat() throws {
+        for look in [SRLooks.posters, SRLooks.signal] {
+            let hue = look.widget.steps
+            let image = try XCTUnwrap(ImageRenderer(content: FamilyWidgetGround(hue: hue).frame(width: 60, height: 60)).cgImage)
+            for at in [2, 30, 57] { try assertPixel(image, at, at, is: hue.base) }
+        }
+    }
+
     private func assertPixel(_ image: CGImage, _ x: Int, _ y: Int, is wanted: UInt32, line: UInt = #line) throws {
         let one = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
         var bytes = [UInt8](repeating: 0, count: 4)

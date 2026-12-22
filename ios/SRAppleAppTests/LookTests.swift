@@ -44,6 +44,21 @@ final class LookTests: XCTestCase {
         }
     }
 
+    /// The Dynamic Island is black in either mode. The flat looks have no
+    /// brighter stop to draw on it: Signal's greys measured 1.6:1.
+    func testEveryHueReadsOnTheIsland() {
+        for (name, look) in looks {
+            for key in SRHueKey.allCases {
+                let hue = look.hue(key)
+                assert("\(name) \(key.rawValue)", hue.onBlack, on: [SRRGB.black], reads: 4.5)
+                if SRRGB.contrast(hue.glow, SRRGB.black) >= 4.5 { XCTAssertEqual(hue.onBlack, hue.glow, "\(name) \(key.rawValue) moved") }
+            }
+        }
+        for picked: UInt32 in [0x000000, 0x101080, 0x5A0A0A, 0xFFFFFF] {
+            assert("picked", SRHueSpec.from(picked, ink: 0x15123A).onBlack, on: [SRRGB.black], reads: 4.5)
+        }
+    }
+
     /// A feature's hue drawn straight on the page. Ten of Prism's fifteen used
     /// to measure under 4.5:1 on its dark ground.
     func testEveryHueReadsOnThePage() {

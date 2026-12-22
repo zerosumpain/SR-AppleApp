@@ -102,6 +102,11 @@ struct SRHueSpec: Codable, Equatable, Hashable {
         SRRGB.contrast(base, onFill) >= 3 || SRRGB.contrast(glow, onFill) < SRRGB.contrast(base, onFill) ? base : glow
     }
 
+    /// The hue on the Dynamic Island, which is black in either mode: the
+    /// brighter stop. A flat look has none, and its one colour can be too deep
+    /// to see there, so it is lifted until it reads.
+    var onBlack: UInt32 { SRRGB.legible(glow, toward: SRRGB.white, on: [SRRGB.black]) }
+
     static func typeColour(on fill: UInt32, ink: UInt32) -> UInt32 {
         SRRGB.contrast(SRRGB.white, fill) >= 3 ? SRRGB.white : ink
     }
