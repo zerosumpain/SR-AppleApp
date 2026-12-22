@@ -27,9 +27,11 @@ enum WildmindDemoLife {
     }
 
     static let scene: Scene = {
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        guard let at = args.firstIndex(of: "-SRDemoWildmind"), at + 1 < args.count else { return .well }
-        return Scene(rawValue: args[at + 1]) ?? .well
+        if let at = args.firstIndex(of: "-SRDemoWildmind"), at + 1 < args.count, let asked = Scene(rawValue: args[at + 1]) { return asked }
+        #endif
+        return .well
     }()
 
     static let generation = 9
