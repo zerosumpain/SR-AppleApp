@@ -63,7 +63,7 @@ struct KeyForm: View {
                         questions
                     }
                 }
-                .srLine([SR.accent, SR.Hue.chat.base])
+                .srLine([SR.accent, SR.Hue.chat.onPage])
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
