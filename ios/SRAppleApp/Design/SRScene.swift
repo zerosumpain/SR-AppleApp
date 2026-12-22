@@ -133,6 +133,9 @@ struct SRScene: Equatable {
     /// One colour for every feature's figures, and one for its mark: Signal.
     var hueInk: SRTone? = nil
     var hueMark: SRTone? = nil
+    /// The features that keep their own colour all the same: what is waiting
+    /// on you has to be seen on a grey page too.
+    var loud: Set<SRHueKey> = []
     /// Each main page's sections, top to bottom: Posters.
     var wall: [SRPage: SRPair<[SRPoster]>] = [:]
 }
@@ -261,7 +264,7 @@ struct SRInks: Equatable {
         let scene = palette.scene
         var hues: [SRHueKey: Hue] = [:]
         for key in SRHueKey.allCases {
-            let spec = palette.hue(key), own = palette.picked.contains(key)
+            let spec = palette.hue(key), own = palette.picked.contains(key) || scene.loud.contains(key)
             let drawn = SRRGB.legible(spec.base, via: dark ? spec.glow : nil, toward: far, on: page)
             var top = scene.flat ? drawn : SRRGB.mix(spec.glow, drawn, 0.45), foot = drawn
             if let flat = scene.hueMark?.at(dark: dark), !own { (top, foot) = (flat, flat) }

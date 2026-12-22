@@ -277,7 +277,7 @@ struct SRPaletteSheet: View {
     static func wheelNote(_ palette: SRPalette) -> String {
         let kept = "What you change stays with this look, and is there when you come back to it."
         if !palette.scene.wall.isEmpty { return "A poster draws every mark in its own colour, until you pick one for a feature here. " + kept }
-        if palette.scene.hueMark != nil { return "\(palette.name) keeps every feature grey, until you pick a colour for one here. " + kept }
+        if palette.scene.hueMark != nil { return "\(palette.name) keeps features grey, until you pick a colour for one here. " + kept }
         return "Its marks, its figures and its line follow, moved just far enough to be read on the page. " + kept
     }
 

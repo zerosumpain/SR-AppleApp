@@ -95,6 +95,43 @@ final class LookTests: XCTestCase {
     }
 
     /// A colour that already reads is left as it was drawn.
+    /// What is waiting on you is marked in Move's colour. It has to look
+    /// pressing, and not look like something that failed.
+    func testWaitingIsNotAnError() {
+        for (name, look) in looks where SRLooks.all.contains(where: { $0.id == look.id }) {
+            for dark in [false, true] {
+                let inks = SRInks(look, dark: dark), waiting = inks.hues[.move]?.onPage ?? 0
+                XCTAssertGreaterThan(apart(waiting, inks.error), 0.08, "\(name) \(dark ? "dark" : "light"): waiting looks like an error")
+                XCTAssertGreaterThan(apart(waiting, inks.hues[.flows]?.onPage ?? 0), 0.08, "\(name): waiting looks like any other")
+            }
+        }
+    }
+
+    /// How far apart two colours look (OKLab): 0.02 can just be told side by
+    /// side, and marks on two different screens want about four times that.
+    private func apart(_ a: UInt32, _ b: UInt32) -> Double {
+        func channel(_ value: UInt32, _ shift: UInt32) -> Double {
+            let v = Double((value >> shift) & 0xFF) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        func sum(_ by: (Double, Double, Double), _ of: (Double, Double, Double)) -> Double {
+            let first = by.0 * of.0, second = by.1 * of.1, third = by.2 * of.2
+            return first + second + third
+        }
+        func lab(_ value: UInt32) -> (Double, Double, Double) {
+            let rgb = (channel(value, 16), channel(value, 8), channel(value, 0))
+            let cones = (cbrt(sum((0.4122214708, 0.5363325363, 0.0514459929), rgb)),
+                         cbrt(sum((0.2119034982, 0.6806995451, 0.1073969566), rgb)),
+                         cbrt(sum((0.0883024619, 0.2817188376, 0.6299787005), rgb)))
+            return (sum((0.2104542553, 0.7936177850, -0.0040720468), cones),
+                    sum((1.9779984951, -2.4285922050, 0.4505937099), cones),
+                    sum((0.0259040371, 0.7827717662, -0.8086757660), cones))
+        }
+        let x = lab(a), y = lab(b)
+        let off = (x.0 - y.0, x.1 - y.1, x.2 - y.2)
+        return sum(off, off).squareRoot()
+    }
+
     func testAColourThatReadsIsNotMoved() {
         XCTAssertEqual(SRRGB.legible(0x5233F0, toward: SRRGB.black, on: [0xF4F3FB, 0xFFFFFF]), 0x5233F0)
         // Brightens into its own glow before it goes pale.

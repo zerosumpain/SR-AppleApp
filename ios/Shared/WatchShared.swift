@@ -131,7 +131,7 @@ struct WatchPalette: Codable, Equatable, Hashable {
     /// a Watch the phone has not spoken to yet. `PaletteTests` holds it to that.
     static let daylight = WatchPalette(
         ground: 0x090D22, cream: 0xF1F3FF, accent: 0xAEB9FF, good: 0x66DDA0, warn: 0xFFCB6B, bad: 0xFF8093,
-        move: 0xFF9BB4, recovery: 0x6FE0AC, readiness: 0xAEB9FF
+        move: 0xFF8AD8, recovery: 0x6FE0AC, readiness: 0xAEB9FF
     )
 }
 
