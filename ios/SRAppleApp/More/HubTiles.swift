@@ -11,6 +11,8 @@ import SwiftUI
 enum HubArt {
     static func hue(_ id: String) -> SR.Hue {
         switch id {
+        // The one hot colour no other door wears: somebody is waiting.
+        case "waiting": return .move
         case "trips": return .trips
         case "news": return .news
         // The report in the colour of early light, beside the news.
@@ -50,6 +52,7 @@ enum HubArt {
 
     static func motif(_ id: String) -> GamesTileMotif {
         switch id {
+        case "waiting": return .bubbles
         case "trips": return .map
         case "news": return .lines
         case "report": return .hills

@@ -17,57 +17,6 @@ import SwiftUI
 // site's WhatsApp escalation fire if nobody answers (see `ChatStore.handle`).
 // Answering picks the same job back up from its last event.
 
-struct PlanGate: Hashable {
-    struct Step: Hashable, Identifiable {
-        let id: String
-        let title: String
-        let detail: String
-    }
-    let planId: String
-    let summary: String?
-    let steps: [Step]
-    let files: [String]
-
-    init?(_ json: [String: Any]) {
-        guard let planId = json["planId"] as? String,
-              let plan = json["plan"] as? [String: Any] else { return nil }
-        self.planId = planId
-        summary = plan["summary"] as? String
-        steps = (plan["steps"] as? [[String: Any]] ?? []).enumerated().map { index, raw in
-            Step(
-                id: raw["id"] as? String ?? "\(index)",
-                title: raw["title"] as? String ?? "Step \(index + 1)",
-                detail: raw["detail"] as? String ?? ""
-            )
-        }
-        files = (plan["filesToTouch"] as? [[String: Any]] ?? []).compactMap { raw in
-            guard let path = raw["path"] as? String else { return nil }
-            return "\(raw["action"] as? String ?? "change") \(path)"
-        }
-    }
-}
-
-struct ClarifyGate: Hashable {
-    struct Question: Hashable, Identifiable {
-        let id: String
-        let text: String
-        let choices: [String]
-    }
-    let clarifyId: String
-    let questions: [Question]
-
-    init?(_ json: [String: Any]) {
-        guard let clarifyId = json["clarifyId"] as? String else { return nil }
-        self.clarifyId = clarifyId
-        questions = (json["questions"] as? [[String: Any]] ?? []).compactMap { raw in
-            guard let id = raw["id"] as? String, let text = raw["text"] as? String else { return nil }
-            let choices = (raw["kind"] as? String) == "choice" ? (raw["choices"] as? [String] ?? []) : []
-            return Question(id: id, text: text, choices: choices)
-        }
-        if questions.isEmpty { return nil }
-    }
-}
-
 /// A plan, waiting on a yes.
 struct PlanCard: View {
     let plan: PlanGate

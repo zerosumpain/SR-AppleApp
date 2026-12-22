@@ -21,14 +21,7 @@ struct ApprovalCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
-            if !gate.rows.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(gate.rows.enumerated()), id: \.offset) { index, row in
-                        if index > 0 { Rectangle().fill(SR.ink.opacity(0.1)).frame(height: 1) }
-                        ApprovalRow(row: row)
-                    }
-                }
-            }
+            if !gate.rows.isEmpty { ApprovalRows(rows: gate.rows) }
             if let note = gate.note {
                 Text(note)
                     .font(SR.Text.secondary())
@@ -82,6 +75,21 @@ struct ApprovalCard: View {
         switch presence.standing {
         case .pairAgain, .noPasscode: return presence.standing.sentence
         case .unknown, .ready: return nil
+        }
+    }
+}
+
+/// Everything that is being said yes to, a labelled line each. Waiting on you
+/// lays a build or an idea out the same way.
+struct ApprovalRows: View {
+    let rows: [ApprovalGate.Row]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Rectangle().fill(SR.ink.opacity(0.1)).frame(height: 1) }
+                ApprovalRow(row: row)
+            }
         }
     }
 }

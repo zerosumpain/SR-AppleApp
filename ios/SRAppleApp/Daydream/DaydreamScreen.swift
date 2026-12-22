@@ -89,9 +89,7 @@ struct DaydreamScreen: View {
         }
         // Rated cards stay put while the page is read; they go once it is left.
         .onDisappear { feedback.settleHeld() }
-        .sheet(item: $commissions.destination) { destination in
-            NavigationStack { CommissionDetailScreen(id: destination.id) }
-        }
+        .commissionSheet()
     }
 
     // MARK: - Header

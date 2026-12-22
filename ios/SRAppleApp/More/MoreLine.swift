@@ -13,6 +13,8 @@ enum MoreLine {
     struct Facts: Equatable {
         /// Captures is recording on this phone now.
         var recording = false
+        /// What is held up until the owner answers it.
+        var jkai: HomeBriefing.Waiting? = nil
         /// Flows that stopped to ask something, and ones that failed, by name.
         var asking: [String] = []
         var failing: [String] = []
@@ -58,6 +60,10 @@ enum MoreLine {
         var out: [Waiting] = []
         if f.recording {
             out.append(Waiting(id: "recording", door: "captures", title: "Recording", detail: "Open Captures to stop or keep it", tone: .bad))
+        }
+        if let w = f.jkai {
+            out.append(Waiting(id: "jkai", door: "waiting", phrase: "\(counted(w.count, "thing")) to answer", title: w.title, detail: w.detail,
+                               count: w.count, tone: w.holding ? .bad : .warn))
         }
         if !f.asking.isEmpty {
             out.append(Waiting(id: "asking", door: "flows", phrase: "\(counted(f.asking.count, "flow")) with a question",

@@ -717,6 +717,66 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Chat approval, answered")
     }
 
+    // MARK: - Waiting on you
+
+    /// From Home's stop: the approval it opens on, approved, then the rest of
+    /// the line with a build's question open.
+    @MainActor func testShowcaseWaiting() {
+        let app = launch()
+        let stop = byId(app, "home-stop-waiting")
+        settle(app, on: stop)
+        attach(app, "Showcase — Home, something waiting")
+        guard stop.exists else { return soft(false, "nothing waiting on Home") }
+        stop.tap()
+        settle(app, on: byId(app, "approval-approve"))
+        attach(app, "Showcase — Waiting on you")
+
+        app.buttons["approval-approve"].firstMatch.tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "jkai is carrying on")).firstMatch)
+        attach(app, "Showcase — Waiting on you, answered")
+
+        let build = byId(app, "waiting-build:demo-heating")
+        guard scroll(app, to: build) else { return soft(false, "no build on the list") }
+        build.tap()
+        settle(app, on: byId(app, "waiting-text"))
+        app.swipeUp()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, a build")
+    }
+
+    /// The foot of the page: a fix, a note, and an idea with its plan written.
+    @MainActor func testShowcaseWaitingIdeas() {
+        let app = launch()
+        guard app.openHub() else { return soft(false, "no hub") }
+        settle(app, on: byId(app, "more-screen"))
+        attach(app, "Showcase — More, something waiting")
+        let door = byId(app, "more-waiting")
+        guard scroll(app, to: door) else { return soft(false, "no door to it on More") }
+        door.tap()
+        settle(app, on: byId(app, "waiting-screen"))
+        let fix = byId(app, "waiting-fix:demo-morning-brief")
+        guard scroll(app, to: fix) else { return soft(false, "no fix on the list") }
+        fix.tap()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, whenever")
+
+        let idea = byId(app, "waiting-idea:bin-day")
+        guard scroll(app, to: idea) else { return soft(false, "no idea on the list") }
+        idea.tap()
+        let plan = app.buttons["waiting-answer-brief"].firstMatch
+        guard scroll(app, to: plan) else { return soft(false, "no plan to ask for") }
+        plan.tap()
+        settle(app, on: byId(app, "waiting-answer-accept"))
+        attach(app, "Showcase — Waiting on you, an idea with its plan")
+    }
+
+    @MainActor func testShowcaseChatWaiting() {
+        let app = launch()
+        openTab(app, "Chat")
+        settle(app, on: byId(app, "chat-waiting"))
+        attach(app, "Showcase — Chat, something waiting")
+    }
+
     // MARK: - News
 
     @MainActor func testShowcaseNewsList() {

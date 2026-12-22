@@ -165,7 +165,7 @@ enum HomeLine {
         let single: [HomeStop?] = [
             report ? HomeStop(id: "report", source: nil, title: "Morning report", detail: "Your day, written up",
                               trailing: "Read", when: .now, weight: 90) : nil,
-            watch(f), trip(f), tasks(f), mentions(f), games(f), flows(f), daydream(f),
+            watch(f), waiting(f), trip(f), tasks(f), mentions(f), games(f), flows(f), daydream(f),
         ]
         let all = single.compactMap { $0 }.filter { $0.source.map(shows) ?? true } + diary + moves
         // A stable order for equals, so a redraw never swaps two stops.
@@ -328,6 +328,13 @@ enum HomeLine {
         }
         guard let invite = f.invites.first else { return nil }
         return HomeStop(id: "games", source: .games, title: "\(invite.host) wants to play", detail: invite.game, when: .now, weight: 63)
+    }
+
+    /// Everything held up until he answers, as one stop: it opens the list.
+    private static func waiting(_ f: HomeBriefing.Facts) -> HomeStop? {
+        guard let w = f.waiting else { return nil }
+        return HomeStop(id: "waiting", source: .waiting, title: w.title, detail: w.detail, trailing: w.figure ?? (w.holding ? "Now" : nil),
+                        when: .now, tone: w.holding ? .bad : .plain, weight: HomeBriefing.waitingWeight(w))
     }
 
     private static func flows(_ f: HomeBriefing.Facts) -> HomeStop? {

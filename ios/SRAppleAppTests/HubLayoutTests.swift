@@ -3,7 +3,7 @@ import XCTest
 
 final class HubLayoutTests: XCTestCase {
     /// The owner's hub, most used first as a new install sees it.
-    private let owner = ["trips", "news", "drive", "daydream", "wildmind", "captures", "steps", "tasks", "backlog",
+    private let owner = ["waiting", "trips", "news", "drive", "daydream", "wildmind", "captures", "steps", "tasks", "backlog",
                          "landgrab", "flows", "travel", "offline", "settings"]
     /// A family member's: no Drive, Captures or the owner's loop.
     private let member = ["news", "steps", "tasks", "backlog", "messages", "games", "travel", "offline", "settings"]
@@ -80,7 +80,7 @@ final class HubLayoutTests: XCTestCase {
     }
 
     func testTheMostUsedSmallDoorLeadsAndIsNeverTheSmallest() {
-        let first = HubLayout.pack(owner).first { $0.id == "trips" }
+        let first = HubLayout.pack(owner).first { $0.id == "waiting" }
         XCTAssertNotNil(first)
         XCTAssertEqual(first?.size.area, 2)
     }

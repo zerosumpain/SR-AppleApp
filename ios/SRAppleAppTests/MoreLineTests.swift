@@ -27,6 +27,20 @@ final class MoreLineTests: XCTestCase {
         XCTAssertEqual(MoreLine.waiting(f).map(\.id), ["failing", "confirm", "ideas", "for-me"])
     }
 
+    func testWhatJkaiNeedsComesFirst() {
+        var f = MoreLine.Facts(toConfirm: 1)
+        f.jkai = .init(title: "3 things need you", detail: "Send this email?", holding: true, count: 3)
+        XCTAssertEqual(said(f), "You have 3 things to answer and 1 task to confirm.")
+        let first = MoreLine.waiting(f)[0]
+        XCTAssertEqual(first.title, "3 things need you")
+        XCTAssertEqual(first.door, "waiting")
+        XCTAssertEqual(first.figure, "3")
+        XCTAssertEqual(MoreLine.counts(MoreLine.waiting(f)), ["waiting": 3, "tasks": 1])
+        f.toConfirm = 0
+        f.jkai = .init(title: "Send this email?", detail: "jkai is holding for your answer", holding: true, count: 1)
+        XCTAssertEqual(said(f), "You have 1 thing to answer.")
+    }
+
     /// The figures on the stops, and what the last row says is on the doors,
     /// add up to the sentence's count.
     func testTheStopsAndTheDoorsAddUpToTheCount() {

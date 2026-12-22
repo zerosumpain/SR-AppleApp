@@ -418,6 +418,13 @@ import Combine
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
+        // "Autopilot needs you", "Ready for you": the build, where it is
+        // answered. (The inbox, which is where these used to go, only says it again.)
+        if category == "build", let waiting = WaitingRef.build(content.userInfo["url"] as? String) {
+            Self.pending.waiting = waiting
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
         if category == "connections" {
             Self.pending.openConnections = true
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
@@ -511,6 +518,8 @@ import Combine
     var chatThread: String?
     /// Approve, pressed on a chat push.
     var approve: ApproveLink?
+    /// What is waiting on the owner, from a tapped "Autopilot needs you".
+    var waiting: WaitingRef?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
     var openAlerts = false
@@ -551,8 +560,14 @@ import Combine
         }
         if let approve {
             router.approvals.arrived(approve)
-            router.openThread(approve.conversationId)
+            // A turn with no thread has its card on the list of what is waiting.
+            if let thread = approve.conversationId { router.openThread(thread) } else { router.openWaiting(fresh: true) }
             self.approve = nil
+            tab = nil
+        }
+        if let waiting {
+            router.openWaiting(waiting, fresh: true)
+            self.waiting = nil
             tab = nil
         }
         if let chatThread {

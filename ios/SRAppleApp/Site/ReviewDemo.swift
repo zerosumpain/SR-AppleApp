@@ -179,6 +179,7 @@ final class SRDemoSession: @unchecked Sendable {
         newTasks = 0
         FamilyMessagesDemo.shared.reset()
         FamilyBacklogDemo.shared.reset()
+        WaitingDemo.shared.reset()
     }
 
     // MARK: Chat

@@ -268,8 +268,10 @@ enum SRDemoFixtures {
             // demo session, and the stream below plays the reply back.
             return SRDemoSession.shared.startTurn(body: body, clock: clock)
         case ("PATCH", "api/workflows/orchestrator/chat"):
-            // The yes or no to a card: the rest of the turn plays back.
+            // The yes or no to a card: the rest of the turn plays back. One on
+            // the list of what is waiting has no thread to play it in.
             return SRDemoSession.shared.answerCard(jobId: query["jobId"] ?? "", body: body, clock: clock)
+                ?? WaitingDemo.shared.acknowledge(jobId: query["jobId"] ?? "")
         case ("GET", "api/workflows/orchestrator/chat/stream"):
             return SRDemoSession.shared.stream(jobId: query["jobId"] ?? "")
         case ("DELETE", "api/native/account"):
@@ -368,6 +370,10 @@ enum SRDemoFixtures {
         // Trips — `Trips/TripDemoFixtures.swift`.
         if joined == "api/native/trips" || joined.hasPrefix("api/native/trips/") {
             return tripsRoute(method: method, parts: parts, body: body, clock: clock)
+        }
+        // What is waiting on the owner — `Waiting/WaitingDemoFixtures.swift`.
+        if joined == "api/native/waiting" || joined.hasPrefix("api/native/waiting/") {
+            return waitingRoute(method: method, parts: parts, query: query, body: body, clock: clock)
         }
         // Workflows — `FlowDemoFixtures.swift`.
         if joined == "api/native/workflows" || joined.hasPrefix("api/native/workflows/") {

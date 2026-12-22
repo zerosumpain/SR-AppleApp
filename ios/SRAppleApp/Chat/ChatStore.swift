@@ -1314,27 +1314,6 @@ final class ChatStore: ObservableObject {
 
     // MARK: - Answering a gate
 
-    private struct PlanAck: Encodable {
-        let type = "plan_ack"
-        let planId: String
-        let decision: String
-        let adjustment: String?
-    }
-
-    private struct ClarifyAck: Encodable {
-        let type = "clarify_ack"
-        let clarifyId: String
-        let answers: [String: String]
-    }
-
-    private struct ConfirmAck: Encodable {
-        let type = "confirm_ack"
-        let confirmId: String
-        let decision: String
-        /// Beside a yes only: the signature Face ID opened (`Presence`).
-        let presence: PresenceProof?
-    }
-
     /// Yes or no to an approval. A yes asks for Face ID first; backing out of
     /// that leaves the card as it was.
     func answerApproval(_ yes: Bool) async {
@@ -1359,24 +1338,24 @@ final class ChatStore: ObservableObject {
             // Answered elsewhere, or a different card, while the prompt was up.
             guard approval == gate, jobId == job else { return }
         }
-        await acknowledge(ConfirmAck(confirmId: gate.confirmId, decision: yes ? "approved" : "rejected", presence: proof))
+        await acknowledge(.confirm(id: gate.confirmId, approved: yes, presence: proof))
     }
 
     func answerPlan(_ decision: String, adjustment: String?) async {
         guard let gate = plan else { return }
-        await acknowledge(PlanAck(planId: gate.planId, decision: decision, adjustment: adjustment))
+        await acknowledge(.plan(id: gate.planId, decision: decision, adjustment: adjustment))
     }
 
     func answerClarify(_ answers: [String: String]) async {
         guard let gate = clarify else { return }
-        await acknowledge(ClarifyAck(clarifyId: gate.clarifyId, answers: answers))
+        await acknowledge(.clarify(id: gate.clarifyId, answers: answers))
     }
 
     /// Send the answer, then pick the turn back up where it stopped.
     ///
     /// The job id and the last event id survived `park()` and `stop()` for
     /// exactly this: the reconnect replays only what came after the gate.
-    private func acknowledge<Body: Encodable>(_ ack: Body) async {
+    private func acknowledge(_ ack: GateAck) async {
         guard let job = jobId, !answering else { return }
         answering = true
         defer { answering = false }
@@ -1388,11 +1367,7 @@ final class ChatStore: ObservableObject {
             stop()
         }
         do {
-            let _: EmptyReply = try await client.send(
-                "api/workflows/orchestrator/chat?jobId=\(job)",
-                method: "PATCH",
-                body: try JSONEncoder().encode(ack)
-            )
+            let _: EmptyReply = try await client.send(GateAck.path(jobId: job), method: "PATCH", body: try JSONEncoder().encode(ack))
         } catch SiteError.status(let code, _) where code == 404 {
             // Answered at the desk already, or the turn gave up waiting.
             plan = nil
@@ -1407,7 +1382,7 @@ final class ChatStore: ObservableObject {
         } catch {
             // The site did not believe the yes: its words say why, and the key
             // is offered again before the next try.
-            if case SiteError.status(403, _) = error, ack is ConfirmAck { Presence.shared.refused() }
+            if case SiteError.status(403, _) = error, ack.isConfirm { Presence.shared.refused() }
             message = error.localizedDescription
             SRHaptic.bad()
             return

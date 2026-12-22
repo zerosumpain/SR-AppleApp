@@ -45,6 +45,7 @@ struct HomeLinePage: View {
     @ObservedObject private var trips = TripStore.shared
     @ObservedObject private var weather = TripWeatherStore.shared
     @ObservedObject private var daydream = DaydreamStore.shared
+    @ObservedObject private var waiting = WaitingStore.shared
     @ObservedObject private var messages = FamilyMessagesStore.shared
     @EnvironmentObject private var games: GamesStore
     /// The day the morning report was last opened: it leaves the line then.

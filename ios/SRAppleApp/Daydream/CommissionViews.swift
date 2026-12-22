@@ -1,5 +1,26 @@
 import SwiftUI
 
+extension View {
+    /// The double-check a Daydream note opens (`CommissionStore.destination`),
+    /// over a page that draws notes. More than one does, so only the page in
+    /// front presents it.
+    func commissionSheet() -> some View { modifier(CommissionSheet()) }
+}
+
+private struct CommissionSheet: ViewModifier {
+    @ObservedObject private var store = CommissionStore.shared
+    @State private var inFront = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { inFront = true }
+            .onDisappear { inFront = false }
+            .sheet(item: Binding(get: { inFront ? store.destination : nil }, set: { store.destination = $0 })) { destination in
+                NavigationStack { CommissionDetailScreen(id: destination.id) }
+            }
+    }
+}
+
 /// The sign-off sheet for a double-check: what it will read, what it will not
 /// touch, how you will know it worked, and its limits — then your OK.
 ///

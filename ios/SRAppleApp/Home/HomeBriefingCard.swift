@@ -207,6 +207,7 @@ struct HomeInsightRow: View {
         case .messages, .mentions: return SR.Hue.messages
         case .daydream: return SR.Hue.daydream
         case .news: return SR.Hue.news
+        case .waiting: return SR.Hue.move
         }
     }
 
@@ -232,6 +233,7 @@ struct HomeInsightRow: View {
         case .rewards: return "sterlingsign.circle.fill"
         case .daydream: return "cloud.fill"
         case .news: return "newspaper.fill"
+        case .waiting: return "hand.raised.fill"
         case .calm: return "checkmark"
         }
     }

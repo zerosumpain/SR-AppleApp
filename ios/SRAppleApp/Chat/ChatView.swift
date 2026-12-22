@@ -47,6 +47,7 @@ struct ThreadListScreen: View {
     @ObservedObject private var trips = TripStore.shared
     @ObservedObject private var daydream = DaydreamStore.shared
     @ObservedObject private var flows = FlowAttentionStore.shared
+    @ObservedObject private var needs = WaitingStore.shared
     @EnvironmentObject private var games: GamesStore
 
     /// Threads that are not on today's line.
@@ -168,6 +169,7 @@ struct ThreadListScreen: View {
 
     /// Everything on it, top to bottom.
     private enum Row: Identifiable {
+        case waiting(HomeBriefing.Waiting)
         case write
         case ask(ChatAsk)
         case heading(String, earlier: Bool)
@@ -179,6 +181,7 @@ struct ThreadListScreen: View {
 
         var id: String {
             switch self {
+            case .waiting: return "waiting"
             case .write: return "write"
             case .ask(let ask): return "ask-\(ask.id)"
             case .heading(let title, _): return "heading-\(title)"
@@ -226,7 +229,9 @@ struct ThreadListScreen: View {
     private func line(_ facts: HomeBriefing.Facts) -> [Row] {
         // Until the day has been read, the ones that are always worth asking.
         let asks = settled || HomeFacts.read != nil ? ChatLine.asks(facts) : Array(ChatLine.always(facts).prefix(ChatLine.askLimit))
-        var rows: [Row] = [.write] + asks.map(Row.ask)
+        // What jkai needs from you is before what you might ask of it.
+        var rows: [Row] = needs.summary.map { [.waiting($0)] } ?? []
+        rows += [.write] + asks.map(Row.ask)
         guard !store.conversations.isEmpty else {
             rows.append(store.loading ? .loading : .nothing("No threads yet", "What you ask appears here, with whatever came in over WhatsApp"))
             return rows
@@ -270,6 +275,19 @@ struct ThreadListScreen: View {
     @ViewBuilder
     private func draw(_ row: Row, span: LineSpan) -> some View {
         switch row {
+        case .waiting(let what):
+            Button {
+                SRHaptic.tap()
+                router.push(WaitingRef(), on: .chat)
+            } label: {
+                SRStopRow(stop: SRStop(mark: .symbol("hand.raised.fill", .move), title: what.title, detail: what.detail,
+                                       figure: what.figure ?? (what.holding ? "Now" : nil), figureColour: what.holding ? SR.error : SR.ink,
+                                       titleLines: 2, detailLines: 2), span: span, ramp: ChatInk.page)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens everything that needs an answer from you")
+            .accessibilityIdentifier("chat-waiting")
         case .write:
             Button(action: startThread) {
                 ChatOpenRow(title: "Ask jkai anything", icon: "sparkle", hue: .chat, span: span, ramp: ChatInk.page)

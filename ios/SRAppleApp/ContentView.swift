@@ -117,6 +117,29 @@ final class Router: ObservableObject {
         }
     }
 
+    /// Everything waiting on the owner — theirs alone. From Home it goes on
+    /// the page in front. A tapped alert is `fresh`: Home is shown with this on
+    /// it, and only this.
+    func openWaiting(_ ref: WaitingRef = WaitingRef(), fresh: Bool = false) {
+        guard AccessStore.ownerSite else { show(.today); return }
+        if tab == .today, !fresh {
+            today.append(ref)
+            return
+        }
+        var path = NavigationPath()
+        path.append(ref)
+        today = path
+        tab = .today
+    }
+
+    /// One workflow, on Home with the hub and the list beneath it, so Back
+    /// walks up through them.
+    func openFlow(_ ref: FlowRef) {
+        guard AccessStore.shared.allows(.flows) else { show(.today); return }
+        show(.flows)
+        push(ref, on: .flows)
+    }
+
     /// Wildmind, a page in the hub — the owner's alone, like Daydream.
     func openWildmind() {
         guard AccessStore.shared.current.owner else { return }
@@ -401,6 +424,16 @@ final class Router: ObservableObject {
         show(.chat)
     }
 
+    /// The same, in a thread there already is: the words are in its box, to be
+    /// read and sent.
+    func ask(_ question: String, in thread: String) {
+        guard AccessStore.shared.allows(.chat) else { show(.today); return }
+        show(.chat)
+        pendingRefs = []
+        pendingQuestion = question
+        push(ThreadReference(id: thread), on: .chat)
+    }
+
     func share(_ files: [URL]) {
         guard AccessStore.shared.allows(.chat) else { show(.today); return }
         pendingFiles = files
@@ -642,6 +675,7 @@ struct ContentView: View {
             // to another sheet, are offered now.
             router.offerWhatsNew(owner: access.current.owner)
             checkPersonal()
+            Task { await WaitingStore.shared.load() }
             Task {
                 await alerts.refresh()
                 // Back from Safari after pressing Fix is the commonest way in
@@ -651,7 +685,10 @@ struct ContentView: View {
         }
         // Disconnecting the site clears its connections; connecting fetches them.
         .onChange(of: site.paired) { _, _ in
-            if !AccessStore.ownerSite { CommissionStore.shared.clear() }
+            if !AccessStore.ownerSite {
+                CommissionStore.shared.clear()
+                WaitingStore.shared.clear()
+            }
             syncGamesPoll()
             syncFamilyWidgets()
             JkaiLive.shared.setForeground(scenePhase == .active)
@@ -664,7 +701,10 @@ struct ContentView: View {
         // The site changed its mind about this person, or sent the pairing
         // code a member's phone asked for.
         .onChange(of: access.current) { _, _ in
-            if !AccessStore.ownerSite { CommissionStore.shared.clear() }
+            if !AccessStore.ownerSite {
+                CommissionStore.shared.clear()
+                WaitingStore.shared.clear()
+            }
             // Also when a place is no longer on the bar: its old tab is gone.
             if !access.allows(router.tab) || router.inHub(router.tab) { router.tab = .today }
             syncGamesPoll()
@@ -986,6 +1026,8 @@ struct ContentView: View {
             .navigationDestination(for: CaptureRef.self) { CaptureDetailScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureEntityRef.self) { CaptureEntityScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureSettingsRef.self) { _ in CaptureSettingsScreen() }
+            // What is waiting on the owner: from Home's line, Chat's and More.
+            .navigationDestination(for: WaitingRef.self) { WaitingScreen(target: $0.id).id($0) }
             // The morning report, the owner's: from Home's line, and from More.
             .navigationDestination(for: MorningReportRef.self) { MorningReportScreen(day: $0.day) }
             .placeDestinations()

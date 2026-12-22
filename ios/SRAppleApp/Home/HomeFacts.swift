@@ -12,10 +12,13 @@ enum HomeFacts {
     private(set) static var read: Date?
     private static let boards = SharedRead()
 
-    /// The boards the facts come from: what is failing, who is where in the
-    /// steps, what is late, who said what, what is next.
+    /// The boards the facts come from: what is waiting on the owner, what is
+    /// failing, who is where in the steps, what is late, who said what, what
+    /// is next.
     static func loadBoards() async {
         await boards.join {
+            // Beside the others: it asks everything on the site that can stop.
+            async let waiting: Void = WaitingStore.shared.load()
             if AccessStore.ownerSite { await FlowAttentionStore.shared.load() }
             if AccessStore.shared.familyBoards {
                 await FamilyStepsStore.shared.load()
@@ -24,6 +27,7 @@ enum HomeFacts {
                 // Every read of it also reschedules this phone's leave-by reminders.
                 await FamilyForecastStore.shared.load()
             }
+            await waiting
             read = Date()
         }
     }
@@ -61,7 +65,11 @@ enum HomeFacts {
         f.trip = trip(now: now)
         f.tripWeather = tripWeather(now: now)
         if owner {
-            f.failingFlows = flows.all.filter(FlowStats.isFailing).map(\.title)
+            f.waiting = WaitingStore.shared.summary
+            // One that failed is among what is waiting, so it is said once. One
+            // jkai has a question about is not.
+            let told = f.waiting?.flows == true
+            f.failingFlows = flows.all.filter { FlowStats.isFailing($0) && ($0.hasQuestion || !told) }.map(\.title)
             f.toDecide = DaydreamStore.shared.pipeline?.decide ?? 0
             f.decideTitle = DaydreamStore.shared.notes.first?.title
         }
@@ -82,11 +90,11 @@ enum HomeFacts {
         return f
     }
 
-    /// Late tasks, the diary and the workflows have all answered, so nothing
-    /// from them is news rather than a silence.
+    /// Late tasks, the diary, the workflows and jkai have all answered, so
+    /// nothing from them is news rather than a silence.
     private static func known(_ flows: FlowAttentionStore) -> Bool {
         AccessStore.shared.familyBoards && FamilyTasksStore.shared.board != nil && FamilyForecastStore.shared.forecast != nil
-            && (flows.loaded || !AccessStore.ownerSite)
+            && ((flows.loaded && WaitingStore.shared.held != nil) || !AccessStore.ownerSite)
     }
 
     /// The line's tail: `tail` is what Home fetched for it alone, and the rest

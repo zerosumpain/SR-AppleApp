@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Foundation only: the Linux harness compiles and tests it.
 struct ApprovalGate: Hashable {
-    struct Row: Hashable {
+    struct Row: Hashable, Decodable {
         let label: String
         let value: String
 

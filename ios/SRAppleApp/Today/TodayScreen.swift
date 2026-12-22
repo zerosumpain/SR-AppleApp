@@ -465,6 +465,7 @@ struct TodayScreen: View {
         case .games, .turn: router.show(.games)
         case .daydream: router.openDaydream()
         case .news: router.show(.news)
+        case .waiting: router.openWaiting()
         case .calm: break
         }
     }
