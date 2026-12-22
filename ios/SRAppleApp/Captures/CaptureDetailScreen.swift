@@ -379,7 +379,7 @@ struct CaptureDetailScreen: View {
     private func mentions(_ capture: Capture) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SRSectionLabel(text: "Mentioned")
-            CaptureFlowLayout(spacing: 8) {
+            SRFlowLayout(spacing: 8) {
                 ForEach(Array(capture.entities.enumerated()), id: \.offset) { _, entity in
                     SRGlassChip(text: entity.name, icon: CaptureEntityKind.symbol(entity.type), tone: SR.ink)
                         .accessibilityLabel("\(entity.name), \(entity.type)")
@@ -722,43 +722,6 @@ final class CapturePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         Task { @MainActor in
             self.playing = false
             self.stopTicking()
-        }
-    }
-}
-
-/// Chips that wrap onto as many lines as they need.
-struct CaptureFlowLayout: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += line + spacing
-                line = 0
-            }
-            x += size.width + spacing
-            line = max(line, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(widest, width), height: y + line)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += line + spacing
-                line = 0
-            }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            line = max(line, size.height)
         }
     }
 }

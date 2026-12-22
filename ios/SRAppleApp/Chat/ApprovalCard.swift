@@ -29,14 +29,13 @@ struct ApprovalCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 10) {
+            SRFlowLayout(spacing: 10) {
                 Button {
                     SRHaptic.tap()
                     answer(true)
                 } label: {
-                    SRButtonLabel(title: "Approve", icon: "faceid", fill: true)
+                    SRAnswer(title: "Approve", icon: "faceid", ink: SR.paper, fill: SR.accent)
                 }
-                .srButton(.prominent)
                 .accessibilityHint("Asks for Face ID")
                 .accessibilityIdentifier("approval-approve")
 
@@ -44,13 +43,13 @@ struct ApprovalCard: View {
                     SRHaptic.select()
                     answer(false)
                 } label: {
-                    SRButtonLabel(title: "Reject", icon: "xmark", fill: true)
+                    SRAnswer(title: "Reject", ink: SR.error, fill: SR.paper)
                 }
-                .srButton(.regular)
                 .accessibilityIdentifier("approval-reject")
             }
-            .controlSize(.large)
+            .buttonStyle(SRPressStyle())
             .disabled(answering)
+            .opacity(answering ? 0.45 : 1)
 
             if let line = trouble ?? standing {
                 Text(line)

@@ -313,10 +313,7 @@ struct WaitingBody: View {
     }
 
     private var buttons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { ForEach(item.answers) { button($0) } }
-            VStack(alignment: .leading, spacing: 8) { ForEach(item.answers) { button($0) } }
-        }
+        SRFlowLayout(spacing: 10) { ForEach(item.answers) { button($0) } }
     }
 
     private func button(_ answer: WaitingAnswer) -> some View {

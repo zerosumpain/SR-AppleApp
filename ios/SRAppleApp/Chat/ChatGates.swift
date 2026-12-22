@@ -61,23 +61,23 @@ struct PlanCard: View {
                     .foregroundStyle(SR.inkMuted)
             }
 
-            HStack(spacing: 10) {
+            SRFlowLayout(spacing: 10) {
                 Button {
                     SRHaptic.ok()
                     answer("approved", nil)
                 } label: {
-                    SRButtonLabel(title: "Approve", icon: "checkmark")
+                    SRAnswer(title: "Approve", icon: "checkmark", ink: SR.paper, fill: SR.accent)
                 }
-                .srButton(.prominent)
 
                 Menu {
                     Button { adjusting = true } label: { Label("Suggest a change", systemImage: "pencil") }
                     Button(role: .destructive) { answer("rejected", nil) } label: { Label("Reject", systemImage: "xmark") }
                 } label: {
-                    SRButtonLabel(title: "Other", icon: "ellipsis")
+                    SRAnswer(title: "Other", icon: "ellipsis", fill: SR.paper)
                 }
-                .srButton(.regular)
             }
+            .buttonStyle(SRPressStyle())
+            .opacity(answering ? 0.45 : 1)
             .disabled(answering)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,10 +154,11 @@ struct ClarifyCard: View {
                 SRHaptic.ok()
                 answer(answers.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
             } label: {
-                SRButtonLabel(title: "Answer", icon: "arrow.up")
+                SRAnswer(title: "Answer", icon: "arrow.up", ink: SR.paper, fill: SR.accent)
             }
-            .srButton(.prominent)
+            .buttonStyle(SRPressStyle())
             .disabled(answering || !complete)
+            .opacity(answering || !complete ? 0.45 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
