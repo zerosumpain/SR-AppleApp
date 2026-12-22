@@ -551,7 +551,7 @@ struct GameTile: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: kind.icon)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(hue.base)
+                    .foregroundStyle(hue.onDisc)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(hue.onFill.opacity(0.94)))
                     .shadow(color: Color.black.opacity(0.12), radius: 3, y: 1)
@@ -598,7 +598,7 @@ struct GameTile: View {
             Text("NEW")
                 .font(SR.Text.label(12))
                 .tracking(1.2)
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
                 .background(Capsule().fill(hue.onFill))
@@ -672,7 +672,7 @@ struct GamesHeroCard: View {
                 .font(SR.Text.title(16))
                 .lineLimit(1)
         }
-        .foregroundStyle(hue.base)
+        .foregroundStyle(hue.onDisc)
         .padding(.horizontal, 20)
         .frame(minHeight: 50)
         .background(Capsule().fill(hue.onFill))
@@ -690,7 +690,7 @@ struct GamesShortcutTile: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: kind.icon)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(hue.onFill.opacity(0.94)))
                 .accessibilityHidden(true)
@@ -1707,7 +1707,7 @@ struct NewGameBanner: View {
         HStack(spacing: 14) {
             Image(systemName: game.icon)
                 .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(hue.onFill.opacity(0.94)))
                 .shadow(color: Color.black.opacity(0.14), radius: 5, y: 2)

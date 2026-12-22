@@ -67,7 +67,8 @@ enum SRLooks {
                 (.alerts, 0xD9433F, 0xFF9A80), (.wildmind, 0x4F9438, 0xA6DA7A), (.move, 0xE03F78, 0xFF9BB4),
             ]),
             people: [0xFF4D6D, 0x9B51E0, 0xF79009, 0x12B76A, 0x2F80ED, 0x06AED4, 0xEE46BC, 0x84CC16],
-            icon: "AppIcon-Daylight", iconGround: [0xFFD27A, 0x8CCBFF, 0x4A9BF0, 0x1B2A7A],
+            icon: "AppIcon-Daylight", iconGround: [0xFFD98F, 0xA9DAFF, 0x6FB4F8, 0x3D86E0],
+            iconInk: 0x0E1C4F, iconBar: 0xFFE3A6,
             scene: hour.scene
         )
     }

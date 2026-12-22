@@ -50,9 +50,9 @@ SPLIT = 700
 # None is flat: two blocks, the first corner's colour over the third's, and no
 # shadow under the letters.
 ICONS = {
-    # The five looks (2026-12-22). Daylight is a sky: the sun in one corner, and
-    # night coming on in the other.
-    "daylight": ("AppIcon-Daylight", (0xFFD27A, 0x8CCBFF, 0x4A9BF0, 0x1B2A7A), 0xFFFFFF, 0xFFFFFF, 0.10),
+    # The five looks (2026-12-22). Daylight is a morning sky, too pale for a
+    # white mark: the letters are the night it came out of.
+    "daylight": ("AppIcon-Daylight", (0xFFD98F, 0xA9DAFF, 0x6FB4F8, 0x3D86E0), 0x0E1C4F, 0xFFE3A6, 0.10),
     # The website's front page: an orange poster over a petrol one.
     "posters": ("AppIcon-Posters", (0xE98639, 0xE98639, 0x075B67, 0x075B67), 0x1A1008, 0xEDE4D4, None),
     "ember": ("AppIcon-Ember", (0xE07B2A, 0xC4570A, 0xA84808, 0x5E2604), 0xF6ECDD, 0x5FB9C6, 0.16),

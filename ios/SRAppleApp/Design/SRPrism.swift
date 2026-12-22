@@ -21,6 +21,9 @@ extension SR {
         let glow: Color
         /// Type on the fill.
         let onFill: Color
+        /// The hue again, on a disc or a capsule of `onFill` on that fill: a
+        /// tile's symbol, its Play.
+        let onDisc: Color
         /// The hue drawn straight on the page: a line, a dot, a figure, a
         /// chart. Moved from `base` only as far as it takes to read there, in
         /// either mode (`SRInks`), so it can be type.

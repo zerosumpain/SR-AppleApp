@@ -220,7 +220,7 @@ private struct SRPageKey: EnvironmentKey { static let defaultValue: SRPage? = ni
 extension SR.Hue {
     init(_ spec: SRHueSpec, light: SRInks.Hue, dark: SRInks.Hue, band: UInt32, own: UInt32?) {
         self.init(
-            base: SRRGB.color(spec.base), glow: SRRGB.color(spec.glow), onFill: SRRGB.color(spec.onFill),
+            base: SRRGB.color(spec.base), glow: SRRGB.color(spec.glow), onFill: SRRGB.color(spec.onFill), onDisc: SRRGB.color(spec.onDisc),
             onPage: SRTone(light.onPage, dark.onPage).color(),
             markTop: SRTone(light.markTop, dark.markTop).color(), markFoot: SRTone(light.markFoot, dark.markFoot).color(),
             onMark: SRTone(light.onMark, dark.onMark).color(),

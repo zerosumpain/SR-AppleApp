@@ -542,7 +542,7 @@ struct HomeTripQuestionsBar: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(HomeTileKind.trips.hue.onFill.opacity(0.92)))
-                .foregroundStyle(HomeTileKind.trips.hue.base)
+                .foregroundStyle(HomeTileKind.trips.hue.onDisc)
         }
         .padding(.leading, 10)
         .padding(.trailing, 5)

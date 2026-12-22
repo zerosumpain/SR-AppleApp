@@ -54,6 +54,8 @@ final class LookTests: XCTestCase {
                 for (key, hue) in inks.hues {
                     assert("\(mode) \(key.rawValue)", hue.onPage, on: look.grounds(dark: dark), reads: 4.5)
                     assert("\(mode) \(key.rawValue) mark’s symbol", hue.onMark, on: [SRRGB.mix(hue.markTop, hue.markFoot, 0.5)], reads: 3)
+                    // Filled: the disc a tile's symbol is on.
+                    assert("\(mode) \(key.rawValue) on its disc", look.hue(key).onDisc, on: [look.hue(key).onFill], reads: 3)
                 }
                 for (index, ring) in inks.rings.enumerated() { assert("\(mode) ring \(index)", ring, on: look.grounds(dark: dark), reads: 3) }
                 assert("\(mode) house’s symbol", inks.house.symbol, on: [SRRGB.mix(inks.house.top, inks.house.foot, 0.5)], reads: 3)

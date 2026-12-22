@@ -96,6 +96,12 @@ struct SRHueSpec: Codable, Equatable, Hashable {
         self.onFill = onFill ?? Self.typeColour(on: SRRGB.mix(base, glow, 0.5), ink: ink)
     }
 
+    /// The hue on a disc or a capsule of `onFill`: a tile's symbol, its Play.
+    /// The base, unless that disc is the dark one and the base is lost on it.
+    var onDisc: UInt32 {
+        SRRGB.contrast(base, onFill) >= 3 || SRRGB.contrast(glow, onFill) < SRRGB.contrast(base, onFill) ? base : glow
+    }
+
     static func typeColour(on fill: UInt32, ink: UInt32) -> UInt32 {
         SRRGB.contrast(SRRGB.white, fill) >= 3 ? SRRGB.white : ink
     }

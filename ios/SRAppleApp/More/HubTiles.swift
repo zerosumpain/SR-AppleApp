@@ -267,7 +267,7 @@ struct HubTile: View {
         let scaled = side * min(max(markScale, 1), size == nil ? 1.6 : 1.25)
         return Image(systemName: entry.icon)
             .font(.system(size: scaled * 0.44, weight: .bold))
-            .foregroundStyle(entry.hue.base)
+            .foregroundStyle(entry.hue.onDisc)
             .frame(width: scaled, height: scaled)
             .background(RoundedRectangle(cornerRadius: scaled * 0.3, style: .continuous).fill(entry.hue.onFill.opacity(0.94)))
             .shadow(color: Color.black.opacity(0.12), radius: 3, y: 1)

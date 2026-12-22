@@ -421,7 +421,7 @@ struct GameLobby<Store: GameRoomStoring>: View {
                         // On the header's colour: its own type colour, and
                         // solid, in the hue's ink, in the last half-minute.
                         .background(Capsule().fill(hue.onFill.opacity(left < 30 ? 0.95 : 0.22)))
-                        .foregroundStyle(left < 30 ? hue.base : hue.onFill)
+                        .foregroundStyle(left < 30 ? hue.onDisc : hue.onFill)
                         .accessibilityIdentifier("\(prefix)-lobby-closes")
                 }
             }
@@ -599,7 +599,7 @@ struct GameLobbyHeader: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: GamesArt.icon(room.game))
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(hue.base)
+                    .foregroundStyle(hue.onDisc)
                     .frame(width: 50, height: 50)
                     .background(Circle().fill(hue.onFill.opacity(0.94)))
                     .shadow(color: Color.black.opacity(0.14), radius: 4, y: 2)

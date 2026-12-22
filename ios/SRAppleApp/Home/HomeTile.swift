@@ -47,7 +47,7 @@ struct HomeTileFrame<Content: View>: View {
         HStack(spacing: 8) {
             Image(systemName: kind.symbol)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(vivid ? kind.hue.base : kind.hue.onMark)
+                .foregroundStyle(vivid ? kind.hue.onDisc : kind.hue.onMark)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(vivid ? AnyShapeStyle(kind.hue.onFill.opacity(0.92)) : AnyShapeStyle(kind.hue.mark)))
                 .accessibilityHidden(true)
@@ -79,8 +79,11 @@ struct HomeTileFrame<Content: View>: View {
         case .vivid:
             ZStack {
                 kind.hue.gradient
-                // A sheen top-left: the gradient alone reads as flat paint.
-                RadialGradient(colors: [.white.opacity(0.28), .clear], center: .topLeading, startRadius: 0, endRadius: 220)
+                // A sheen top-left: the gradient alone reads as flat paint,
+                // which is what a flat look is after.
+                if !SRPaint.current.isFlat {
+                    RadialGradient(colors: [.white.opacity(0.28), .clear], center: .topLeading, startRadius: 0, endRadius: 220)
+                }
             }
         case .glass:
             Color.clear.srGlass(.paper, in: shape)
