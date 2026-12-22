@@ -35,7 +35,11 @@ final class ColoursUITests: XCTestCase {
         ocean.tap()
         expectation(for: picked, evaluatedWith: ocean)
         waitForExpectations(timeout: 5)
-        XCTAssertTrue(app.scrollDown(to: any["colours-hue-family"].firstMatch), "no colour wheel for the family")
+        // Its row holds the wheel and is never itself what a tap would hit, so
+        // `scrollDown` would go straight past it.
+        let family = any["colours-hue-family"].firstMatch
+        for _ in 0..<6 where !family.exists { app.swipeUp() }
+        XCTAssertTrue(family.exists, "no colour wheel for the family")
 
         any["colours-done"].firstMatch.tap()
         XCTAssertTrue(app.tray.waitForExistence(timeout: 10), "the app did not come back after the palette changed")
