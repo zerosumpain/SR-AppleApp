@@ -275,7 +275,12 @@ struct MoreScreen: View {
     /// The doors in this visit's order. One gained since the visit began
     /// (access arriving) goes at the end rather than reshuffling the rest.
     private var arranged: [HubEntry] {
-        let all = items.map(entry)
+        let counts = MoreLine.counts(MoreLine.waiting(facts))
+        let all = items.map { item in
+            var door = entry(item)
+            if let count = counts[door.id] { door.count = count }
+            return door
+        }
         let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         return all.enumerated()
             .sorted { (rank[$0.element.id] ?? order.count + $0.offset, $0.offset) < (rank[$1.element.id] ?? order.count + $1.offset, $1.offset) }
@@ -362,7 +367,7 @@ struct MoreScreen: View {
             let next = trips.upcoming()
             let questions = HomeTripWords.openQuestions(next.flatMap { trips.bundles[$0.id] })
             return HubEntry(id: item.id, icon: HomeTileKind.trips.symbol, title: "Trips",
-                            status: tripStatus(next: next, questions: questions.count), count: questions.count,
+                            status: tripStatus(next: next, questions: questions.count),
                             hint: "Plan a trip, or open the one on now") {
                 if let next, let first = questions.first, trips.running() == nil {
                     router.openTrip(TripLink(tripId: next.id, date: nil, questionId: first.id))
@@ -383,7 +388,7 @@ struct MoreScreen: View {
                             hint: "Your own files, and a shared folder for the family") { router.pushFromHub(DriveRef()) }
         case .daydream:
             return HubEntry(id: item.id, icon: "sparkles", title: "Daydream",
-                            status: toDecide > 0 ? "\(toDecide) to decide" : nil, count: toDecide,
+                            status: toDecide > 0 ? "\(toDecide) to decide" : nil,
                             hint: "What jkai spotted in your days, and your call on each") { router.pushFromHub(Router.MorePage.daydream) }
         case .wildmind:
             // The day of this life, once the page has been opened — More does

@@ -45,7 +45,7 @@ struct LocationHold: Codable, Equatable {
     func line(now: Date = Date()) -> String {
         guard let end = untilDate else { return "Held at \(label)" }
         let sameDay = Calendar.current.isDate(end, inSameDayAs: now)
-        let time = end.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let time = HomeBriefing.clock(end, .current)
         let day = sameDay ? "" : end.formatted(.dateTime.weekday(.abbreviated)) + " "
         return "Held at \(label) until \(day)\(time)"
     }

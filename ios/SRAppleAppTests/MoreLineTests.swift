@@ -41,6 +41,17 @@ final class MoreLineTests: XCTestCase {
         XCTAssertNil(MoreLine.rest([]))
     }
 
+    /// The badges on the doors add up to it too: a small door has no other
+    /// way to say what it is holding.
+    func testTheBadgesOnTheDoorsAddUpToTheCount() {
+        let waiting = MoreLine.waiting(.init(recording: true, asking: ["Jokes"], failing: ["Steps report"], toConfirm: 2,
+                                             questions: ["Which bus?", "Which bed?"], trip: "Rome", ideas: 1, followUps: 3, unsent: 1, forMe: 1))
+        let badges = MoreLine.counts(waiting)
+        XCTAssertEqual(badges, ["flows": 2, "tasks": 2, "trips": 2, "daydream": 1, "captures": 3, "backlog": 1])
+        XCTAssertEqual(MoreLine.sentence(waiting).spoken, "\(badges.values.reduce(0, +)) things are waiting on you.")
+        XCTAssertEqual(MoreLine.counts([]), [:])
+    }
+
     /// A recording has a stop but is not one of the things counted.
     func testWhatIsGoingOnIsNotOneOfTheMore() {
         let stops = MoreLine.waiting(.init(recording: true, failing: ["Steps report"], toConfirm: 1, ideas: 2, unsent: 1, forMe: 3))

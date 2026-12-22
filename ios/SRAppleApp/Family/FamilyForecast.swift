@@ -140,7 +140,9 @@ struct FamilyForecast: Decodable, Equatable {
 enum ForecastWords {
     static func clock(_ iso: String) -> String? {
         guard let date = parseTimestamp(iso) else { return nil }
-        return date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        // As Home writes it. The phone's own format on a 12-hour phone, with
+        // no room for am or pm, said 05:41 for 17:41.
+        return HomeBriefing.clock(date, .current)
     }
 
     /// Minutes of the day as "HH:MM".

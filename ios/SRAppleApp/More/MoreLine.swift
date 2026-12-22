@@ -108,6 +108,12 @@ enum MoreLine {
         waiting.count <= most ? waiting : Array(waiting.prefix(most - 1))
     }
 
+    /// What each door is holding, by its id: the badges on the doors and the
+    /// sentence's number are one sum. PURE.
+    static func counts(_ waiting: [Waiting]) -> [String: Int] {
+        waiting.reduce(into: [:]) { $0[$1.door, default: 0] += $1.things }
+    }
+
     /// Where the others are, so the figures on the stops and this add up to
     /// the sentence's: their doors say the same. PURE.
     static func rest(_ waiting: [Waiting]) -> String? {
