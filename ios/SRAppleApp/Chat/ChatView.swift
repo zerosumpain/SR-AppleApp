@@ -205,7 +205,7 @@ struct ThreadListScreen: View {
         /// threads, and the rest.
         var section: Int {
             switch self {
-            case .write, .ask: return 0
+            case .waiting, .write, .ask: return 0
             case .heading(_, let earlier), .thread(_, let earlier): return earlier ? 2 : 1
             case .nothing, .loading: return 1
             case .fold: return 2
