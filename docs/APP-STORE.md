@@ -127,7 +127,7 @@ right eight screens:
 
 | File | Screen |
 | --- | --- |
-| `01-today.png` | Today, with the Steps and Tasks cards switched on |
+| `01-today.png` | Home: the sentence, the family and the day's line |
 | `02-family-map.png` | Family: the map and everyone's row |
 | `03-steps-leaderboard.png` | The family step board |
 | `04-tasks-open.png` | Tasks, Open |

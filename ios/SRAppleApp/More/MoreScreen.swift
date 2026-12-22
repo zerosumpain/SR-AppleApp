@@ -116,6 +116,8 @@ struct MoreScreen: View {
                 if backlog.board == nil { await backlog.load() }
                 if landgrab.board == nil { await landgrab.load() }
             }
+            // What the Captures door says is waiting; Home no longer reads it.
+            if AccessStore.ownerSite { await captures.load() }
         }
         .srRefreshable {
             if access.familyBoards {
@@ -215,7 +217,7 @@ struct MoreScreen: View {
 
     /// What sits in More, as doors.
     enum Item: Hashable {
-        case trips, news, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
+        case trips, news, report, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
         case place(Router.Tab)
 
         /// The door's identifier (`more-<id>`, which the UI tests find it
@@ -235,6 +237,8 @@ struct MoreScreen: View {
         var all: [Item] = []
         if showsTrips { all.append(.trips) }
         if showsNews { all.append(.news) }
+        // The morning report is on Home until it has been read; here always.
+        if AccessStore.ownerSite { all.append(.report) }
         // Drive: their own files and the family's shared folder, for the
         // owner and anyone given drive:self. Never in a demo — it is real files.
         if access.drive && !SRDemo.isOn { all.append(.drive) }
@@ -285,6 +289,9 @@ struct MoreScreen: View {
         case .news:
             return HubEntry(id: item.id, icon: "newspaper.fill", title: "News", status: nil,
                             hint: "The wire, ranked by what is moving") { router.pushFromHub(Router.Tab.news) }
+        case .report:
+            return HubEntry(id: item.id, icon: "sun.horizon.fill", title: "Report", status: nil,
+                            hint: "The morning report: the day's written briefing") { router.pushFromHub(MorningReportRef()) }
         case .drive:
             return HubEntry(id: item.id, icon: "externaldrive.fill", title: "Drive", status: nil,
                             hint: "Your own files, and a shared folder for the family") { router.pushFromHub(DriveRef()) }

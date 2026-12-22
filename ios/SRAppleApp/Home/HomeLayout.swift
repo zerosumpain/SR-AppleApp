@@ -172,6 +172,45 @@ enum HomeTileKind: String, CaseIterable, Identifiable, Codable {
     /// so msg family can be taken off like any other.
     var alwaysShown: Bool { self == .batPhone }
 
+    /// What Settings → Home lists: the features that can put something on the
+    /// page. The family is always on it, so it has no switch.
+    static let onTheLine: [HomeTileKind] = [.health, .steps, .diary, .moves, .trips, .tasks, .messages, .games, .daydream, .flows]
+
+    /// Which switch a fact answers to; nil for one that has none. PURE.
+    static func home(for source: HomeInsight.Source) -> HomeTileKind? {
+        switch source {
+        case .watch, .moves: return .moves
+        case .diary: return .diary
+        case .trip, .weather: return .trips
+        case .tasks, .rewards: return .tasks
+        case .readiness, .sleep, .vitals, .rings: return .health
+        case .steps, .lead: return .steps
+        case .flows: return .flows
+        case .games, .turn: return .games
+        case .messages, .mentions: return .messages
+        case .daydream: return .daydream
+        case .news: return .news
+        case .calm: return nil
+        }
+    }
+
+    /// What it brings up, for Settings → Home.
+    var bringsUp: String {
+        switch self {
+        case .health: return "Readiness, last night and your rings, in the line at the top"
+        case .steps: return "Your steps so far, in the line at the top"
+        case .diary: return "What is next, and when to leave for it"
+        case .moves: return "Who is about to set off or get home"
+        case .trips: return "The next stop, or the days until you go"
+        case .tasks: return "Late, due today, or waiting for you to confirm"
+        case .messages: return "When somebody mentions you in msg family"
+        case .games: return "Your move, and invitations"
+        case .daydream: return "When there is something to decide"
+        case .flows: return "A workflow that is failing"
+        default: return blurb
+        }
+    }
+
     /// The order a new install gets. The briefing first — what matters,
     /// from everything — then the family, because where everyone is is the
     /// thing the app is opened for, the bat phone and a line to them

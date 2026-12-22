@@ -14,10 +14,8 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(app.tray.waitForExistence(timeout: 20))
         let any = app.descendants(matching: .any)
 
-        let open = any["home-colours"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 15), "no Colours button on Home")
-        for _ in 0..<12 where !open.isHittable { app.swipeUp() }
-        open.tap()
+        openHomeSettings(app)
+        any["settings-home-colours"].firstMatch.tap()
 
         let prism = any["colours-preset-prism"].firstMatch
         let ocean = any["colours-preset-ocean"].firstMatch
@@ -33,8 +31,9 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(any["colours-hue-family"].firstMatch.exists, "no colour wheel for the family")
 
         any["colours-done"].firstMatch.tap()
-        XCTAssertTrue(any["today-hero"].firstMatch.waitForExistence(timeout: 10), "Home did not come back after the palette changed")
-        XCTAssertTrue(app.home.exists, "the redraw lost the reader's place")
+        XCTAssertTrue(app.tray.waitForExistence(timeout: 10), "the app did not come back after the palette changed")
+        XCTAssertTrue(app.openTab("Home"), "no way Home")
+        XCTAssertTrue(app.home.waitForExistence(timeout: 10), "Home did not come back after the palette changed")
     }
 
     /// Settings' own Colours row: Settings is a sheet, and a sheet sits
@@ -48,8 +47,7 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(app.openSettings(), "no way into Settings")
         let any = app.descendants(matching: .any)
         let row = any["settings-colours"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Colours row in Settings")
-        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollDown(to: row), "no Colours row in Settings")
         row.tap()
         let ocean = any["colours-preset-ocean"].firstMatch
         XCTAssertTrue(ocean.waitForExistence(timeout: 10), "Settings did not open Colours")
@@ -60,25 +58,25 @@ final class ColoursUITests: XCTestCase {
         XCTAssertTrue(app.tray.waitForExistence(timeout: 10), "the app did not survive Settings → Colours")
     }
 
-    /// Arrange Home's Colours row hands over to the Colours sheet.
-    @MainActor func testArrangeHomeOpensColours() {
+    /// Settings → Home's own Colours row hands over to the Colours sheet.
+    @MainActor func testHomeSettingsOpensColours() {
         let app = XCUIApplication()
         app.launchArguments = ["-SRDemo"]
         app.launch()
         XCTAssertTrue(app.tray.waitForExistence(timeout: 20))
         let any = app.descendants(matching: .any)
-        // Arrange happens on Home itself; its List is the Settings → Home list.
-        let arrange = any["home-arrange"].firstMatch
-        XCTAssertTrue(arrange.waitForExistence(timeout: 15))
-        for _ in 0..<12 where !arrange.isHittable { app.swipeUp() }
-        arrange.tap()
-        let open = any["home-customise"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 10), "Arrange has no List")
-        for _ in 0..<12 where !open.isHittable { app.swipeUp() }
-        open.tap()
-        let row = any["settings-home-colours"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Colours row on Arrange Home")
-        row.tap()
-        XCTAssertTrue(any["colours-preset-sunset"].firstMatch.waitForExistence(timeout: 10), "Arrange Home did not open Colours")
+        openHomeSettings(app)
+        any["settings-home-colours"].firstMatch.tap()
+        XCTAssertTrue(any["colours-preset-sunset"].firstMatch.waitForExistence(timeout: 10), "Settings → Home did not open Colours")
+    }
+
+    /// More → Settings → Home, with its Colours row on screen.
+    @MainActor private func openHomeSettings(_ app: XCUIApplication) {
+        XCTAssertTrue(app.openSettings(), "no way into Settings")
+        let any = app.descendants(matching: .any)
+        let home = any["settings-home"].firstMatch
+        XCTAssertTrue(app.scrollDown(to: home), "no Home row in Settings")
+        home.tap()
+        XCTAssertTrue(any["settings-home-colours"].firstMatch.waitForExistence(timeout: 10), "no Colours row in Settings → Home")
     }
 }

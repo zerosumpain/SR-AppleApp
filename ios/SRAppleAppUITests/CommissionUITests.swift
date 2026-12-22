@@ -132,13 +132,9 @@ final class CommissionUITests: XCTestCase {
 
     @MainActor private func openDaydream(_ app: XCUIApplication) {
         XCTAssertTrue(app.tray.waitForExistence(timeout: 20))
-        let tile = app.descendants(matching: .any)["today-daydream"].firstMatch
-        XCTAssertTrue(tile.waitForExistence(timeout: 15), "no Daydream tile on Today")
-        // No isHittable gate: the row it sits in falls between the pinned
-        // banners and the tab bar, and a full swipe steps right over it. The
-        // tap scrolls the tile into view itself, and the assertion that
-        // matters is the one below — that the Daydream page opened.
-        tile.tap()
+        // Its door in More: Home brings Daydream up only when it is among the
+        // few things that most need somebody.
+        XCTAssertTrue(app.openTab("Daydream"), "no Daydream in More")
         XCTAssertTrue(app.descendants(matching: .any)["daydream-screen"].firstMatch.waitForExistence(timeout: 15))
     }
 

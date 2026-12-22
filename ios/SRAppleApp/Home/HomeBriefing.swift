@@ -130,6 +130,8 @@ enum HomeBriefing {
         var nextTitle: String?
         /// "today 18:00", "Fri".
         var nextDue: String?
+        /// The day the first late one was due: "Mon 21 Dec".
+        var overdueSince: String? = nil
     }
 
     /// Something off the family's usual pattern, as the travel desk says it.
@@ -149,6 +151,8 @@ enum HomeBriefing {
         /// On the way already: `arriveFrom` is when they get there.
         let arriving: Bool
         let arriveFrom: Date?
+        /// Who, as the household knows them: Home's line draws their face.
+        var subject: String? = nil
     }
 
     /// The owner's own diary, with the desk's leave-by.
@@ -157,6 +161,10 @@ enum HomeBriefing {
         let start: Date
         let leaveBy: Date?
         let place: String?
+        /// The one person it is for, when it is for one and that is not you.
+        var subject: String? = nil
+        /// Their first name.
+        var who: String? = nil
     }
 
     struct Trip: Equatable {
