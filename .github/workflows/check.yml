@@ -183,6 +183,8 @@ jobs:
           name: ios-test-products
           path: test-products.tar.gz
           compression-level: 0
+          # A full re-run uploads it again under the same name.
+          overwrite: true
           retention-days: 3
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -192,11 +194,22 @@ jobs:
             build.log
             watch-build.log
           retention-days: 7
+  # Starts BESIDE the build and waits for it, so its simulator boots meanwhile.
+  # For ~12 minutes after a boot the simulator is busy with itself and UI tests
+  # run 2 to 5 times slower: started straight after booting, each of the first
+  # three runs of this split (2026-12-22) failed a different test on timing.
+  # Cost: with `release` a check holds five Mac runners at once.
   ios-test:
-    needs: ios-build
+    needs: scope
+    if: needs.scope.outputs.ios == 'true'
     runs-on: macos-26
-    # A timeout is for a wedged simulator, not the suite.
-    timeout-minutes: 45
+    permissions:
+      contents: read
+      # To see when `ios-build` has finished.
+      actions: read
+    # Up to 40 waiting for the build. Beyond that, a timeout is for a wedged
+    # simulator, not the suite.
+    timeout-minutes: 80
     strategy:
       # One part failing must not hide what the others would have found.
       fail-fast: false
@@ -205,19 +218,40 @@ jobs:
     steps:
       # Some unit tests read fixtures from their own source path.
       - uses: actions/checkout@v4
-      # A cold simulator takes ~4 minutes to boot (its data migration alone is
-      # ~1), so it starts while the build downloads.
       - name: Start booting the iPhone simulator
         run: |
           DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if x["name"].startswith("iPhone")))')
           echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          echo "BOOT_AT=$(date +%s)" >> "$GITHUB_ENV"
           nohup sh -c "xcrun simctl boot '$DEVICE_ID' || true; xcrun simctl bootstatus '$DEVICE_ID' -b" > boot.log 2>&1 &
+      - name: Wait for the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEADLINE=$(( $(date +%s) + 2400 ))
+          while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+            # A failed lookup is asked again, not taken for an answer.
+            RESULT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "ios-build") | .conclusion // ""' || true)
+            case "$RESULT" in
+              success) echo 'Built.'; exit 0 ;;
+              '') sleep 20 ;;
+              *) echo "ios-build: $RESULT. Nothing to test."; exit 1 ;;
+            esac
+          done
+          echo 'ios-build did not finish in 40 minutes.'; exit 1
       - uses: actions/download-artifact@v4
         with:
           name: ios-test-products
       # Unpacked at the path it was built at, which the bundles may name.
       - name: Unpack the build
         run: tar -xzf test-products.tar.gz && rm test-products.tar.gz
+      # Usually long past by now; a re-run of one part finds the build ready.
+      - name: Let the simulator settle
+        run: |
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          LEFT=$(( BOOT_AT + 720 - $(date +%s) ))
+          echo "Seconds left to settle: $LEFT"
+          if [ "$LEFT" -gt 0 ]; then sleep "$LEFT"; fi
       # Parts 1 and 2 are named UI test classes; part 3 is EVERYTHING ELSE, the
       # unit tests included. So a new or renamed class runs in part 3 without
       # anyone listing it; move classes between parts to keep them level
@@ -241,7 +275,6 @@ jobs:
           esac
           XCTESTRUN=(DerivedData/Build/Products/*.xctestrun)
           test "${#XCTESTRUN[@]}" -eq 1
-          xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance dark
           xcodebuild test-without-building -parallel-testing-enabled NO -xctestrun "${XCTESTRUN[0]}" -destination "platform=iOS Simulator,id=$DEVICE_ID" -resultBundlePath artifacts/Tests.xcresult "${SELECT[@]}" | tee test.log
       - name: Export simulator screenshots
