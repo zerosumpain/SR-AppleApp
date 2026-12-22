@@ -272,22 +272,36 @@ final class PaletteTests: XCTestCase {
         let wall = SRPosterWall(pieces: [.init(top: 0, ink: first), .init(top: 120.4, ink: second)], size: CGSize(width: 40, height: 200))
         let image = try XCTUnwrap(ImageRenderer(content: wall.padding(.vertical, 300)).cgImage)
         XCTAssertEqual(image.height, 800)
+        for y in [2, 299, 300, 418] { try assertPixel(image, 20, y, is: first.poster.ground) }
+        for y in [422, 499, 500, 797] { try assertPixel(image, 20, y, is: second.poster.ground) }
+    }
 
-        func pixel(_ y: Int) throws -> [Int] {
-            let one = try XCTUnwrap(image.cropping(to: CGRect(x: 20, y: y, width: 1, height: 1)))
-            var bytes = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                                  space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
-                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return bytes.map(Int.init)
+    /// A card in a flat look is one colour with a line round it, and nothing
+    /// under it. Glass had a shadow, which a list row cut off square.
+    @MainActor func testAFlatLooksCardCastsNothing() throws {
+        let was = SRPaint.current
+        defer { SRPaint.current = was }
+        for look in [SRLooks.posters, SRLooks.signal] {
+            SRPaint.current = SRPaint(look)
+            let page: UInt32 = 0x7DB8C2
+            let card = Color.clear.frame(width: 60, height: 40).srGlass(.paper, in: Rectangle()).padding(20)
+                .background(Color(hex: page)).environment(\.colorScheme, .light)
+            let image = try XCTUnwrap(ImageRenderer(content: card).cgImage)
+            try assertPixel(image, 50, 40, is: look.lifted(dark: false))
+            for y in [2, 16, 63, 77] { try assertPixel(image, 50, y, is: page) }
         }
-        func assertGround(_ y: Int, _ ink: SRPosterInk, line: UInt = #line) throws {
-            let hex = Int(ink.poster.ground), want = [hex >> 16, (hex >> 8) & 0xFF, hex & 0xFF, 255]
-            for (got, wanted) in zip(try pixel(y), want) { XCTAssertLessThanOrEqual(abs(got - wanted), 2, "at \(y)", line: line) }
+    }
+
+    private func assertPixel(_ image: CGImage, _ x: Int, _ y: Int, is wanted: UInt32, line: UInt = #line) throws {
+        let one = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        for (got, want) in zip(bytes, [wanted >> 16, (wanted >> 8) & 0xFF, wanted & 0xFF, 0xFF]) {
+            XCTAssertLessThanOrEqual(abs(Int(got) - Int(want)), 2, "at \(x), \(y)", line: line)
         }
-        for y in [2, 299, 300, 418] { try assertGround(y, first) }
-        for y in [422, 499, 500, 797] { try assertGround(y, second) }
     }
 
     /// Type on a token is the page's own colour; on a game's fixed one, white.

@@ -190,7 +190,7 @@ struct SRTray: View {
                              identifier: "open-hub") { openMore() }
                     }
                     .padding(5)
-                    .srGlass(.paper, in: Capsule())
+                    .srGlass(.paper, in: Capsule(), floating: true)
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 2)

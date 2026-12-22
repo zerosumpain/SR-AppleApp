@@ -15,6 +15,8 @@ import UIKit
 /// - **The ground is lit.** The look's paper with one soft light on it
 ///   (`SRGround.swift`) — glass with nothing behind it to bend is just a grey
 ///   panel, and this is what it bends.
+/// - **A flat look has flat cards** (`srFlatGlass`): Posters and Signal keep
+///   glass for what floats, the bars and the tray.
 /// - **The band survives as smoked glass.** The register rule still
 ///   holds: anything on it asks `SRRegister.ink` for its colour.
 /// - **The voice is rounded.** SF Pro Rounded for figures, headlines and
@@ -70,10 +72,13 @@ extension View {
     /// Every glass surface in the app goes through here, so the fallback is
     /// decided once. `interactive` is for things you press: the glass flexes
     /// and lights under the finger, which is the feedback a flat button never
-    /// had.
+    /// had. `floating` is for what the page scrolls under, and stays glass in
+    /// a flat look too.
     @ViewBuilder
-    func srGlass<S: Shape>(_ kind: SRGlassKind = .paper, in shape: S, interactive: Bool = false) -> some View {
-        if #available(iOS 26.0, *) {
+    func srGlass<S: Shape>(_ kind: SRGlassKind = .paper, in shape: S, interactive: Bool = false, floating: Bool = false) -> some View {
+        if SRPaint.current.isFlat, !floating, kind == .paper || kind == .clear {
+            srFlatGlass(kind, in: shape)
+        } else if #available(iOS 26.0, *) {
             self.glassEffect(srGlassValue(kind, interactive: interactive), in: shape)
         } else {
             self.background {
@@ -83,6 +88,16 @@ extension View {
                 }
             }
             .overlay { shape.stroke(kind == .ink ? Color.white.opacity(0.10) : SR.Glass.rim, lineWidth: 0.75) }
+        }
+    }
+
+    /// A card in a flat look: one colour and a hairline. Glass casts a shadow
+    /// however it is tinted, and on a page of one solid colour that shows, cut
+    /// off square where a row or the pinned strip ends.
+    private func srFlatGlass<S: Shape>(_ kind: SRGlassKind, in shape: S) -> some View {
+        background {
+            shape.fill(kind == .paper ? SRPaint.current.lifted.color() : SR.paper)
+                .overlay { shape.stroke(SR.line, lineWidth: 1) }
         }
     }
 
