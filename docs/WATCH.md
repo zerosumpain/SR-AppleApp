@@ -52,6 +52,9 @@ no category was ever registered, so no alert had a button anywhere. Now:
 | --- | --- | --- |
 | `sr.alert` | every site alert but a lapsed connection | **Mark read**, **Clear from Today** |
 | `sr.connections` | a lapsed connection | none |
+| `sr.gate.confirm` | a jkai turn about to send, unlock, delete or spend | **Approve** (opens the app), **Reject** |
+| `sr.gate.plan` | a jkai turn waiting on its plan | **Approve plan**, **Reject** |
+| `sr.gate.clarify` | a jkai turn with a question | **Reply** |
 
 - **Two fixed identifiers, not one per site category.** A category is matched
   by identifier, and the site's categories are open-ended. An unregistered one
@@ -75,10 +78,13 @@ no category was ever registered, so no alert had a button anywhere. Now:
 - **Lapsed connections get no buttons.** The only fix is re-authorising in a
   browser, which a wrist cannot do, and clearing one would hide the only alert
   that means something has stopped working.
-- **No button opens the app.** A `.foreground` action from a wrist is a request
-  the Watch can only pass on. Every button does its whole job in the
-  background, so it behaves the same on the Watch as on a lock-screen banner.
-  Tapping the notification still opens the app, as before.
+- **One button opens the app: Approve on a confirmation.** The site takes that
+  yes only with a signature Face ID opened (`Site/Presence.swift`), and iOS
+  asks for Face ID only in the app. Pressed on the wrist it opens the Watch app
+  instead, which says it is not approved yet and to do it on the iPhone
+  (`WatchNotices`). Every other button does its whole job in the background, so
+  it behaves the same on the Watch as on a lock-screen banner. Tapping the
+  notification still opens the app, as before.
 
 The limitation from `AlertStore.swift` still applies: with no push certificate
 the phone PULLS alerts during background refresh, so an alert reaches the wrist

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// The Watch app: a glance and a few verbs. See docs/WATCH.md.
 ///
@@ -13,6 +14,7 @@ struct SRAppleWatchApp: App {
 
     init() {
         WatchModel.shared.start()
+        UNUserNotificationCenter.current().delegate = WatchNotices.shared
     }
 
     var body: some Scene {
@@ -21,6 +23,26 @@ struct SRAppleWatchApp: App {
                 .environmentObject(model)
                 .environmentObject(move)
         }
+    }
+}
+
+/// Approve, pressed on the wrist, on a notification the iPhone passed on.
+///
+/// It is the one button that opens an app (`AlertActions.approve`), and from a
+/// wrist the app that opens is this one. The site takes that yes only with a
+/// signature Face ID opened on the iPhone, so nothing has been approved, and
+/// this says so. Every other button goes to the phone and never comes here.
+final class WatchNotices: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = WatchNotices()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        if response.actionIdentifier == "sr.gate.approve" {
+            Task { @MainActor in
+                WatchModel.shared.toast = WatchReply(ok: false, text: "Not approved yet. Do it on your iPhone, where Face ID can check it is you.")
+            }
+        }
+        done()
     }
 }
 
