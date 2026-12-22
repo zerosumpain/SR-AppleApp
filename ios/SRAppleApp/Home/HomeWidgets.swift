@@ -280,7 +280,7 @@ struct HomeCapturesTile: View {
                         } label: {
                             Image(systemName: recorder.recording ? "stop.fill" : "mic.fill")
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(HomeTileKind.captures.hue.base)
+                                .foregroundStyle(HomeTileKind.captures.hue.onDisc)
                                 .frame(width: 48, height: 48)
                                 .background(Circle().fill(HomeTileKind.captures.hue.onFill))
                         }

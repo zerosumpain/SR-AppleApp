@@ -172,7 +172,7 @@ struct MarbleRaceCourseCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(number)")
                 .font(SR.Text.label(13))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(SR.accent))
                 .accessibilityHidden(true)
@@ -356,7 +356,7 @@ struct MarbleRacePickCell: View {
                         .frame(width: 66, height: 66)
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Color.white, SR.accent)
+                        .foregroundStyle(SR.paper, SR.accent)
                         .offset(x: 22, y: -22)
                 }
                 if let backerInitial {

@@ -65,7 +65,7 @@ struct WatchRoot: View {
         .tint(WatchInk.accent)
         // A new palette from the phone: every page redrawn in it, including
         // the parts whose own inputs did not change.
-        .id(model.snapshot.palette ?? .prism)
+        .id(model.snapshot.palette ?? .daylight)
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
                 Text(toast.text)

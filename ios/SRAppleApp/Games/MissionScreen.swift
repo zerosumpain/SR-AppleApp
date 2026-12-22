@@ -486,7 +486,7 @@ struct MissionPlaying: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: headIcon)
                 .font(SR.Text.title(20))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.on(headTone))
                 .frame(width: 46, height: 46)
                 .background(Circle().fill(headTone))
                 .accessibilityHidden(true)

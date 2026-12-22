@@ -335,19 +335,51 @@ from that page at any time. Only the SHA-256 is stored server-side.
 
 ## Design
 
-The app wears the site's design system — DM Sans body,
-DM Mono brand mark, JetBrains Mono labels, the warm-brutalist palette from
-`src/app.css`, radius 0 (pills and dots at 100), no shadows. Its one departure
-is the display face: Inter Display ExtraBold for headlines and figures, where
-the website keeps Archivo Black.
+The app's shape is its own and never changes: SF Pro and SF Pro Rounded, the
+`sr.` mark, one line down every page. Its colours are the reader's choice
+(**Settings → Colours**), in light and dark both.
 
-It follows the **/health methodology** rather than a reading of the tokens:
-`SectionHead`'s mono kicker → uppercase headline as an array of lines →
-standfirst; the ranked-moves ledger for the news stream; the tripwire ledger for
-the thread list; and the rule that **ink is chrome and thin bands** — a tall
-solid ink area reads as intensity, not editorial. Two colour registers exist
-(`SRRegister.paper` / `.ink`) because a paper token is invisible on an ink band,
-which is what every relighting bug on the website turned out to be.
+### Looks and palettes
+
+Five looks (2026-12-22), then fourteen palettes. **Daylight** is what a new
+phone wears; a choice once made is kept.
+
+- **Daylight** follows the real sun at the phone's last known place
+  (`SRSun`, `SRDayPhase`): dawn, midday, dusk and night. It turns when the app
+  starts, or comes back to the front after two minutes with nothing open in it,
+  and never while somebody is looking (`SRDayClock`). Widgets and the Watch
+  cannot follow it, so they wear midday or night (`SRLooks.still`).
+- **Posters** is the website's front page: each section of a main page is one
+  flat colour from edge to edge, with cream or ink words on it, and the line
+  turns colour where two meet. The colours are the site's own.
+- **Ember**, **Aurora** and **Signal** are one page each, light and dark.
+
+The values are in `SRLooks.swift` and `SRPalette.swift`, and only values. What
+they are drawn as is worked out in one place, `SRInks` (`SRScene.swift`),
+against the grounds that look really has, so nothing in a palette and nothing a
+reader picks can produce a page that cannot be read. `LookTests` holds every
+look to that, on Linux. Four rules follow from it:
+
+- **A hue is filled or drawn.** `hue.gradient` with `hue.onFill` on it is a
+  fill: a tile, a button. Straight on the page it is `hue.onPage`, and a
+  symbol's disc is `hue.mark` with `hue.onMark` in it. `hue.base` on a page is a
+  bug: on a dark one it is a smudge.
+- **Type on the accent, or on good, warn or error, is `SR.paper`.** Never white:
+  in dark mode every one of those is bright. A button the system fills takes
+  `.srOnAccent()`.
+- **A main page says which it is** (`.srGround(.warm, page: .home)`) and which
+  section is which (`.srPoster(0)`, or `.srInkRow(poster: 0)` for a list row).
+  That is all it takes to be made of posters in the look that has them, and it
+  does nothing in the others. Do not attach a sheet or a menu inside a section
+  whose poster is in the other mode from the phone.
+- **One light to a page,** in one colour, behind whatever the page is drawn
+  round (`.srLampHere()`). Three at once went brown where they met.
+
+A look is added in `SRLooks.swift` (or a palette in `SRPalette.swift`), with its
+icon in `scripts/app-icons.py`.
+
+Two colour registers exist (`SRRegister.paper` / `.ink`) because a paper token
+is invisible on the ink band, which is dark in both modes.
 
 ### Screens: paper under glass
 
@@ -396,9 +428,10 @@ ink band, component cards). The rules every screen follows:
 - **The mark is `SRMark`:** `sr` in DM Mono Medium with a drawn accent dot and
   halo, 26pt in the bar, 20pt on the ink top bar. Never a typed full stop.
 
-The app is light-locked. That is not an omission: the site has no dark mode, and
-the simulator in CI is booted in **dark** appearance on purpose so a regression
-shows up as a screenshot.
+The app follows the phone between light and dark, or keeps to one of them
+(**Settings → Appearance**). The simulator in CI is booted in **dark**, so a
+colour that only works in light shows up as a screenshot; the light side has
+showcase tests of its own.
 
 Fonts are the four OFL families, instanced to static cuts and bundled under
 `ios/SRAppleApp/Fonts/` with their licences. `Font.custom` fails silently on a

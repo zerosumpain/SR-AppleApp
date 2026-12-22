@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-// The palette as the app's extensions see it.
+// The palette as the app's extensions see it: `SRColourMath.swift`'s values as
+// colours on a screen, and what a widget is painted with.
 //
 // SHARED with the widget extension (`SRAppleLive`) and the share extension
 // (`SRAppleShare`), see watch.yml: nothing here may reach for the app's own
@@ -9,54 +10,9 @@ import UIKit
 // the few colours a widget or a Live Activity paints with on the Keychain
 // shelf (`FamilyShelf`, account `.palette`); the extension reads them back
 // here. A shelf with nothing on it — a build with no team, or an app that has
-// not run since this shipped — reads as Prism.
+// not run since this shipped — reads as Daylight, what a new install wears.
 
-/// A colour as the palette stores it: `0xRRGGBB`, sRGB.
-///
-/// The arithmetic the palette needs, PURE: WCAG luminance and contrast, a
-/// mix, and a colour nudged until it reads.
-enum SRRGB {
-    static let white: UInt32 = 0xFFFFFF
-    static let black: UInt32 = 0x000000
-
-    /// WCAG 2.1 relative luminance.
-    static func luminance(_ hex: UInt32) -> Double {
-        func linear(_ channel: UInt32) -> Double {
-            let value = Double(channel & 0xFF) / 255
-            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
-    }
-
-    /// WCAG contrast ratio, 1...21.
-    static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        let (x, y) = (luminance(a), luminance(b))
-        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-    }
-
-    /// `amount` of `a` over `b`, channel by channel.
-    static func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
-        let t = min(max(amount, 0), 1)
-        var out: UInt32 = 0
-        for shift: UInt32 in [16, 8, 0] {
-            let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
-            out |= UInt32((x * t + y * (1 - t)).rounded()) << shift
-        }
-        return out
-    }
-
-    /// `hex` pushed towards `toward` (black or white) in small steps until it
-    /// reaches `ratio` against every one of `grounds` — the user's colour,
-    /// kept as close to what they picked as legibility allows.
-    static func legible(_ hex: UInt32, toward: UInt32, on grounds: [UInt32], ratio: Double = 4.5) -> UInt32 {
-        var value = hex
-        for step in 1...25 {
-            if grounds.allSatisfy({ contrast(value, $0) >= ratio }) { return value }
-            value = mix(toward, hex, Double(step) * 0.04)
-        }
-        return value
-    }
-
+extension SRRGB {
     static func ui(_ hex: UInt32, alpha: Double = 1) -> UIColor {
         UIColor(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -80,16 +36,7 @@ enum SRRGB {
     }
 }
 
-/// A token's pair: its value on a light phone and on a dark one.
-struct SRTone: Codable, Equatable, Hashable {
-    var light: UInt32
-    var dark: UInt32
-
-    init(_ light: UInt32, _ dark: UInt32) {
-        self.light = light
-        self.dark = dark
-    }
-
+extension SRTone {
     /// Follows the phone's appearance. A fresh `UIColor` per call, so a view
     /// built after the palette changed never holds the old one.
     func color(alpha: Double = 1) -> Color {
@@ -102,32 +49,7 @@ struct SRTone: Codable, Equatable, Hashable {
     }
 }
 
-/// A feature's hue: the deeper stop, the brighter one, and the type on them.
-struct SRHueSpec: Codable, Equatable, Hashable {
-    var base: UInt32
-    var glow: UInt32
-    var onFill: UInt32
-
-    /// The fill runs from `glow` to `base`; type is measured at its middle,
-    /// which is where a tile's title sits. White while it holds 3:1 there —
-    /// the vivid look — and the palette's dark ink on a fill too bright for
-    /// it. (Prism shipped white on its green, orange and teal at 2.4–2.7:1.)
-    init(base: UInt32, glow: UInt32, onFill: UInt32? = nil, dark ink: UInt32 = 0x15123A) {
-        self.base = base
-        self.glow = glow
-        self.onFill = onFill ?? Self.typeColour(on: SRRGB.mix(base, glow, 0.5), ink: ink)
-    }
-
-    static func typeColour(on fill: UInt32, ink: UInt32) -> UInt32 {
-        SRRGB.contrast(SRRGB.white, fill) >= 3 ? SRRGB.white : ink
-    }
-
-    /// One picked colour, made into a hue: the brighter stop is the same
-    /// colour lifted towards white.
-    static func from(_ picked: UInt32, ink: UInt32) -> SRHueSpec {
-        SRHueSpec(base: picked, glow: SRRGB.mix(SRRGB.white, picked, 0.38), dark: ink)
-    }
-
+extension SRHueSpec {
     var gradient: LinearGradient {
         LinearGradient(colors: [SRRGB.color(glow), SRRGB.color(base)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -164,7 +86,27 @@ struct SRWidgetPalette: Codable, Equatable {
 
     static let prismPeople: [UInt32] = [0xFF4D6D, 0x2F80ED, 0x12B76A, 0xF79009, 0x9B51E0, 0x06AED4, 0xEE46BC, 0x84CC16]
 
-    /// Prism's own, for a shelf with nothing on it.
+    /// What a new phone wears, for a shelf with nothing on it: Daylight's own
+    /// (`SRLooks.still`), midday on a light phone and night on a dark one.
+    /// Written out, because the looks are the app's and not an extension's;
+    /// `PaletteTests` holds it to them.
+    static let daylight = SRWidgetPalette(
+        paper: SRTone(0xEFF8FF, 0x090D22),
+        ink: SRTone(0x0C2438, 0xF1F3FF),
+        accent: SRTone(0x0A62AA, 0xAEB9FF),
+        good: SRTone(0x0A7045, 0x66DDA0),
+        error: SRTone(0xBC1E3C, 0xFF8093),
+        steps: SRHueSpec(base: 0xE9801C, glow: 0xFFC46A, onFill: 0x1B1B33),
+        tasks: SRHueSpec(base: 0xF0AE2A, glow: 0xFFDD86, onFill: 0x1B1B33),
+        family: SRHueSpec(base: 0xEE6A3A, glow: 0xFFB45E, onFill: 0x1B1B33),
+        trips: SRHueSpec(base: 0x3B74E0, glow: 0x8BB8FF, onFill: 0x1B1B33),
+        games: SRHueSpec(base: 0x8752DE, glow: 0xC7A2FF, onFill: 0xFFFFFF),
+        health: SRHueSpec(base: 0x1E9E6C, glow: 0x6FE0AC, onFill: 0x1B1B33),
+        people: [0xFF4D6D, 0x9B51E0, 0xF79009, 0x12B76A, 0x2F80ED, 0x06AED4, 0xEE46BC, 0x84CC16]
+    )
+
+    /// Prism's own: what fills the gaps in a palette saved before widgets had a
+    /// games hue, a health hue or people.
     static let prism = SRWidgetPalette(
         paper: SRTone(0xF4F3FB, 0x0B0A1C),
         ink: SRTone(0x15123A, 0xF4F3FB),

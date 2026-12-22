@@ -434,6 +434,7 @@ struct FamilyOrbitView: View {
     var openPerson: ((String) -> Void)? = nil
     @ScaledMetric(relativeTo: .body) private var planet: CGFloat = 34
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.srPoster) private var poster
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -451,10 +452,10 @@ struct FamilyOrbitView: View {
 
             ZStack {
                 OrbitRings(outer: model.outer, centre: centre, radius: radius, dark: scheme == .dark,
-                           outerOnly: typeSize.isAccessibilitySize)
+                           outerOnly: typeSize.isAccessibilitySize, poster: poster)
                     .equatable()
                 if heading != nil {
-                    OrbitAhead(centre: centre, radius: radius).equatable()
+                    OrbitAhead(centre: centre, radius: radius, poster: poster).equatable()
                 }
                 // Everything that turns with the phone.
                 ZStack {
@@ -505,16 +506,8 @@ struct FamilyOrbitView: View {
 
     private var sun: some View {
         let symbol = model.centredOnHome ? "house.fill" : model.facing && heading != nil ? "location.north.fill" : "location.fill"
-        return ZStack {
-            Circle()
-                .fill(SR.Hue.family.gradient)
-                .frame(width: planet * 1.25, height: planet * 1.25)
-                .shadow(color: SR.Hue.family.glow.opacity(0.55), radius: 14)
-            Image(systemName: symbol)
-                .font(.system(size: planet * 0.45, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .accessibilityLabel(sunLabel)
+        return SRHouseMark(symbol: symbol, size: planet * 1.25, glyph: 0.36)
+            .accessibilityLabel(sunLabel)
     }
 
     private var sunLabel: String {
@@ -526,17 +519,9 @@ struct FamilyOrbitView: View {
     /// Home, while you are away from it: a small sun of its own, at its own
     /// distance and direction from you.
     private func homeMarker(_ marker: FamilyOrbitModel.Marker) -> some View {
-        ZStack {
-            Circle()
-                .fill(SR.Hue.family.gradient)
-                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
-                .shadow(color: SR.Hue.family.glow.opacity(0.45), radius: 6, y: 2)
-            Image(systemName: "house.fill")
-                .font(.system(size: planet * 0.34, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .frame(width: planet * 0.8, height: planet * 0.8)
-        .accessibilityElement(children: .ignore)
+        SRHouseMark(size: planet * 0.8, glyph: 0.425, halo: 6)
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
+            .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.spokenHome(heading: heading) ?? "Home")
         .accessibilityIdentifier("orbit-home")
     }
@@ -569,20 +554,30 @@ struct OrbitRings: View, Equatable {
     /// Only the outer ring says how far it is: at the largest text sizes the
     /// inner ones' figures landed on top of it.
     var outerOnly = false
+    /// The poster it is drawn on, whose own colour fills the rings.
+    var poster: SRPosterInk? = nil
+
+    private func circle(_ r: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2))
+    }
 
     var body: some View {
-        let marks = FamilyOrbitMath.rings(outer: outer)
+        let marks = FamilyOrbitMath.rings(outer: outer), house = SRPaint.current.houseHalo
         let lineColour = SR.ink.opacity(dark ? 0.16 : 0.10)
         return Canvas { context, _ in
-            // The faint disc the planets sit on.
-            let disc = Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
-            context.fill(disc, with: .radialGradient(
-                Gradient(colors: [SR.Hue.family.glow.opacity(0.10), SR.Hue.trips.glow.opacity(0.06), .clear]),
-                center: centre, startRadius: 0, endRadius: radius
-            ))
+            if let poster {
+                for (km, tone) in zip(marks.sorted(by: >), poster.target) {
+                    context.fill(circle(radius * FamilyOrbitMath.radius(km: km, maxKm: outer)), with: .color(tone))
+                }
+            } else {
+                // The faint disc the planets sit on: the house's own light.
+                context.fill(circle(radius), with: .radialGradient(
+                    Gradient(colors: [house.opacity(0.18), house.opacity(0)]), center: centre, startRadius: 0, endRadius: radius
+                ))
+            }
             for km in marks {
                 let r = radius * FamilyOrbitMath.radius(km: km, maxKm: outer)
-                let ring = Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2))
+                let ring = circle(r)
                 context.stroke(ring, with: .color(lineColour), style: StrokeStyle(lineWidth: 1, dash: km == outer ? [] : [3, 4]))
                 if outerOnly && km != outer { continue }
                 let label = Text(FamilyOrbitMath.ringLabel(km))
@@ -590,9 +585,8 @@ struct OrbitRings: View, Equatable {
                     .foregroundStyle(SR.inkMuted)
                 context.draw(label, at: CGPoint(x: centre.x + r * 0.707 + 4, y: centre.y + r * 0.707 + 2), anchor: .topLeading)
             }
-            let homeRing = radius * FamilyOrbitMath.inner * 0.72
-            context.stroke(Path(ellipseIn: CGRect(x: centre.x - homeRing, y: centre.y - homeRing, width: homeRing * 2, height: homeRing * 2)),
-                           with: .color(SR.Hue.family.base.opacity(0.25)), lineWidth: 1.5)
+            context.stroke(circle(radius * FamilyOrbitMath.inner * 0.72),
+                           with: .color(poster?.mark.opacity(0.4) ?? house.opacity(0.5)), lineWidth: 1.5)
         }
         .accessibilityHidden(true)
     }
@@ -633,15 +627,17 @@ struct OrbitTails: View, Equatable {
 struct OrbitAhead: View, Equatable {
     let centre: CGPoint
     let radius: CGFloat
+    var poster: SRPosterInk? = nil
 
     var body: some View {
+        let colour = poster?.mark ?? SR.accent, flat = SRPaint.current.isFlat
         Canvas { context, _ in
             var beam = Path()
             beam.move(to: centre)
             beam.addArc(center: centre, radius: radius, startAngle: .degrees(-90 - 22), endAngle: .degrees(-90 + 22), clockwise: false)
             beam.closeSubpath()
-            context.fill(beam, with: .linearGradient(
-                Gradient(colors: [SR.accent.opacity(0.18), SR.accent.opacity(0)]),
+            context.fill(beam, with: flat ? .color(colour.opacity(0.16)) : .linearGradient(
+                Gradient(colors: [colour.opacity(0.18), colour.opacity(0)]),
                 startPoint: centre, endPoint: CGPoint(x: centre.x, y: centre.y - radius)
             ))
             var notch = Path()
@@ -649,7 +645,7 @@ struct OrbitAhead: View, Equatable {
             notch.addLine(to: CGPoint(x: centre.x - 6, y: centre.y - radius + 10))
             notch.addLine(to: CGPoint(x: centre.x + 6, y: centre.y - radius + 10))
             notch.closeSubpath()
-            context.fill(notch, with: .color(SR.accent))
+            context.fill(notch, with: .color(colour))
         }
         .accessibilityHidden(true)
     }
@@ -669,13 +665,14 @@ struct OrbitPlanet: View {
     @ObservedObject private var photos = FamilyPhotos.shared
 
     var body: some View {
+        let flat = SRPaint.current.isFlat
         ZStack {
             if person.moving != nil {
                 halo
             }
             Circle()
-                .fill(LinearGradient(colors: [colour.opacity(0.85), colour], startPoint: .top, endPoint: .bottom))
-                .shadow(color: colour.opacity(0.45), radius: 6, y: 2)
+                .fill(LinearGradient(colors: [colour.opacity(flat ? 1 : 0.85), colour], startPoint: .top, endPoint: .bottom))
+                .shadow(color: flat ? .clear : colour.opacity(0.45), radius: 6, y: 2)
             // Their picture, when they have set one; their initials otherwise.
             if let image = photos.image(id: nil, subject: person.subject) {
                 FamilyPhotoCircle(image: image, size: size)
@@ -815,7 +812,8 @@ struct FamilyRibbonsModel: Equatable {
 struct FamilyRibbonsView: View {
     let model: FamilyRibbonsModel
     let colours: [String: Color]
-    /// What it is drawn on, which each row fills with before its own colour.
+    /// What it is drawn on, which each row fills with before its own colour;
+    /// on a poster, that.
     var ground: Color = SR.surface
     var now: Date = Date()
     /// Row pitch. The peaks rise to 1.7 of it, into the row above.
@@ -824,8 +822,20 @@ struct FamilyRibbonsView: View {
     /// larger text sizes cut the hours off at the foot of the tile.
     @ScaledMetric(relativeTo: .caption) private var axisRoom: CGFloat = 18
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.srPoster) private var poster
+
+    /// A person's colour here, and their initials' on it. Two of Posters' own
+    /// people are the colour of a poster: there they are moved until they show.
+    private func ink(_ subject: String) -> (line: Color, onLine: Color) {
+        let colour = colours[subject] ?? SR.accent
+        guard let poster else { return (colour, .white) }
+        let own = poster.poster.own(SRRGB.hex(of: colour))
+        return (SRRGB.color(own.mark), SRRGB.color(own.onMark))
+    }
 
     var body: some View {
+        let ground = poster?.ground ?? self.ground
+        let inks = Dictionary(model.rows.map { ($0.subject, ink($0.subject)) }, uniquingKeysWith: { a, _ in a })
         let labelWidth: CGFloat = 30
         let height = pitch * CGFloat(model.rows.count) + pitch * 1.4 + axisRoom
         Canvas { context, size in
@@ -835,7 +845,7 @@ struct FamilyRibbonsView: View {
             func x(_ t: Double) -> CGFloat { left + CGFloat(t / span) * width }
             for (index, row) in model.rows.enumerated() {
                 let baseline = pitch * 1.4 + pitch * CGFloat(index + 1) - 4
-                let colour = colours[row.subject] ?? SR.accent
+                let colour = inks[row.subject]?.line ?? SR.accent
                 // The flat line of a day at home, under everything.
                 var flat = Path()
                 flat.move(to: CGPoint(x: left, y: baseline))
@@ -869,7 +879,7 @@ struct FamilyRibbonsView: View {
                 // The person, at the start of their line.
                 let dot = Path(ellipseIn: CGRect(x: 2, y: baseline - 12, width: 24, height: 24))
                 context.fill(dot, with: .color(colour))
-                context.draw(Text(row.initials).font(SR.Text.label(10)).foregroundStyle(.white),
+                context.draw(Text(row.initials).font(SR.Text.label(10)).foregroundStyle(inks[row.subject]?.onLine ?? .white),
                              at: CGPoint(x: 14, y: baseline), anchor: .center)
             }
             // Hours across the foot, and now.

@@ -34,7 +34,7 @@ struct HomeTileFrame<Content: View>: View {
         .background { fill(shape) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(.white.opacity(vivid ? 0.22 : 0.5), lineWidth: 1))
-        .shadow(color: (vivid ? kind.hue.base : SR.ink).opacity(vivid ? 0.28 : 0.08), radius: 14, y: 6)
+        .shadow(color: vivid ? kind.hue.shade(0.28) : SR.ink.opacity(0.08), radius: 14, y: 6)
         // The whole tile is the target. On iOS 26 glass is not a hit-testable
         // background, so without this only the drawn type answered a tap.
         .contentShape(shape)
@@ -47,9 +47,9 @@ struct HomeTileFrame<Content: View>: View {
         HStack(spacing: 8) {
             Image(systemName: kind.symbol)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(vivid ? kind.hue.base : .white)
+                .foregroundStyle(vivid ? kind.hue.onDisc : kind.hue.onMark)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(vivid ? kind.hue.onFill.opacity(0.92) : kind.hue.base))
+                .background(Circle().fill(vivid ? AnyShapeStyle(kind.hue.onFill.opacity(0.92)) : AnyShapeStyle(kind.hue.mark)))
                 .accessibilityHidden(true)
             // The tile's name wins over its badge: a square tile is narrow,
             // and "2 FAILING" once squeezed "Flows" down to an ellipsis.
@@ -79,8 +79,11 @@ struct HomeTileFrame<Content: View>: View {
         case .vivid:
             ZStack {
                 kind.hue.gradient
-                // A sheen top-left: the gradient alone reads as flat paint.
-                RadialGradient(colors: [.white.opacity(0.28), .clear], center: .topLeading, startRadius: 0, endRadius: 220)
+                // A sheen top-left: the gradient alone reads as flat paint,
+                // which is what a flat look is after.
+                if !SRPaint.current.isFlat {
+                    RadialGradient(colors: [.white.opacity(0.28), .clear], center: .topLeading, startRadius: 0, endRadius: 220)
+                }
             }
         case .glass:
             Color.clear.srGlass(.paper, in: shape)

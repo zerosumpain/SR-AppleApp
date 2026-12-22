@@ -639,7 +639,7 @@ struct CarRaceTrackCard: View {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Color.white, SR.accent)
+                        .foregroundStyle(SR.paper, SR.accent)
                         .padding(6)
                 }
             }

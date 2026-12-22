@@ -277,7 +277,7 @@ struct CarProUpgradeCard: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: kind.symbol)
                     .font(SR.Text.title(17))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.paper)
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(next == nil ? SR.good : SR.accentDeep))
                     .accessibilityHidden(true)

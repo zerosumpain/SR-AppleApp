@@ -29,6 +29,10 @@ TESTS=(HomeBriefingTests.swift SharedReadTests.swift HomeLineTests.swift HomeBod
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 
+# The looks: what each colour is drawn as, and the sun Daylight follows.
+PURE=("${PURE[@]}" Design/SRColourMath.swift Design/SRPalette.swift Design/SRScene.swift Design/SRLooks.swift Design/SRDaylight.swift)
+TESTS=("${TESTS[@]}" LookTests.swift)
+
 mkdir -p "$BASE"
 WORK="$(mktemp -d "$BASE/home-check.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT

@@ -123,7 +123,7 @@ struct HometownsCountyView: View {
                         Text("YOURS")
                             .font(SR.Text.label(12))
                             .tracking(1)
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(SR.paper)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(SR.accent))

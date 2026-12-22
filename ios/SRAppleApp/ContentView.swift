@@ -594,9 +594,12 @@ struct ContentView: View {
         // built, so a fresh set of screens is the whole app in the new
         // colours. The paths live on the router, so the reader stays where
         // they were; the Colours sheet is attached outside this, so it stays
-        // open while the app redraws behind it.
+        // open while the app redraws behind it. Daylight changes the same way
+        // as the day goes on, but only while nothing would be lost by it
+        // (`srKeepsTime`).
         .id("\(access.viewingAs?.email ?? "self")#\(palette.epoch)")
         .tint(SR.accentDeep)
+        .srKeepsTime(router)
         // Viewing the app as somebody else: said on every screen, with the way
         // back one tap away, so a look never passes for the real thing.
         .overlay(alignment: .bottom) {

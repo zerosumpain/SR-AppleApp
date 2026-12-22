@@ -113,7 +113,7 @@ struct BoggleRoomDie: View {
             Text(text.isEmpty ? " " : text)
                 // The play field keeps its own size: a die is a die.
                 .font(.system(size: text.count > 1 ? side * 0.4 : side * 0.54, weight: .heavy, design: .rounded))
-                .foregroundStyle(lit || flash ? Color.white : BoggleRoomPaint.letter)
+                .foregroundStyle(lit || flash ? SR.on(flash ? SR.good : tone) : BoggleRoomPaint.letter)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
                 .padding(.horizontal, 3)

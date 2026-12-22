@@ -27,11 +27,11 @@ struct ShelfProvider: TimelineProvider {
     }
 }
 
-/// The reader's palette, from the snapshot the phone sent (Prism before one
+/// The reader's palette, from the snapshot the phone sent (Daylight before one
 /// arrives). On a tinted face the system recolours whatever is accentable;
 /// in full colour the rings wear the same colours as the Watch app's.
 extension ShelfEntry {
-    var palette: WatchPalette { snapshot.palette ?? .prism }
+    var palette: WatchPalette { snapshot.palette ?? .daylight }
 
     func colour(_ value: UInt32) -> Color {
         Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)

@@ -17,7 +17,7 @@ struct HealthWidgetView: View {
     let snapshot: HealthWidgetSnapshot?
     let size: FamilyMessagesWidgetSize
     var now = Date()
-    var palette: SRWidgetPalette = .prism
+    var palette: SRWidgetPalette = .daylight
 
     @Environment(\.dynamicTypeSize) private var typeSize
 

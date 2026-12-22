@@ -81,6 +81,7 @@ struct MoreScreen: View {
             // it was estimated at loops at the bottom.
             VStack(alignment: .leading, spacing: SR.cardGap) {
                 line(entries)
+                    .srPoster(0)
                 Group {
                     if typeSize.isAccessibilitySize {
                         // One column at the accessibility sizes, each door as
@@ -94,12 +95,14 @@ struct MoreScreen: View {
                         grid(entries)
                     }
                 }
+                .srPoster(1, room: 20)
                 .padding(.horizontal, SR.gutter)
             }
             .padding(.bottom, 28)
+            .srPosterWall()
         }
         .accessibilityIdentifier("more-screen")
-        .srGround(.warm)
+        .srGround(.warm, page: .more)
         // The tray, with More lit: this is where it goes.
         .srTray(.more)
         .toolbar(.hidden, for: .tabBar)
@@ -178,7 +181,7 @@ struct MoreScreen: View {
             }
             end(MoreLine.rest(mine))
         }
-        .srLine([SR.accent, SR.Hue.trips.base])
+        .srLine([SR.accent, SR.Hue.trips.onPage])
     }
 
     private func stop(_ waiting: MoreLine.Waiting, door: HubEntry) -> some View {

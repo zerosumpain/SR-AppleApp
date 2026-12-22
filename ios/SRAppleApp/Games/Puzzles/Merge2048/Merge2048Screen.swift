@@ -15,7 +15,7 @@ struct Merge2048Screen: View {
             playfield
             cardLayer
         }
-        .background { SRAtmosphere(mood: .warm) }
+        .background { SRGround(mood: .warm) }
         .navigationTitle(GameKind.merge2048.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)

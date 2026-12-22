@@ -216,7 +216,7 @@ struct OfflineCategoriesView: View {
                 if answered {
                     Image(systemName: warning == nil ? "checkmark" : "exclamationmark")
                         .font(SR.Text.label(13))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(SR.paper)
                 } else {
                     Text("\(index + 1)")
                         .font(SR.Text.label())
@@ -358,7 +358,7 @@ struct OfflineCategoriesView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(answer.vetoedByMe ? Color.white : SR.error)
+            .foregroundStyle(answer.vetoedByMe ? SR.paper : SR.error)
             .frame(width: PlayTableMetrics.bigButton, height: PlayTableMetrics.bigButton)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)

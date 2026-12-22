@@ -2,12 +2,12 @@ import SwiftUI
 
 /// The reader's palette, on a wrist: light type on the dark page, one accent,
 /// a colour per ring. Chosen on the phone (Settings → Colours) and carried in
-/// the snapshot (`WatchPalette`); Prism until a phone sends one. SF Pro
-/// Rounded throughout, as on the phone since Prism.
+/// the snapshot (`WatchPalette`); Daylight until a phone sends one. SF Pro
+/// Rounded throughout, as on the phone.
 enum WatchInk {
     /// Set by `WatchModel` as each snapshot lands, before it is published, so
     /// the redraw that follows paints in the new colours. Main thread only.
-    static var palette: WatchPalette = WatchShelf.load()?.palette ?? .prism
+    static var palette: WatchPalette = WatchShelf.load()?.palette ?? .daylight
 
     static var ground: Color { hex(palette.ground) }
     static var cream: Color { hex(palette.cream) }

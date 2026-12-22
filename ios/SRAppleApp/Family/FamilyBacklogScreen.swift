@@ -280,6 +280,7 @@ struct FamilyBacklogPickSheet: View {
                         Label("Open", systemImage: "play.fill").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .srOnAccent()
                     .controlSize(.large)
                     .accessibilityIdentifier("backlog-pick-open")
                     if let cast {

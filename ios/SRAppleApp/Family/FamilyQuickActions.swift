@@ -143,7 +143,7 @@ struct FamilyQuickList: View {
 
     private func row(_ line: String, here: Bool, span: LineSpan?) -> some View {
         let gone = sent == line
-        let mark: SRStopMark = gone ? .symbol("checkmark", .steps) : here ? .symbol("location.fill", .family) : .ring(SR.Hue.messages.base)
+        let mark: SRStopMark = gone ? .symbol("checkmark", .steps) : here ? .symbol("location.fill", .family) : .ring(SR.Hue.messages.onPage)
         return SRLineRow(mark: mark, span: span, ramp: ramp) {
             Button {
                 SRHaptic.select()

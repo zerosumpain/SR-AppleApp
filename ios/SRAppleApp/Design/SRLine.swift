@@ -10,6 +10,11 @@ import SwiftUI
 // has one path, through where every mark really landed (`srLine`). A list or a
 // transcript makes and drops its rows as it scrolls, so there each row draws
 // its own length and they meet edge to edge (`LineSpan`).
+//
+// A feature's hue is drawn here as `onPage` or `mark`, never `base`, which is
+// for filling and is too dim on a dark page. On a poster (`SRGround.swift`) a
+// mark, a trend and the line all take the poster's own colours, and only what
+// means something (late, done, the accent) keeps the one it was given.
 
 // MARK: - The sentence
 
@@ -64,29 +69,27 @@ enum SRStopMark {
 
 struct SRStopMarkView: View {
     let mark: SRStopMark
+    @Environment(\.srPoster) private var poster
 
     var body: some View {
+        // What a mark is cut out of: the page the line runs behind it on.
+        let behind = poster?.ground ?? SR.paper
         switch mark {
         case .dot(let colour):
             Circle()
-                .fill(colour)
-                .overlay(Circle().stroke(SR.paper, lineWidth: 2.5))
+                .fill(poster?.drawn(colour) ?? colour)
+                .overlay(Circle().stroke(behind, lineWidth: 2.5))
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
         case .ring(let colour):
             Circle()
-                .fill(SR.paper)
-                .overlay(Circle().strokeBorder(colour, lineWidth: 4))
+                .fill(behind)
+                .overlay(Circle().strokeBorder(poster?.drawn(colour) ?? colour, lineWidth: 4))
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
         case .symbol(let name, let hue):
-            Image(systemName: name)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(hue.onFill)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(hue.gradient))
-                .overlay(Circle().stroke(SR.paper, lineWidth: 1.5))
-                .accessibilityHidden(true)
+            SRSymbolMark(symbol: name, hue: hue)
+                .overlay(Circle().stroke(behind, lineWidth: 1.5))
         case .goals(let shares):
             SRGoalRings(shares: shares)
                 .frame(width: 30, height: 30)
@@ -96,17 +99,86 @@ struct SRStopMarkView: View {
     }
 }
 
+/// A symbol on a disc of its feature's colour, drawn on the page: a stop on
+/// the line, or the mark beside a row.
+struct SRSymbolMark: View {
+    let symbol: String
+    let hue: SR.Hue
+    var size: CGFloat = 28
+    var glyph: CGFloat = 13
+    @Environment(\.srPoster) private var poster
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: glyph, weight: .bold))
+            .foregroundStyle(ink)
+            .frame(width: size, height: size)
+            .background { disc }
+            .accessibilityHidden(true)
+    }
+
+    /// The reader's own colour for this feature, on this poster.
+    private var own: (mark: UInt32, onMark: UInt32)? {
+        guard let poster, let picked = hue.own else { return nil }
+        return poster.poster.own(picked)
+    }
+
+    private var ink: Color {
+        guard let poster else { return hue.onMark }
+        return own.map { SRRGB.color($0.onMark) } ?? poster.onMark
+    }
+
+    @ViewBuilder
+    private var disc: some View {
+        if let poster {
+            Circle().fill(own.map { SRRGB.color($0.mark) } ?? poster.mark)
+        } else {
+            Circle().fill(hue.mark)
+        }
+    }
+}
+
+/// The house everybody is drawn round, on Home and on Family.
+struct SRHouseMark: View {
+    var symbol = "house.fill"
+    let size: CGFloat
+    /// The symbol's share of it.
+    var glyph: CGFloat = 0.38
+    var halo: CGFloat = 14
+    @Environment(\.srPoster) private var poster
+
+    var body: some View {
+        let paint = SRPaint.current
+        ZStack {
+            if let poster {
+                Circle().fill(poster.mark)
+            } else {
+                Circle()
+                    .fill(paint.house)
+                    .shadow(color: paint.houseHalo, radius: halo)
+            }
+            Image(systemName: symbol)
+                .font(.system(size: size * glyph, weight: .bold))
+                .foregroundStyle(poster?.onMark ?? paint.onHouse)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 /// Today's rings small enough to be a mark: outermost first, as they nest.
 struct SRGoalRings: View {
     let shares: [Double]
+    @Environment(\.srPoster) private var poster
 
-    /// Move, Exercise, Stand, wherever they are drawn on paper.
-    static var tints: [Color] { [SR.Hue.move.base, SR.Hue.steps.base, SR.Hue.trips.base] }
+    /// Move, Exercise, Stand, wherever they are drawn on a page.
+    static func tints(on poster: SRPosterInk?) -> [Color] {
+        poster.map { [$0.mark, $0.two, $0.three] } ?? SRPaint.current.rings
+    }
 
     var body: some View {
+        let tints = Self.tints(on: poster), behind = poster?.ground ?? SR.paper
         Canvas { context, size in
-            let tints = Self.tints
-            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(SR.paper))
+            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(behind))
             for (index, share) in shares.prefix(3).enumerated() {
                 let radius = min(size.width, size.height) / 2 - 2 - CGFloat(index) * 4.4
                 let centre = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -127,8 +199,10 @@ struct SRGoalRings: View {
 struct SRTrend: View {
     let trend: LineTrend
     let colour: Color
+    @Environment(\.srPoster) private var poster
 
     var body: some View {
+        let colour = poster?.drawn(self.colour) ?? self.colour, rings = SRGoalRings.tints(on: poster)
         Canvas { context, size in
             switch trend {
             case .days(let values):
@@ -147,7 +221,7 @@ struct SRTrend: View {
             case .goals(let shares):
                 for (index, share) in shares.prefix(3).enumerated() {
                     let track = CGRect(x: 0, y: CGFloat(index) * 5.5, width: size.width, height: 3)
-                    let tint = SRGoalRings.tints[index]
+                    let tint = rings[index]
                     context.fill(Path(roundedRect: track, cornerRadius: 1.5), with: .color(tint.opacity(0.22)))
                     let done = CGRect(x: 0, y: track.minY, width: max(3, track.width * min(1, max(0, share))), height: 3)
                     context.fill(Path(roundedRect: done, cornerRadius: 1.5), with: .color(tint))
@@ -199,6 +273,7 @@ struct SRStopRow: View {
     var span: LineSpan? = nil
     var ramp: [Color] = []
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.srPoster) private var poster
 
     private var large: Bool { typeSize.isAccessibilitySize }
 
@@ -223,12 +298,17 @@ struct SRStopRow: View {
         }
     }
 
+    /// A figure is type: on a poster it is late, or done, or it is ink.
+    private var figureColour: Color {
+        poster == nil || SRPaint.current.means(stop.figureColour) ? stop.figureColour : SR.ink
+    }
+
     @ViewBuilder
     private var figure: some View {
         if let text = stop.figure {
             Text(text)
                 .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
-                .foregroundStyle(stop.figureColour)
+                .foregroundStyle(figureColour)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -361,6 +441,10 @@ struct SRLineAnchors: PreferenceKey {
         var tint: Color? = nil
         /// The top of this stop's row, where its words may begin.
         var top: Anchor<CGPoint>? = nil
+        /// Not a stop: the top left of a section painted as a poster.
+        var poster: SRPosterInk? = nil
+        /// Not a stop: the middle of what the page is drawn round, and lit from.
+        var lamp = false
     }
 
     static let defaultValue: [Point] = []
@@ -369,20 +453,104 @@ struct SRLineAnchors: PreferenceKey {
 }
 
 extension View {
-    /// One line behind this page, through every mark on it.
-    func srLine(_ ramp: [Color]) -> some View {
+    /// One line behind this page, through every mark on it; and behind that,
+    /// what the page stands on that has to scroll with it: its light, or its
+    /// posters.
+    ///
+    /// `ramp` is the page's own colours, for a look whose line has none.
+    /// `urgent` starts it in red in any look.
+    func srLine(_ ramp: [Color], urgent: Bool = false) -> some View {
         backgroundPreferenceValue(SRLineAnchors.self) { anchors in
-            GeometryReader { geo in
-                SRThread(points: anchors.map { point in
-                    .init(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
-                }, ramp: ramp)
-            }
+            SRLineBehind(anchors: anchors, ramp: ramp, urgent: urgent)
         }
     }
 
     /// The line leaves from here.
     func srLineStart(_ from: Anchor<CGPoint>.Source = .center) -> some View {
         anchorPreference(key: SRLineAnchors.self, value: from) { [.init(anchor: $0, start: true)] }
+    }
+
+    /// The page is drawn round this, and its light sits behind it.
+    func srLampHere() -> some View {
+        transformAnchorPreference(key: SRLineAnchors.self, value: .center) { points, centre in
+            points.append(.init(anchor: centre, lamp: true))
+        }
+    }
+}
+
+private struct SRLineBehind: View {
+    let anchors: [SRLineAnchors.Point]
+    let ramp: [Color]
+    let urgent: Bool
+    @Environment(\.srPage) private var page
+    /// Set when the whole line is on one poster, as Games' and More's are.
+    @Environment(\.srPoster) private var poster
+
+    var body: some View {
+        GeometryReader { geo in
+            let pieces = SRPosterWall.pieces(anchors, in: geo)
+            let turns: [SRThread.Turn] = pieces.isEmpty ? poster.map { [SRThread.Turn(from: 0, colour: $0.line)] } ?? []
+                : pieces.map { SRThread.Turn(from: $0.top, colour: $0.ink.line) }
+            ZStack(alignment: .topLeading) {
+                if !pieces.isEmpty {
+                    SRPosterWall(pieces: pieces, size: geo.size)
+                } else if let page, page.hasCentre {
+                    // Nothing to be drawn round today (nobody to put in an
+                    // orbit): from the corner, as any other page is lit.
+                    let lamp = anchors.first(where: \.lamp)
+                    SRLampLight(page: page, heart: lamp != nil)
+                        .position(lamp.map { geo[$0.anchor] } ?? CGPoint(x: 120, y: 30))
+                }
+                SRThread(points: stops(in: geo), ramp: colours, turns: turns)
+            }
+        }
+    }
+
+    private var colours: [Color] {
+        var colours = SRPaint.current.thread ?? ramp
+        if urgent, !colours.isEmpty { colours[0] = SR.error }
+        return colours
+    }
+
+    private func stops(in geo: GeometryProxy) -> [SRThread.Point] {
+        anchors.filter { $0.poster == nil && !$0.lamp }.map { point in
+            SRThread.Point(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
+        }
+    }
+}
+
+/// The posters behind a page, edge to edge. Each runs from the top of its own
+/// section to the foot of the page with the next painted over it, so there is
+/// never a hairline between two; the first runs on up and the last on down,
+/// further than a page can be pulled.
+struct SRPosterWall: View {
+    struct Piece {
+        let top: CGFloat
+        let ink: SRPosterInk
+    }
+
+    static func pieces(_ anchors: [SRLineAnchors.Point], in geo: GeometryProxy) -> [Piece] {
+        anchors.compactMap { point in point.poster.map { Piece(top: geo[point.anchor].y, ink: $0) } }
+            .sorted { $0.top < $1.top }
+    }
+
+    let pieces: [Piece]
+    let size: CGSize
+    private static let beyond: CGFloat = 1_500
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                let top = index == 0 ? -Self.beyond : piece.top
+                Rectangle()
+                    .fill(piece.ink.ground)
+                    .frame(width: size.width, height: max(0, size.height + Self.beyond - top))
+                    .offset(y: top)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -399,16 +567,25 @@ struct SRThread: View {
         var top: CGFloat? = nil
     }
 
+    /// Where the line changes colour all at once: from this far down.
+    struct Turn: Equatable {
+        let from: CGFloat
+        let colour: Color
+    }
+
     let points: [Point]
     /// Its colours from the start to the last stop that has none of its own;
     /// from there down it turns each stop's as it passes.
     let ramp: [Color]
+    /// On posters it has one colour to each instead, and turns where they meet,
+    /// so it can always be seen.
+    var turns: [Turn] = []
 
     static let width: CGFloat = 3.5
 
     var body: some View {
         let stops = points.filter { !$0.start }
-        let from = points.first(where: \.start)?.at
+        let from = points.first(where: \.start)?.at, later = SR.Hue.trips.onPage
         Canvas { context, _ in
             guard let first = stops.first, let last = stops.last else { return }
             var path = Path()
@@ -434,13 +611,24 @@ struct SRThread: View {
             }
             let top = from ?? first.at
             let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
-            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: colours(stops, top: top.y, end: end.y)),
-                                                                 startPoint: top, endPoint: end)
+            let along = turns.isEmpty ? colours(stops, top: top.y, end: end.y) : turned(top: top.y, end: end.y)
+            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: along), startPoint: top, endPoint: end)
             context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
-            context.stroke(dots, with: .color(SR.Hue.trips.base), style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
+            context.stroke(dots, with: turns.isEmpty ? .color(later) : shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func turned(top: CGFloat, end: CGFloat) -> [Gradient.Stop] {
+        func along(_ y: CGFloat) -> CGFloat { min(1, max(0, (y - top) / max(1, end - top))) }
+        var all: [Gradient.Stop] = []
+        for (index, turn) in turns.enumerated() {
+            let next = index + 1 < turns.count ? turns[index + 1].from : end
+            all.append(.init(color: turn.colour, location: index == 0 ? 0 : along(turn.from)))
+            all.append(.init(color: turn.colour, location: along(next)))
+        }
+        return all
     }
 
     private func colours(_ stops: [Point], top: CGFloat, end: CGFloat) -> [Gradient.Stop] {
@@ -482,9 +670,13 @@ struct SRSpanLine: View {
     let span: LineSpan
     /// Where this row's mark is; nil for a row the line only passes.
     let mark: CGPoint?
+    /// The colours of the whole line this is a length of: `ChatInk`'s, which
+    /// are the look's own where it has them.
     let ramp: [Color]
+    @Environment(\.srPoster) private var poster
 
     var body: some View {
+        let ramp = poster.map { [$0.line, $0.line] } ?? self.ramp
         Canvas { context, size in
             let x = mark?.x ?? SRLine.rail, y = mark?.y ?? size.height / 2
             // Every row's share of one gradient: where two meet, both are the
@@ -504,8 +696,10 @@ struct SRSpanLine: View {
             switch span.above {
             case .none: break
             case .solid:
+                // A point past the middle: two lengths that only meet there
+                // leave a hairline in a row with no mark over the join.
                 solid.move(to: CGPoint(x: x, y: 0))
-                solid.addLine(to: CGPoint(x: x, y: y))
+                solid.addLine(to: CGPoint(x: x, y: span.below == .solid ? y + 1 : y))
             case .dotted where passing: break
             case .dotted:
                 // Half a gap in from the edge, as the row above starts its own.

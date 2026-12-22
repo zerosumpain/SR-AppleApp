@@ -323,7 +323,7 @@ struct InsightsAttentionRow: View {
                 Circle().fill(tint)
                 Image(systemName: InsightsAttention.symbol(tripwire.state))
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SR.paper)
                     .symbolEffect(.pulse, options: .repeating, isActive: tripped && !reduceMotion)
             }
             .frame(width: 38, height: 38)

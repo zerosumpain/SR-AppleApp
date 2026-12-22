@@ -53,7 +53,7 @@ struct StepsRace: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(SR.ink.opacity(0.06))
                             Capsule()
-                                .fill(row.me ? AnyShapeStyle(SR.Hue.steps.gradient) : AnyShapeStyle(SR.Hue.steps.base.opacity(0.38)))
+                                .fill(row.me ? AnyShapeStyle(SR.Hue.steps.gradient) : AnyShapeStyle(SR.Hue.steps.onPage.opacity(0.38)))
                                 .frame(width: max(bar, geo.size.width * CGFloat(Double(row.steps) / leader)))
                         }
                     }
@@ -115,7 +115,7 @@ struct ReadinessDial: View {
 
     /// Readiness's own bands, as the Health tab colours them.
     static func tint(_ score: Double) -> Color {
-        score >= 70 ? SR.good : score >= 40 ? SR.Hue.health.base : SR.warn
+        score >= 70 ? SR.good : score >= 40 ? SR.Hue.health.onPage : SR.warn
     }
 }
 
@@ -126,9 +126,9 @@ private extension ActivityRingsStore.Ring {
     /// Watch's red, green and cyan, in the reader's palette.
     var tint: Color {
         switch key {
-        case "move": return SR.Hue.move.base
-        case "exercise": return SR.Hue.health.base
-        default: return SR.Hue.trips.base
+        case "move": return SR.Hue.move.onPage
+        case "exercise": return SR.Hue.health.onPage
+        default: return SR.Hue.trips.onPage
         }
     }
 }
