@@ -112,7 +112,8 @@ struct KeyForm: View {
         }
         if ask.where != nil || ask.note != nil {
             SRLineRow(mark: .symbol("arrow.up.right", .chat), alignment: .top) {
-                KeyFormWords(label: ask.where == nil ? "What it can do" : "Only ever sent to", text: ask.where, note: ask.note)
+                KeyFormWords(label: ask.where == nil ? "What it can do" : ask.changesReach ? "Where it goes now" : "Only ever sent to",
+                             text: ask.where, note: ask.note)
             }
         }
         ForEach(ask.fields, id: \.name) { box($0) }
@@ -134,8 +135,8 @@ struct KeyForm: View {
             }
         }
         SRLineRow(mark: .symbol("lock.fill", .chat), alignment: .top) {
-            Text(ask.fields.isEmpty
-                 ? "Nothing is typed or shown here. This only changes where the stored key may go."
+            Text(ask.changesReach
+                 ? "The key itself is not shown or replaced. This only changes where it may go."
                  : "What you type goes to the site’s own store and never into the chat. jkai cannot see it or read it back.")
                 .font(SR.Text.secondary())
                 .foregroundStyle(SR.inkSecondary)
@@ -227,7 +228,7 @@ struct KeyForm: View {
                         SRHaptic.tap()
                         Task { await save() }
                     } label: {
-                        SRButtonLabel(title: ask.fields.isEmpty ? "Change it" : "Save", icon: "faceid", fill: true)
+                        SRButtonLabel(title: ask.changesReach ? "Change it" : "Save", icon: "faceid", fill: true)
                     }
                     .srButton(.prominent)
                     .disabled(sending || !ask.isReady(typed))
@@ -466,7 +467,8 @@ struct KeyAskCard: View {
                     .foregroundStyle(SR.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("It is typed into a private form and never into this chat.")
+            Text(ask.changesReach ? "This only changes where the stored key may go."
+                 : "It is typed into a private form and never into this chat.")
                 .font(SR.Text.secondary())
                 .foregroundStyle(SR.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -476,7 +478,7 @@ struct KeyAskCard: View {
                     SRHaptic.tap()
                     open()
                 } label: {
-                    SRButtonLabel(title: ask.fields.contains { $0.secret } ? "Add key" : "Open", icon: "key.fill", fill: true)
+                    SRButtonLabel(title: ask.changesReach ? "Look" : "Add key", icon: "key.fill", fill: true)
                 }
                 .srButton(.prominent)
                 .accessibilityHint("Opens the private form")

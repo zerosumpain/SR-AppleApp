@@ -112,8 +112,19 @@ final class KeyAskTests: XCTestCase {
         XCTAssertFalse(ask.isReady(["password": "  \n"]))
         XCTAssertFalse(ask.isReady(["username": "sam@example.com"]))
         XCTAssertTrue(ask.isReady(["password": "abcd"]), "the Apple ID may stay as it is")
-        let change = KeyAsk(id: "r", title: "Change what it can reach", fields: [], jobId: "j", requestId: "r")
+    }
+
+    func testAChangeToWhereAKeyMayGoIsNotAKey() throws {
+        XCTAssertFalse(try request().changesReach)
+        XCTAssertFalse(try repair().changesReach)
+        var change = KeyAsk(id: "r", title: "Change what the Tide tables key can reach", fields: [], jobId: "j", requestId: "r")
+        XCTAssertTrue(change.changesReach)
         XCTAssertTrue(change.isReady([:]), "nothing to type is still something to say yes to")
+        // An address nobody has checked has to be typed, or it is left out.
+        change = KeyAsk(id: "r", title: change.title, fields: [.init(name: "allow:api.example.net", label: "Type api.example.net to allow it", secret: false, optional: true)],
+                        jobId: "j", requestId: "r")
+        XCTAssertTrue(change.changesReach)
+        XCTAssertTrue(change.isReady([:]))
     }
 
     func testOnlyTheFormsOwnBoxesAreSentAndEmptyOnesAreNot() throws {
