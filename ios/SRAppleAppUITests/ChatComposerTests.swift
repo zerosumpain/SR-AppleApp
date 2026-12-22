@@ -144,8 +144,10 @@ final class ChatComposerTests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS[c] %@", "Draft week 7"), evaluatedWith: composer)
         // 15, not 5: on the CI simulator the drawer's close and the composer's
         // fill landed just past five seconds (recorded 2026-10-04) — the
-        // outcome was right, the clock was tight.
-        waitForExpectations(timeout: 15)
+        // outcome was right, the clock was tight. 45, not 15: on 2026-12-22 the
+        // recording shows both done within seconds, and a slow runner still
+        // had not finished looking at fifteen.
+        waitForExpectations(timeout: 45)
         XCTAssertTrue(app.buttons["chat-send"].waitForExistence(timeout: 3), "a prefilled composer offers Send")
         shoot(app, "Chat — desk ask prefilled")
     }
