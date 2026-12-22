@@ -751,7 +751,7 @@ struct GameDoorTile: View {
         .background {
             // A wash of the door's colour under the glass, so the three read
             // as three places rather than three grey panels.
-            LinearGradient(colors: [hue.wash, Color.clear], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [hue.wash, SRPaint.current.isFlat ? hue.wash : Color.clear], startPoint: .top, endPoint: .bottom)
                 .clipShape(shape)
         }
         .srGlass(.paper, in: shape, interactive: true)

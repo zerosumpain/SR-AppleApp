@@ -299,9 +299,9 @@ final class ShowcaseTests: XCTestCase {
         for look in ["signal", "posters"] {
             let app = launch(["-SRPalette", look, "-sr.appearance", "dark"])
             openTab(app, "Games")
-            let chess = byId(app, "games-new-chess")
-            guard scroll(app, to: chess) else { soft(false, "no Chess on a shelf"); continue }
-            chess.tap()
+            let tapDuel = byId(app, "games-new")
+            guard scroll(app, to: tapDuel) else { soft(false, "no Tap Duel on a shelf"); continue }
+            tapDuel.tap()
             settle(app, seconds: 2)
             attach(app, "Showcase — \(look), a new game")
             app.swipeUp()
