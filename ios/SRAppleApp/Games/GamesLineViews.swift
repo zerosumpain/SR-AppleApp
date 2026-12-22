@@ -157,7 +157,8 @@ private struct GameInviteStop: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 if let now = serverNow() {
                     let left = Int(((end - now) / 1000).rounded(.down))
-                    VStack(alignment: .trailing, spacing: 0) {
+                    // Under the words at the largest sizes, so flush with them.
+                    VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
                         Text(GamesPagePlan.clock(left))
                             .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
                             .foregroundStyle(left < 30 ? SR.error : SR.ink)

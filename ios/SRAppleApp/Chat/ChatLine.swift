@@ -120,6 +120,8 @@ enum ChatLine {
         return LineSentence(runs: runs)
     }
 
+    /// The first of them by name when it is only one, the rest as a count:
+    /// they are all on the line just below.
     private static func jkais(_ live: Live) -> [[LineSentence.Run]] {
         var out: [[LineSentence.Run]] = []
         if live.waiting.count == 1 {
@@ -128,12 +130,13 @@ enum ChatLine {
             out.append([.init("\(live.waiting.count) threads", .bad), .init(" are waiting on you")])
         }
         if live.replies.count == 1 {
-            out.append([.init(out.isEmpty ? "Your answer on " : "your answer on "), .init(quoted(live.replies[0]), .strong), .init(" is ready")])
+            out.append(out.isEmpty ? [.init("Your answer on "), .init(quoted(live.replies[0]), .strong), .init(" is ready")]
+                                   : [.init("an answer", .strong), .init(" is ready")])
         } else if live.replies.count > 1 {
             out.append([.init("\(live.replies.count) answers", .strong), .init(" are ready")])
         }
         if live.running.count == 1 {
-            out.append([.init(out.isEmpty ? "I’m working on " : "I’m still on "), .init(quoted(live.running[0]), .strong)])
+            out.append([.init("I’m working on "), .init(out.isEmpty ? quoted(live.running[0]) : "another", .strong)])
         } else if live.running.count > 1 {
             out.append([.init("I’m working on "), .init("\(live.running.count) threads", .strong)])
         }

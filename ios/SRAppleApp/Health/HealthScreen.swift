@@ -66,6 +66,18 @@ struct HealthScreen: View {
         // the page began under the strip and never scrolled behind the `sr.`
         // bar the way every other tab's does (John, 2026-10-27).
         page
+            .srRefreshable {
+                withAnimation(.easeOut(duration: 0.3)) { feedback.settleHeld() }
+                rings.start()
+                async let summary: Void = store.load(fresh: true)
+                async let deep: Void = hub.load(fresh: true)
+                async let heartRate: Void = heart.load(companion: companion)
+                async let notes: Void = noticed.load()
+                async let days: Void = loadDays()
+                _ = await (summary, deep, heartRate, notes, days)
+                settled = true
+                try? await companion.refresh()
+            }
             .srPinnedStrip {
                 if access.current.owner {
                     SRChipStrip(chips: Self.areas.map(\.chip), identifier: "health-strip") { chip in
@@ -83,18 +95,6 @@ struct HealthScreen: View {
         // Inter Display correctly. A compact bar also gives a list more of the
         // screen, which on a phone is the thing actually being asked for.
         .navigationBarTitleDisplayMode(.inline)
-        .srRefreshable {
-            withAnimation(.easeOut(duration: 0.3)) { feedback.settleHeld() }
-            rings.start()
-            async let summary: Void = store.load(fresh: true)
-            async let deep: Void = hub.load(fresh: true)
-            async let heartRate: Void = heart.load(companion: companion)
-            async let notes: Void = noticed.load()
-            async let days: Void = loadDays()
-            _ = await (summary, deep, heartRate, notes, days)
-            settled = true
-            try? await companion.refresh()
-        }
         .srTabBar()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

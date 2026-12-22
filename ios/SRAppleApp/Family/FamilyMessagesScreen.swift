@@ -149,6 +149,8 @@ struct FamilyMessagesScreen: View {
             }
         }
         .srPaper()
+        // A container, or its id replaces the message box's own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("family-messages-screen")
         .navigationTitle("msg family")
         .navigationBarTitleDisplayMode(.inline)

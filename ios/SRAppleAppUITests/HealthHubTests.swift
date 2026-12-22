@@ -66,12 +66,14 @@ final class HealthHubTests: XCTestCase {
     }
 
     /// Sleep analytics: last night, the week from both devices, the overnight
-    /// vitals and /health's sleep reads, one push off the tab.
+    /// vitals and /health's sleep reads, one push off the tab. In by the strip
+    /// under the bar: its chips were out of sight for two months and nothing
+    /// here had ever tapped one.
     @MainActor func testSleepAnalyticsOpensWithTheNight() {
         let app = openHealth()
-        let tile = app.buttons["health-sleep"]
-        XCTAssertTrue(reveal(app, tile), "no last night on the line")
-        tile.tap()
+        let chip = app.buttons["health-strip-sleep"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10) && chip.isHittable, "the strip under the bar has no chips to tap")
+        chip.tap()
         XCTAssertTrue(app.navigationBars["Sleep analytics"].waitForExistence(timeout: 10), "Sleep analytics did not open")
         XCTAssertTrue(app.descendants(matching: .any)["sleep-last-night"].firstMatch.waitForExistence(timeout: 10), "no last night")
         shoot(app, "Health — sleep analytics")

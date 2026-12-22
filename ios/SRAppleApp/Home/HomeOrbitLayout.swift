@@ -62,10 +62,44 @@ enum HomeOrbitLayout {
         return (CGPoint(x: sun.x, y: sun.y + drop * 0.75), CGPoint(x: node.x, y: sun.y + drop * 0.52))
     }
 
-    /// Points along that curve, for keeping things off it.
+    /// A curve of the line, from where it leaves.
+    struct Curve: Equatable {
+        let end: CGPoint
+        let control1: CGPoint
+        let control2: CGPoint
+    }
+
+    /// The way from a page's start to its first stop, clear of that stop's
+    /// words: they begin at `words` across and `top` down. With room to fall it
+    /// is the `bend` Home draws. With little, that curve is still crossing the
+    /// words as it lands (it went through the "N" of Family's first stop), so
+    /// it goes over sooner, and lands as low as leaves them clear. PURE.
+    static func fall(from start: CGPoint, to node: CGPoint, words: CGFloat, top: CGFloat) -> Curve {
+        let (a, b) = bend(from: start, to: node)
+        guard curve(start, a, b, node, count: 60).contains(where: { $0.x > words && $0.y > top }) else {
+            return Curve(end: node, control1: a, control2: b)
+        }
+        let full = node.y - start.y
+        func over(_ drop: CGFloat) -> Curve {
+            Curve(end: CGPoint(x: node.x, y: start.y + drop), control1: CGPoint(x: start.x, y: start.y + drop * 0.7),
+                  control2: CGPoint(x: node.x, y: start.y + drop * 0.3))
+        }
+        // Its shape is the same at any drop, so it is always the same share of
+        // the way down when it passes the edge of the words.
+        let whole = over(full)
+        let edge = curve(start, whole.control1, whole.control2, whole.end, count: 60).first { $0.x <= words }
+        let share = max(0.1, ((edge?.y ?? node.y) - start.y) / max(1, full))
+        return over(min(full, max(20, (top - start.y) / share)))
+    }
+
+    /// Points along the bend, for keeping things off it.
     static func samples(from a: CGPoint, to d: CGPoint, count: Int = 28) -> [CGPoint] {
         let (b, c) = bend(from: a, to: d)
-        return (0...count).map { step in
+        return curve(a, b, c, d, count: count)
+    }
+
+    private static func curve(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, count: Int) -> [CGPoint] {
+        (0...count).map { step in
             let t = CGFloat(step) / CGFloat(count), u = 1 - t
             let k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t
             return CGPoint(x: k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x, y: k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y)

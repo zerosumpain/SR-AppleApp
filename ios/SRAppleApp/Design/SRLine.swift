@@ -317,6 +317,9 @@ struct SRLineRow<Content: View>: View {
         .padding(.trailing, SRLine.trailing)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: mark == nil ? nil : height, alignment: .leading)
+        .transformAnchorPreference(key: SRLineAnchors.self, value: .top) { points, top in
+            for index in points.indices { points[index].top = top }
+        }
         .modifier(SRSpanBehind(span: span, ramp: ramp))
         .contentShape(Rectangle())
     }
@@ -352,6 +355,8 @@ struct SRLineAnchors: PreferenceKey {
         /// What the line leaves from: the house on Home, the rings on Health.
         var start = false
         var tint: Color? = nil
+        /// The top of this stop's row, where its words may begin.
+        var top: Anchor<CGPoint>? = nil
     }
 
     static let defaultValue: [Point] = []
@@ -364,7 +369,9 @@ extension View {
     func srLine(_ ramp: [Color]) -> some View {
         backgroundPreferenceValue(SRLineAnchors.self) { anchors in
             GeometryReader { geo in
-                SRThread(points: anchors.map { .init(at: geo[$0.anchor], later: $0.later, start: $0.start, tint: $0.tint) }, ramp: ramp)
+                SRThread(points: anchors.map { point in
+                    .init(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
+                }, ramp: ramp)
             }
         }
     }
@@ -384,6 +391,8 @@ struct SRThread: View {
         let later: Bool
         let start: Bool
         let tint: Color?
+        /// The top of its row; nil for a mark with no row of its own.
+        var top: CGFloat? = nil
     }
 
     let points: [Point]
@@ -400,9 +409,11 @@ struct SRThread: View {
             guard let first = stops.first, let last = stops.last else { return }
             var path = Path()
             if let from {
-                let (a, b) = HomeOrbitLayout.bend(from: from, to: first.at)
+                let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
+                                                 top: first.top ?? first.at.y - 30)
                 path.move(to: from)
-                path.addCurve(to: first.at, control1: a, control2: b)
+                path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
+                path.addLine(to: first.at)
             } else {
                 path.move(to: first.at)
             }

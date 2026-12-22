@@ -397,7 +397,7 @@ struct FamilyNextStops: View {
             router.push(FamilyMoveHistoryRef(subject: move.subject), on: router.tab)
         } label: {
             SRStopRow(stop: SRStop(mark: mark([move.subject]), title: words.title, detail: words.detail, figure: words.figure,
-                                   figureColour: words.tone.colour, detailLines: 2))
+                                   figureColour: words.tone.colour, titleLines: 2, detailLines: 2))
         }
         .buttonStyle(.plain)
         .forecastCorrection(move, name: name)

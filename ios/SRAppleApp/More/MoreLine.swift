@@ -96,6 +96,19 @@ enum MoreLine {
         return out
     }
 
+    /// The ones with a stop of their own, the most pressing first. Never all
+    /// but one: a single one left over gets its stop too. PURE.
+    static func shown(_ waiting: [Waiting]) -> [Waiting] {
+        waiting.count <= most ? waiting : Array(waiting.prefix(most - 1))
+    }
+
+    /// Where the others are, so the stops and the sentence's count agree:
+    /// their doors say the same. PURE.
+    static func rest(_ waiting: [Waiting]) -> String? {
+        let left = waiting.dropFirst(shown(waiting).count).filter { $0.phrase != nil }.count
+        return left == 0 ? nil : "\(left) more on the doors below"
+    }
+
     /// "You have 1 task to confirm and 2 ideas to decide." PURE.
     static func sentence(_ waiting: [Waiting]) -> LineSentence {
         let phrases = waiting.compactMap(\.phrase)

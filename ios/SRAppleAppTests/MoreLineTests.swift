@@ -26,6 +26,27 @@ final class MoreLineTests: XCTestCase {
         XCTAssertEqual(MoreLine.waiting(f).map(\.id), ["failing", "confirm", "ideas", "for-me"])
     }
 
+    /// The stops, and what the last row says is on the doors, add up to the
+    /// sentence's count.
+    func testTheStopsAndTheDoorsAddUpToTheCount() {
+        let four = MoreLine.waiting(.init(failing: ["Steps report"], toConfirm: 1, ideas: 2, forMe: 3))
+        XCTAssertEqual(MoreLine.shown(four).map(\.id), ["failing", "confirm", "ideas", "for-me"])
+        XCTAssertNil(MoreLine.rest(four))
+        let six = MoreLine.waiting(.init(asking: ["Jokes"], failing: ["Steps report"], toConfirm: 1, ideas: 2, followUps: 1, forMe: 3))
+        XCTAssertEqual(MoreLine.sentence(six).spoken, "6 things are waiting on you.")
+        XCTAssertEqual(MoreLine.shown(six).map(\.id), ["asking", "failing", "confirm"])
+        XCTAssertEqual(MoreLine.rest(six), "3 more on the doors below")
+        XCTAssertNil(MoreLine.rest([]))
+    }
+
+    /// A recording has a stop but is not one of the things counted.
+    func testWhatIsGoingOnIsNotOneOfTheMore() {
+        let stops = MoreLine.waiting(.init(recording: true, failing: ["Steps report"], toConfirm: 1, ideas: 2, unsent: 1, forMe: 3))
+        XCTAssertEqual(MoreLine.sentence(stops).spoken, "4 things are waiting on you.")
+        XCTAssertEqual(MoreLine.shown(stops).map(\.id), ["recording", "failing", "confirm"])
+        XCTAssertEqual(MoreLine.rest(stops), "2 more on the doors below")
+    }
+
     /// Recording, and what has not been sent yet, are going on: nobody has to
     /// do anything about them.
     func testWhatIsGoingOnIsNotWaitingOnYou() {

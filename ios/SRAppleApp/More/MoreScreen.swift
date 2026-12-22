@@ -165,10 +165,10 @@ struct MoreScreen: View {
                 .padding(.horizontal, SRLine.trailing)
                 .padding(.top, 12)
                 .padding(.bottom, 14)
-            ForEach(mine.prefix(MoreLine.most)) { stop in
+            ForEach(MoreLine.shown(mine)) { stop in
                 if let door = doors[stop.door] { self.stop(stop, door: door) }
             }
-            end
+            end(MoreLine.rest(mine))
         }
         .srLine([SR.accent, SR.Hue.trips.base])
     }
@@ -190,11 +190,12 @@ struct MoreScreen: View {
     /// The end of the line, with the doors under it, and when this phone last
     /// synced (the button for that has no room to say) or what the sync just
     /// tapped said.
-    private var end: some View {
-        SRLineRow(mark: .ring(SR.accent)) {
+    private func end(_ rest: String?) -> some View {
+        let quiet = rest ?? "Most used first"
+        let said = syncing ? nil : syncNote.flatMap { $0.isEmpty ? nil : $0 }
+        return SRLineRow(mark: .ring(SR.accent)) {
             HStack(spacing: 13) {
-                SRStopWords(title: "Everything", detail: syncing ? "Most used first" : syncNote.flatMap { $0.isEmpty ? nil : $0 } ?? "Most used first",
-                            detailLines: 2)
+                SRStopWords(title: "Everything", detail: said ?? quiet, detailLines: 2)
                 Spacer(minLength: 0)
                 if let caption = syncCaption {
                     Text(caption)

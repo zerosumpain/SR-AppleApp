@@ -107,7 +107,11 @@ struct GamesScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: SR.cardGap) {
                     GamesTop(store: store, shelf: shelfLine) { closing = $0 }
-                    LazyVStack(alignment: .leading, spacing: SR.sectionGap) {
+                    // Not lazy, as More is not: a lazy stack inside this one
+                    // measured its last section at one height and guessed
+                    // another, and the page hung at its foot. The shelves are
+                    // a few dozen small tiles.
+                    VStack(alignment: .leading, spacing: SR.sectionGap) {
                         heroCard
                         doors
                         searchField
@@ -121,6 +125,7 @@ struct GamesScreen: View {
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
+            .srRefreshable { await store.load() }
             .srPinnedStrip {
                 SRChipStrip(chips: chips, selected: filter ?? "all", identifier: "games-strip") { chip in
                     choose(chip, proxy: proxy)
@@ -136,7 +141,6 @@ struct GamesScreen: View {
             if store.lobby == nil { await store.load() }
             await store.askForNotificationsIfUndecided()
         }
-        .srRefreshable { await store.load() }
         .onAppear { store.setWatching(true) }
         .onDisappear { store.setWatching(false) }
         .overlay(alignment: .bottom) {

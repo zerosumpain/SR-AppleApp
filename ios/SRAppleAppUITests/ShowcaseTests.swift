@@ -404,7 +404,8 @@ final class ShowcaseTests: XCTestCase {
             }
         }
         let sam = byId(app, "family-person-sam")
-        if sam.exists && sam.isHittable { sam.tap() }
+        guard scroll(app, to: sam) else { return soft(false, "no Sam on Family") }
+        sam.tap()
         settle(app, seconds: 3)
         soft(byId(app, "family-person-next").waitForExistence(timeout: 5), "no next move on Sam's page")
         attach(app, "Showcase — Family, one person")
@@ -427,6 +428,8 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Family, everyone in")
         let home = byId(app, "family-pile-home")
         guard scroll(app, to: home) else { return soft(false, "four people at home are not one stop") }
+        // Clear of the tray, with room for the people to open below.
+        app.swipeUp()
         home.tap()
         soft(byId(app, "family-person-sam").waitForExistence(timeout: 2), "the people at home did not open below")
         attach(app, "Showcase — Family, everyone in, opened")
@@ -654,24 +657,19 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseChatList() {
         let app = launch()
         openTab(app, "Chat")
-        settle(app, on: thread(app, "demo-thread-training"))
+        settle(app, on: byId(app, "chat-sentence"), seconds: 2)
         attach(app, "Showcase — Chat threads")
+        // The day's questions come first; the threads are under them.
+        guard scroll(app, to: thread(app, "demo-thread-training")) else { return soft(false, "no threads under the day's questions") }
+        attach(app, "Showcase — Chat threads, scrolled")
     }
 
     @MainActor func testShowcaseChatThread() {
         let app = launch()
         openTab(app, "Chat")
         let first = thread(app, "demo-thread-training")
-        if first.waitForExistence(timeout: 15) {
-            first.tap()
-        } else {
-            // The redesign may rename the cell; fall back to the thread's title.
-            let byTitle = app.staticTexts.matching(
-                NSPredicate(format: "label CONTAINS[c] %@", "week 6 review")
-            ).firstMatch
-            soft(byTitle.waitForExistence(timeout: 5), "no thread cell to open")
-            if byTitle.exists { byTitle.tap() }
-        }
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
         settle(app, on: app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "42.1 km")
         ).firstMatch)
@@ -716,6 +714,7 @@ final class ShowcaseTests: XCTestCase {
         let app = launch()
         openTab(app, "Health")
         settle(app, on: byId(app, "health-readiness"))
+        soft(byId(app, "health-strip-sleep").isHittable, "no chips under the bar on Health")
         attach(app, "Showcase — Health")
 
         app.swipeUp()
@@ -1106,6 +1105,7 @@ final class ShowcaseTests: XCTestCase {
         openTab(app, "Games")
         settle(app, on: byId(app, "games-invite-g_demo_invite"))
         soft(byId(app, "games-delivery-note").exists, "no line saying invites need the app open")
+        soft(byId(app, "games-strip-all").isHittable, "no chips under the bar on Games")
         attach(app, "Showcase — Games")
 
         let new = byId(app, "games-new")

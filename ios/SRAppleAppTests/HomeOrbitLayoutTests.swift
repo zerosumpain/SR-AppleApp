@@ -109,6 +109,52 @@ final class HomeOrbitLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: - The curve to the first stop
+
+    private func points(_ curve: HomeOrbitLayout.Curve, from a: CGPoint) -> [CGPoint] {
+        (0...60).map { step in
+            let t = CGFloat(step) / 60, u = 1 - t
+            let k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t
+            return CGPoint(x: k0 * a.x + k1 * curve.control1.x + k2 * curve.control2.x + k3 * curve.end.x,
+                           y: k0 * a.y + k1 * curve.control1.y + k2 * curve.control2.y + k3 * curve.end.y)
+        }
+    }
+
+    /// With room to fall it is Home's own curve, which lands on the stop.
+    func testWithRoomToFallTheCurveIsHomes() {
+        let house = CGPoint(x: 197, y: 105), stop = CGPoint(x: 38, y: 290)
+        let curve = HomeOrbitLayout.fall(from: house, to: stop, words: 62, top: 260)
+        let (a, b) = HomeOrbitLayout.bend(from: house, to: stop)
+        XCTAssertEqual(curve, HomeOrbitLayout.Curve(end: stop, control1: a, control2: b))
+    }
+
+    /// With little it is over on the rail before the first stop's words begin,
+    /// whichever page it is on, never climbing on the way.
+    func testWithLittleRoomTheCurveLandsAboveTheWords() {
+        for across in [112.0, 197.0, 220.0] {
+            for drop in stride(from: 40.0, through: 200.0, by: 10) {
+                for above in [30.0, 45.0, 90.0] {
+                    let from = CGPoint(x: across, y: 300), stop = CGPoint(x: 38, y: 300 + drop), top = max(320, stop.y - above)
+                    let curve = HomeOrbitLayout.fall(from: from, to: stop, words: 62, top: top)
+                    let path = points(curve, from: from), what = "\(Int(across)) across, \(Int(drop)) down, \(Int(above)) above"
+                    XCTAssertFalse(path.contains { $0.x > 62.5 && $0.y > top + 0.5 }, "\(what): through the words")
+                    XCTAssertEqual(curve.end.x, 38, what)
+                    XCTAssertLessThanOrEqual(curve.end.y, stop.y, what)
+                    for (one, next) in zip(path, path.dropFirst()) { XCTAssertGreaterThanOrEqual(next.y, one.y - 0.01, "\(what): climbs") }
+                }
+            }
+        }
+    }
+
+    /// Family's first stop and Health's, as they were measured on an iPhone:
+    /// close enough to the mark that the curve still runs into it.
+    func testTheShortCurveStillRunsIntoTheMark() {
+        let family = HomeOrbitLayout.fall(from: CGPoint(x: 201, y: 577), to: CGPoint(x: 38, y: 667), words: 62.5, top: 629)
+        XCTAssertGreaterThan(family.end.y, 667 - 15)
+        let health = HomeOrbitLayout.fall(from: CGPoint(x: 112, y: 461), to: CGPoint(x: 38, y: 536), words: 62.5, top: 503)
+        XCTAssertGreaterThan(health.end.y, 536 - 15)
+    }
+
     func testTheOuterRingSaysHowFarLowOnTheRight() {
         let rect = HomeOrbitLayout.scale(scale, spots: [], in: frame())
         XCTAssertGreaterThan(rect.midX, frame().centre.x)

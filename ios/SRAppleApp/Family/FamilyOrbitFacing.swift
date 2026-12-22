@@ -205,6 +205,8 @@ struct FamilyFacingOrbit: View {
                     .foregroundStyle(SR.inkMuted)
                     .frame(maxWidth: 130, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    // The corner beside the disc is all the room there is.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .accessibilityIdentifier("family-orbit-note")
             }
         }

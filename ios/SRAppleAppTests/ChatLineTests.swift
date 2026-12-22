@@ -33,9 +33,13 @@ final class ChatLineTests: XCTestCase {
         var f = facts()
         f.tasks = late()
         XCTAssertEqual(ChatLine.sentence(f, name: "Alex Kelly", live: .init(waiting: ["Backups"], replies: ["Training plan"], running: ["Blog draft"])).spoken,
-                       "Good afternoon, Alex. “Backups” is waiting on you, your answer on “Training plan” is ready and I’m still on “Blog draft”.")
+                       "Good afternoon, Alex. “Backups” is waiting on you, an answer is ready and I’m working on another.")
         XCTAssertEqual(ChatLine.sentence(f, name: "Alex", live: .init(replies: ["Training plan"])).spoken,
                        "Good afternoon, Alex. Your answer on “Training plan” is ready.")
+        XCTAssertEqual(ChatLine.sentence(f, name: "Alex", live: .init(replies: ["Training plan"], running: ["Blog draft"])).spoken,
+                       "Good afternoon, Alex. Your answer on “Training plan” is ready and I’m working on another.")
+        XCTAssertEqual(ChatLine.sentence(f, name: "Alex", live: .init(running: ["Blog draft"])).spoken,
+                       "Good afternoon, Alex. I’m working on “Blog draft”.")
         XCTAssertEqual(ChatLine.sentence(f, name: nil, live: .init(replies: ["A", "B"], running: ["C", "D"])).spoken,
                        "Good afternoon. 2 answers are ready and I’m working on 2 threads.")
     }

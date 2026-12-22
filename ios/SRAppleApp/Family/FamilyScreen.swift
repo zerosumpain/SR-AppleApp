@@ -218,6 +218,8 @@ struct FamilyScreen: View {
                     .srGlass(.paper, in: Circle(), interactive: true)
                     .padding(10)
             }
+            // A container, or its id replaces the two buttons' own.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("family-map")
             .fullScreenCover(isPresented: $mapExpanded) {
                 FamilyFullMap(people: view.people, focus: focus, showTracks: $showTracks, camera: $camera) {
