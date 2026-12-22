@@ -1047,6 +1047,54 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Waiting on you, an idea with its plan")
     }
 
+    /// The same page in the looks that change the most, and by day: what is
+    /// asked and both answers have to read in every one of them.
+    @MainActor func testShowcaseWaitingLooks() {
+        for (look, mode) in [("daylight", "light"), ("posters", "dark"), ("posters", "light"), ("signal", "dark"), ("aurora", "light")] {
+            let app = launch(["-SRPalette", look, "-sr.appearance", mode])
+            let stop = byId(app, "home-stop-waiting")
+            settle(app, on: stop)
+            guard stop.exists else { soft(false, "nothing waiting on Home"); continue }
+            stop.tap()
+            settle(app, on: byId(app, "approval-approve"))
+            attach(app, "Showcase — Waiting in \(look), \(mode)")
+            let build = byId(app, "waiting-build:demo-heating")
+            guard scroll(app, to: build) else { soft(false, "no build on the list"); continue }
+            build.tap()
+            settle(app, on: byId(app, "waiting-text"))
+            attach(app, "Showcase — Waiting in \(look), \(mode), a build")
+        }
+    }
+
+    /// A dropped calendar on the list, put right in the private form.
+    @MainActor func testShowcaseWaitingKey() {
+        let app = launch(["-SRDemoKeys", "-sr.appearance", "light"])
+        let stop = byId(app, "home-stop-waiting")
+        settle(app, on: stop)
+        guard stop.exists else { return soft(false, "nothing waiting on Home") }
+        stop.tap()
+        settle(app, on: byId(app, "approval-approve"))
+        let calendar = byId(app, "waiting-link:integration:apple-calendar:3")
+        guard scroll(app, to: calendar) else { return soft(false, "no calendar on the list") }
+        calendar.tap()
+        let enter = byId(app, "waiting-form")
+        settle(app, on: enter)
+        attach(app, "Showcase — Waiting on you, a password wanted")
+        guard scroll(app, to: enter) else { return soft(false, "no way to the form") }
+        enter.tap()
+        let password = app.secureTextFields["key-form-password"]
+        settle(app, on: password)
+        attach(app, "Showcase — Waiting on you, the private form")
+        guard password.exists else { return soft(false, "no box for the password") }
+        password.tap()
+        password.typeText("abcd-efgh-ijkl-mnop")
+        app.buttons["key-form-save"].tap()
+        settle(app, on: byId(app, "key-form-said"))
+        app.buttons["key-form-done"].tap()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, the calendar back")
+    }
+
     @MainActor func testShowcaseChatWaiting() {
         let app = launch()
         openTab(app, "Chat")
