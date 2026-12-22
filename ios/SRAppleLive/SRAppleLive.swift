@@ -56,7 +56,7 @@ struct LiveInk {
     /// The card's own colour, for the system's tint behind it.
     var tint: Color { SRRGB.color(hue.base) }
     /// On the black island.
-    var bright: Color { SRRGB.color(hue.glow) }
+    var bright: Color { SRRGB.color(hue.onBlack) }
     var goodBright: Color { SRRGB.color(good.dark) }
     static let cream = Color.white
     static let creamMuted = Color.white.opacity(0.7)
