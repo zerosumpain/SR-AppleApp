@@ -233,6 +233,13 @@ final class WildmindLineTests: XCTestCase {
         XCTAssertEqual(WildmindLine.against(.init(n: 1, days: 3)), "The first life of the line")
     }
 
+    /// The bars have 56 points to be in, however many lives there have been.
+    func testALongLineOfLivesKeepsToItsRoom() throws {
+        let d = try digest { $0.lives = (1...40).map { WildmindDigest.Past(n: $0, days: Double($0)) } }
+        XCTAssertEqual(d.lives.count, 40)
+        XCTAssertEqual(WildmindLine.record(d)?.trend, .bars((27...40).map(Double.init)))
+    }
+
     func testTheNewest() throws {
         let newest = try XCTUnwrap(WildmindLine.newest(try digest()))
         XCTAssertEqual(newest.kind, .newest("many_hook_set_line"))

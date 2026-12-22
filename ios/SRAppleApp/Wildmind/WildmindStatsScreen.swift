@@ -119,7 +119,7 @@ struct WildmindStatsScreen: View {
             VStack(alignment: .leading, spacing: SR.sectionGap) {
                 VStack(alignment: .leading, spacing: 12) {
                     SRLead(sentence: WildmindLine.sentence(snapshot, state: store.state), identifier: "wildmind-stats-sentence")
-                    WildmindStaleNote(text: "This valley doesn\u{2019}t send its stats yet, so this is what it tells everybody.")
+                    WildmindStaleNote(text: "The valley\u{2019}s stats didn\u{2019}t come just now, so this is what it tells everybody.")
                 }
                 WildmindReadings(snapshot: snapshot, state: store.state)
             }

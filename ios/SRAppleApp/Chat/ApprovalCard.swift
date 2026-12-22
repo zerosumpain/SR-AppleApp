@@ -106,7 +106,8 @@ private struct ApprovalRow: View {
             if row.isLong {
                 VStack(alignment: .leading, spacing: 4) {
                     label
-                    value.lineLimit(open ? nil : Self.shown)
+                    // Cut only where there is a way to see the rest.
+                    value.lineLimit(open || !clipped ? nil : Self.shown)
                     if clipped {
                         Button { withAnimation(.snappy) { open.toggle() } } label: {
                             Text(open ? "Show less" : "Show all of it")

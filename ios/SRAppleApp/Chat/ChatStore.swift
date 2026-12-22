@@ -985,9 +985,20 @@ final class ChatStore: ObservableObject {
         // A gate held open on the stream, answered somewhere else (the desk,
         // another phone): the turn is moving again, so the card goes and a
         // fresh bubble takes what follows.
-        if gateOnStream, !GateHold.gates.contains(type), type != "heartbeat", type != "connected" {
-            gateOnStream = false
-            openBubbleAfterGate()
+        if gateOnStream {
+            if GateHold.isPast(frame.json, card: cardId) {
+                gateOnStream = false
+                openBubbleAfterGate()
+            } else if GateHold.gates.contains(type) {
+                // A second question while the first is still up. One at a
+                // time: it comes again once the first is answered.
+                streamResume.putBack(frame.id)
+                gateOnStream = false
+                return .parked
+            } else if type != "panel" {
+                // Another tool, still at work beside the card.
+                return .more
+            }
         }
 
         // A rejoined turn's replay: a gate waits until the replay shows
@@ -1022,8 +1033,7 @@ final class ChatStore: ObservableObject {
             activity.status = frame.json["text"] as? String
 
         case "heartbeat":
-            // Not under a card: a gate's heartbeats only say it is still waiting.
-            if !gateOnStream { activity.status = frame.json["summary"] as? String }
+            activity.status = frame.json["summary"] as? String
 
         case "tool_start":
             let tool = frame.json["tool"] as? String
@@ -1126,6 +1136,9 @@ final class ChatStore: ObservableObject {
         showGate(frame.json)
         park()
     }
+
+    /// Which card is up, as its answer names it.
+    private var cardId: String? { plan?.planId ?? clarify?.clarifyId ?? approval?.confirmId ?? keyAsk?.requestId }
 
     /// The card for a gate frame — from the stream, or the server's `openGate`.
     private func showGate(_ json: [String: Any]) {

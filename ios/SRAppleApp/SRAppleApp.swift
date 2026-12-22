@@ -424,7 +424,7 @@ import Combine
         }
         // "Autopilot needs you", "Ready for you": the build, where it is
         // answered. (The inbox, which is where these used to go, only says it again.)
-        if category == "build", let waiting = WaitingRef.build(content.userInfo["url"] as? String) {
+        if category == "build", let waiting = WaitingRef.build(content.userInfo["url"] as? String, title: content.title) {
             Self.pending.waiting = waiting
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
@@ -546,6 +546,7 @@ import Combine
     var sync = false
 
     func drain(into router: Router, companion: Companion?) {
+        if approve != nil || waiting != nil || key != nil || chatThread != nil { router.asked = Date() }
         if let question {
             router.ask(question)
             self.question = nil
@@ -576,7 +577,9 @@ import Combine
         if let approve {
             router.approvals.arrived(approve)
             // A turn with no thread has its card on the list of what is waiting.
-            if let thread = approve.conversationId { router.openThread(thread) } else { router.openWaiting(fresh: true) }
+            if let thread = approve.conversationId { router.openThread(thread) } else {
+                router.openWaiting(.turn(approve.jobId, "confirm:\(approve.confirmId)"), fresh: true)
+            }
             self.approve = nil
             tab = nil
         }
@@ -588,7 +591,9 @@ import Combine
         if let key {
             router.keyTapped = key
             // A turn with no thread has its card on the list of what is waiting.
-            if let thread = key.conversationId { router.openThread(thread) } else { router.openWaiting(fresh: true) }
+            if let thread = key.conversationId { router.openThread(thread) } else {
+                router.openWaiting(.turn(key.jobId, "secret:\(key.requestId)"), fresh: true)
+            }
             self.key = nil
             tab = nil
         }

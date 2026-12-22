@@ -241,10 +241,13 @@ enum WildmindLine {
         return trend.drawable ? trend : nil
     }
 
+    /// As many lives as there is room for beside the words.
+    static let livesShown = 14
+
     /// This life against the ones before it. PURE.
     static func record(_ d: WildmindDigest) -> Stop? {
         guard let life = d.life else { return nil }
-        let bars = LineTrend.bars(d.lives.map(\.days))
+        let bars = LineTrend.bars(d.lives.suffix(livesShown).map(\.days))
         return Stop(kind: .record, title: "Life \(life.n), day \(HomeBriefing.grouped(d.valley?.day ?? Int(life.days)))", detail: against(life),
                     figure: life.place.map(HomeBriefing.ordinal), trend: bars.drawable ? bars : nil)
     }

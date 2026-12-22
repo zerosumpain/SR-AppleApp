@@ -36,8 +36,9 @@ final class WaitingStore: ObservableObject {
         let bad: Bool
     }
 
-    /// The page is in front.
-    private var showing = false
+    /// The pages that are up: Home and Chat each open one.
+    private var pages: Set<UUID> = []
+    private var showing: Bool { !pages.isEmpty }
     private var ideas = WaitingStore.firstIdeas
     private static let firstIdeas = 3
     private static let ideasAtATime = 6
@@ -55,6 +56,13 @@ final class WaitingStore: ObservableObject {
     }
 
     var answered: Set<String> { Set(said.keys) }
+
+    /// Whether something is still waiting, as far as anybody knows. Nil when the
+    /// last look failed, or could not read everything.
+    func holds(_ id: String) -> Bool? {
+        let held = list?.holds(id)
+        return held == true || message == nil ? held : nil
+    }
 
     var hasMoreIdeas: Bool { (list?.moreIdeas ?? 0) > 0 && ideas < Self.mostIdeas }
 
@@ -112,11 +120,12 @@ final class WaitingStore: ObservableObject {
         }
     }
 
-    func opened() { showing = true }
+    func opened(_ page: UUID) { pages.insert(page) }
 
     /// The page has been left: what was answered on it goes.
-    func closed() {
-        showing = false
+    func closed(_ page: UUID) {
+        pages.remove(page)
+        guard !showing else { return }
         looking?.cancel()
         settle()
         ideas = Self.firstIdeas

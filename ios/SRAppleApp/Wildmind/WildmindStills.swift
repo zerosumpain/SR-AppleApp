@@ -40,7 +40,11 @@ final class WildmindStills: ObservableObject {
         guard WildmindLink.cleanId(id) != nil, images[key] == nil, !missing.contains(key), !asked.contains(key) else { return }
         wanted.removeAll { $0 == key }
         wanted.append(key)
-        guard worker == nil, Date() >= rest else { return }
+        start()
+    }
+
+    private func start() {
+        guard worker == nil, !wanted.isEmpty, Date() >= rest else { return }
         worker = Task {
             // Rows ask one by one as they are laid out: a moment, and they go
             // as one request.
@@ -54,6 +58,7 @@ final class WildmindStills: ObservableObject {
     func again() {
         rest = .distantPast
         missing = []
+        start()
     }
 
     private func work() async {
@@ -61,8 +66,9 @@ final class WildmindStills: ObservableObject {
             let answered = await fetch(next)
             asked.subtract(next)
             guard answered else {
-                // An older valley or site, or no signal. The symbols do; what
-                // comes on screen after a minute asks again.
+                // An older valley or site, or no signal. The symbols do, and
+                // these go again with whatever comes on screen after a minute.
+                wanted.insert(contentsOf: next.filter { !wanted.contains($0) }, at: 0)
                 rest = Date().addingTimeInterval(60)
                 return
             }

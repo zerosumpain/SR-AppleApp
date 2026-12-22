@@ -178,6 +178,7 @@ final class WildmindThingsTests: XCTestCase {
         XCTAssertEqual(WildmindThings.changes(try page("woven_reed_fish_trap").changed)[1].doubt, "Could be chance")
         XCTAssertEqual(WildmindThings.figure(1276, "°C"), "1,276°C")
         XCTAssertEqual(WildmindThings.figure(1.4, "times"), "1.4 times")
+        XCTAssertEqual(WildmindThings.figure(1, "times"), "no faster")
         XCTAssertEqual(WildmindThings.figure(0.9, "a day"), "0.9 a day")
         // One that says nothing about being sure is not said to be.
         XCTAssertEqual(try explained(#"{"id":"a","name":"A","changed":[{"kind":"new","text":"Better."},{"kind":"best"}]}"#).changed,

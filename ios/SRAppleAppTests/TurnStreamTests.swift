@@ -247,6 +247,46 @@ final class TurnStreamTests: XCTestCase {
         XCTAssertNil(hold.held)
     }
 
+    /// Two tools at once: one asks, and the other goes on working beside it.
+    func testWhatArrivesBesideACardLeavesItUp() {
+        for type in ["connected", "heartbeat", "status", "tool_start", "tool_result", "panel", "subagent_event", "something_new", "confirm"] {
+            XCTAssertFalse(GateHold.isPast(["type": type], card: "c1"), type)
+        }
+        XCTAssertFalse(GateHold.isPast([:], card: "c1"))
+        XCTAssertFalse(GateHold.isPast(["type": "confirm_ack", "confirmId": "c2", "decision": "approved"], card: "c1"), "somebody answered the other one")
+        XCTAssertFalse(GateHold.isPast(["type": "plan_ack", "planId": "p1"], card: "c1"))
+    }
+
+    func testACardGoesWhenTheTurnIsPastIt() {
+        for type in ["token", "thinking", "replace_bubble", "done", "error"] {
+            XCTAssertTrue(GateHold.isPast(["type": type], card: "c1"), type)
+        }
+        for (type, key) in [("plan_ack", "planId"), ("confirm_ack", "confirmId"), ("clarify_ack", "clarifyId"), ("secret_ack", "requestId")] {
+            XCTAssertTrue(GateHold.isPast(["type": type, key: "c1"], card: "c1"), type)
+            // A card this build could not read has no id to go by.
+            XCTAssertTrue(GateHold.isPast(["type": type, key: "c1"], card: nil), type)
+        }
+    }
+
+    /// A second question waits its turn: it comes again after the first.
+    func testAFramePutBackComesAgain() {
+        var resume = TurnStreamResume()
+        XCTAssertTrue(resume.accept(10))
+        XCTAssertTrue(resume.accept(11))
+        resume.putBack(11)
+        XCTAssertEqual(resume.lastEventId, 10)
+        XCTAssertFalse(resume.accept(10), "what came before it does not")
+        XCTAssertTrue(resume.accept(11))
+        // Only the last one taken can be put back.
+        resume.putBack(10)
+        resume.putBack(nil)
+        XCTAssertEqual(resume.lastEventId, 11)
+        var first = TurnStreamResume()
+        XCTAssertTrue(first.accept(0))
+        first.putBack(0)
+        XCTAssertNil(first.lastEventId, "from the beginning")
+    }
+
     // MARK: - The turn in flight, across a relaunch
 
     private func defaults() -> UserDefaults {

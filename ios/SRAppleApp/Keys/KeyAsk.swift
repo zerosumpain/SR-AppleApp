@@ -156,6 +156,8 @@ struct KeyAnswer: Encodable, Equatable {
 /// thread. The card is there, and opens the same form.
 struct KeyLink: Equatable {
     let requestId: String
+    /// The turn that asked.
+    let jobId: String?
     /// Nil for a turn with no thread.
     let conversationId: String?
 
@@ -163,6 +165,7 @@ struct KeyLink: Equatable {
         guard userInfo["gate"] as? String == "secret",
               let request = userInfo["requestId"] as? String, !request.isEmpty else { return nil }
         requestId = request
+        jobId = userInfo["jobId"] as? String
         conversationId = ChatLink.conversationId(userInfo: userInfo)
     }
 }

@@ -403,7 +403,8 @@ enum WildmindThings {
         case "%"?: return shown + "%"
         case "\u{00B0}C"?: return shown + "\u{00B0}C"
         case "hours a day"?: return HomeBriefing.hours(value)
-        case "times"?: return shown == "1" ? "as bare hands" : "\(shown) times"
+        // How fast they gather or travel, against bare hands or walking.
+        case "times"?: return shown == "1" ? "no faster" : "\(shown) times"
         case let unit?: return "\(shown) \(unit)"
         case nil: return shown
         }

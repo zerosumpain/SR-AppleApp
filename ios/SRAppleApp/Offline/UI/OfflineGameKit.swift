@@ -448,7 +448,7 @@ struct OfflineInitial: View {
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
             .font(.system(size: size * 0.45, weight: .bold, design: .rounded))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.on(tone))
             .frame(width: size, height: size)
             .background(
                 Circle().fill(LinearGradient(colors: [tone.opacity(0.85), tone], startPoint: .top, endPoint: .bottom))

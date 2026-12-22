@@ -1363,7 +1363,7 @@ struct MissionSeatsTable: View {
         Text(text)
             .font(SR.Text.label())
             .tracking(1)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.on(tone))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(tone))

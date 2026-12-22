@@ -139,7 +139,7 @@ struct WildmindScreen: View {
     private var note: String? {
         if digest != nil { return feed.stale ? WildmindStaleNote().text : nil }
         guard !waiting else { return nil }
-        if snapshot != nil { return "This valley doesn\u{2019}t send its stats yet, so this is the short version." }
+        if snapshot != nil { return "The valley\u{2019}s stats didn\u{2019}t come just now, so this is the short version." }
         if case .failed(let message) = feed.phase { return message }
         return "Wildmind isn\u{2019}t answering just now. It\u{2019}ll be here when it does."
     }

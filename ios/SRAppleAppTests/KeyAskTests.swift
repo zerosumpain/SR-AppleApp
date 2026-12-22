@@ -173,6 +173,8 @@ final class KeyAskTests: XCTestCase {
         ]
         let link = try XCTUnwrap(KeyLink(userInfo: push))
         XCTAssertEqual(link.requestId, "r-1")
+        XCTAssertEqual(link.jobId, push["jobId"] as? String)
+        XCTAssertNotNil(link.jobId)
         XCTAssertEqual(link.conversationId, "conv-1")
         // A phone that hides notification details is sent only the thread.
         XCTAssertNil(KeyLink(userInfo: ["category": "chat", "url": "/jkai?c=conv-1"]))

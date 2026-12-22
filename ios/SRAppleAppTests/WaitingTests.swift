@@ -83,6 +83,8 @@ final class WaitingTests: XCTestCase {
         let now = item("a", .now), stopped = item("b", .stopped), idea = item("c", .later)
         XCTAssertEqual(said(nil), "Finding what needs you…")
         XCTAssertEqual(WaitingWords.sentence(nil, failed: true).spoken, "I couldn’t look just now.")
+        XCTAssertEqual(WaitingWords.sentence(.init(count: 0, items: [idea]), failed: true).spoken, "Nothing is waiting on you that I can see.")
+        XCTAssertEqual(WaitingWords.sentence(.init(count: 1, items: [now]), failed: true).spoken, "jkai is waiting on one answer.")
         XCTAssertEqual(said(.init(count: 1, items: [now])), "jkai is waiting on one answer.")
         XCTAssertEqual(said(.init(count: 3, items: [now, stopped, item("d", .stopped)])), "jkai is waiting on one answer, and 2 things have stopped.")
         XCTAssertEqual(said(.init(count: 1, items: [stopped, idea])), "One thing has stopped until you look.")
@@ -230,14 +232,36 @@ final class WaitingTests: XCTestCase {
         XCTAssertEqual(built("Stopped on Tuesday", "Which room?").line(open: true), "Stopped on Tuesday")
     }
 
+    /// A form that is up, and "the one you tapped", go by this: not being able to
+    /// read the list is not the same as its being gone from it.
+    func testWhetherSomethingIsStillWaiting() {
+        let all = WaitingList(count: 1, items: [item("a", .now)])
+        XCTAssertEqual(all.holds("a"), true)
+        XCTAssertEqual(all.holds("b"), false)
+        let part = WaitingList(count: 1, items: [item("a", .now)], missing: ["jkai’s questions"])
+        XCTAssertEqual(part.holds("a"), true)
+        XCTAssertNil(part.holds("b"))
+    }
+
     // MARK: - From an alert
 
     func testABuildsAlertFindsItsRow() {
         XCTAssertEqual(WaitingRef.build("/jkai/develop/3f0a-11")?.id, "build:3f0a-11")
         XCTAssertEqual(WaitingRef.build("https://example.com/jkai/develop/3f0a?tab=log")?.id, "build:3f0a")
+        XCTAssertEqual(WaitingRef.build("/jkai/develop/3f0a-11", title: "Autopilot needs you")?.id, "build:3f0a-11")
         XCTAssertNil(WaitingRef.build("/jkai/develop/"))
         XCTAssertNil(WaitingRef.build("/jkai/chat/3f0a"))
         XCTAssertNil(WaitingRef.build(nil))
+        // Nothing is waiting on a build that is live, or on a page beside them.
+        XCTAssertNil(WaitingRef.build("/jkai/develop/3f0a-11", title: "Shipped"))
+        for page in ["improvement", "backlog", "doctor"] { XCTAssertNil(WaitingRef.build("https://example.com/jkai/develop/\(page)"), page) }
+    }
+
+    /// The site's own name for a turn that has stopped, which is what the
+    /// alert's ids are put together into.
+    func testATurnWithNoThreadFindsItsRow() {
+        XCTAssertEqual(WaitingRef.turn("job-1", "confirm:c1").id, "gate:job-1:confirm:c1")
+        XCTAssertNil(WaitingRef.turn(nil, "secret:r-1").id, "the list, then, with nothing picked out")
     }
 
     // MARK: - Answering a stopped turn

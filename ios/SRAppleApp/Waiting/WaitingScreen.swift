@@ -26,6 +26,8 @@ struct WaitingScreen: View {
     /// The private form is up. The page's and not the row's: a list that comes
     /// back without it must not take away what he is typing.
     @State private var filling: Filling?
+    /// Which page this is, to the store: there can be one on another tab.
+    @State private var page = UUID()
 
     private struct Filling: Identifiable {
         let item: WaitingItem
@@ -35,8 +37,10 @@ struct WaitingScreen: View {
 
     /// Whether what asked for this is still waiting. A connection that has come
     /// back by itself is left to the site, which says so when the form is saved.
+    /// So is a list that could not be read: not knowing is no reason to take
+    /// away what he has typed.
     private func wanted(_ one: Filling) -> Bool {
-        !one.form.isRequest || store.list?.items.contains { $0.id == one.item.id } != false
+        !one.form.isRequest || store.holds(one.item.id) != false
     }
 
     var body: some View {
@@ -85,7 +89,7 @@ struct WaitingScreen: View {
                 Task { await store.load(again: true) }
             }
             .onAppear {
-                store.opened()
+                store.opened(page)
                 arrive(proxy)
             }
         }
@@ -95,7 +99,7 @@ struct WaitingScreen: View {
         .toolbar { ToolbarItem(placement: .principal) { SRBarMark() } }
         .task {
             await store.load(again: true)
-            if let target, let list = store.list, !list.items.contains(where: { $0.id == target }) { gone = true }
+            if let target, store.holds(target) == false { gone = true }
             // The notes it draws are the Daydream page's own.
             if store.list?.items.contains(where: { $0.note != nil }) == true { await daydream.load() }
         }
@@ -103,7 +107,7 @@ struct WaitingScreen: View {
             gone = false
             await store.refresh()
         }
-        .onDisappear { store.closed() }
+        .onDisappear { store.closed(page) }
         .sheet(item: $filling) { one in
             KeyForm(ask: one.form, wanted: wanted(one)) { store.filled(one.item, $0) }
         }

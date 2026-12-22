@@ -49,6 +49,9 @@ final class Router: ObservableObject {
     @Published var approvals = ApprovalArrival()
     /// A tapped "jkai needs a key", on its way to the thread that opens its form.
     @Published var keyTapped: KeyLink?
+    /// When a tapped alert last put a question in front of him. What's new
+    /// waits for another time.
+    var asked = Date.distantPast
 
     /// What the What's new sheet shows, fixed when it is opened: the sheet
     /// marks them seen as it appears, and must not empty itself as it does.
@@ -75,7 +78,8 @@ final class Router: ObservableObject {
     /// Asked on every return to the foreground, so notes that lost the race
     /// to another modal are shown next time rather than next cold start.
     func offerWhatsNew(owner: Bool) {
-        guard sheet == nil, UIApplication.shared.applicationState == .active else { return }
+        guard sheet == nil, Date().timeIntervalSince(asked) > ApprovalArrival.goodFor,
+              UIApplication.shared.applicationState == .active else { return }
         let releases = WhatsNew.pending(owner: owner)
         guard !releases.isEmpty else { return }
         whatsNew = releases
@@ -124,6 +128,8 @@ final class Router: ObservableObject {
     /// it, and only this.
     func openWaiting(_ ref: WaitingRef = WaitingRef(), fresh: Bool = false) {
         guard AccessStore.ownerSite else { show(.today); return }
+        // An alert closes whatever modal was up: the inbox it was read in.
+        sheet = nil
         if tab == .today, !fresh {
             today.append(ref)
             return
@@ -428,6 +434,8 @@ final class Router: ObservableObject {
     /// pushed on Chat. Nil, or somebody without chat: Chat itself (which
     /// `show` turns into Today for them).
     func openThread(_ id: String?) {
+        // Whatever modal was up goes: the thread is behind it.
+        sheet = nil
         // Already reading it, with the notification over the top: stay put.
         if tab == .chat, let id, JkaiLive.shared.isOpen(id) { return }
         show(.chat)

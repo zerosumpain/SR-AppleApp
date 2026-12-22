@@ -22,11 +22,20 @@ struct WaitingRef: Hashable {
     var id: String? = nil
 
     /// "Autopilot needs you" and "Ready for you" name their build by its page
-    /// on the site: `/jkai/develop/<id>`.
-    static func build(_ url: String?) -> WaitingRef? {
-        guard let url, let start = url.range(of: "/jkai/develop/") else { return nil }
+    /// on the site: `/jkai/develop/<id>`. "Shipped" names one that waits for
+    /// nothing, and "Self-improve" a page beside them, not a build: those two
+    /// are for the inbox. PURE.
+    static func build(_ url: String?, title: String? = nil) -> WaitingRef? {
+        guard title != "Shipped", let url, let start = url.range(of: "/jkai/develop/") else { return nil }
         let id = url[start.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "-" }
-        return id.isEmpty ? nil : WaitingRef(id: "build:\(id)")
+        // A build's id is a UUID, which always has a digit; a page's name has none.
+        return id.contains(where: \.isNumber) ? WaitingRef(id: "build:\(id)") : nil
+    }
+
+    /// A question from a turn with no thread, as the site names it: its card is
+    /// on this list. PURE.
+    static func turn(_ jobId: String?, _ card: String) -> WaitingRef {
+        WaitingRef(id: jobId.map { "gate:\($0):\(card)" })
     }
 }
 
@@ -56,6 +65,13 @@ struct WaitingList: Decodable, Equatable {
         count = try c.decodeIfPresent(Int.self, forKey: .count) ?? items.filter { $0.part != .later }.count
         moreIdeas = try c.decodeIfPresent(Int.self, forKey: .moreIdeas) ?? 0
         missing = try c.decodeIfPresent([String].self, forKey: .missing) ?? []
+    }
+
+    /// Whether something is still waiting. Nil when this list cannot say: part
+    /// of it could not be read. PURE.
+    func holds(_ id: String) -> Bool? {
+        if items.contains(where: { $0.id == id }) { return true }
+        return missing.isEmpty ? false : nil
     }
 
     private func holding(_ items: [WaitingItem]) -> WaitingList {
@@ -312,8 +328,9 @@ enum WaitingWords {
             runs = [.init(things(stopped).uppercasedFirst, .strong), .init(stopped == 1 ? " has stopped until you look." : " have stopped until you look.")]
             return LineSentence(runs: runs)
         }
-        // Something could not be read, so it cannot say there is nothing.
-        guard list.missing.isEmpty else { return LineSentence(runs: [.init("Nothing is waiting on you that I can see.")]) }
+        // Something could not be read, or this is from before the last look
+        // failed, so it cannot say there is nothing.
+        guard list.missing.isEmpty, !failed else { return LineSentence(runs: [.init("Nothing is waiting on you that I can see.")]) }
         runs = [.init("Nothing is waiting on you", .good), .init(".")]
         if later > 0 { runs.append(.init(" There’s plenty for when you like.")) }
         return LineSentence(runs: runs)
