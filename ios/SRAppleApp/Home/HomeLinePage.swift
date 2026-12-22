@@ -513,7 +513,7 @@ extension HomeBody.Stop {
         switch kind {
         case .sleep: return .daydream
         case .recovery, .hrv, .heart, .week: return .health
-        case .rings: return .move
+        case .rings: return .rings
         case .steps: return .steps
         }
     }

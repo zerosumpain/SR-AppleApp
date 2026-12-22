@@ -72,6 +72,14 @@ extension SR {
         static var alerts: Hue { SRPaint.current.hue(.alerts) }
         static var wildmind: Hue { SRPaint.current.hue(.wildmind) }
         static var move: Hue { SRPaint.current.hue(.move) }
+        /// The activity rings, as one feature among others: Move's. Where
+        /// features are grey it is grey with them, because Move's is then the
+        /// colour of what is waiting (`SRScene.loud`), unless the reader has
+        /// picked it one.
+        static var rings: Hue {
+            let paint = SRPaint.current
+            return paint.isGrey && !paint.palette.picked.contains(.move) ? health : move
+        }
         /// Settings, which is no feature: the palette's own ink.
         static var settings: Hue { SRPaint.current.settings }
     }

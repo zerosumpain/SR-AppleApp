@@ -200,7 +200,7 @@ struct HomeInsightRow: View {
         case .diary, .trip, .weather: return SR.Hue.trips
         case .tasks, .rewards: return SR.Hue.tasks
         case .readiness, .vitals, .sleep, .calm: return SR.Hue.health
-        case .rings: return SRPaint.current.isGrey ? SR.Hue.health : SR.Hue.move
+        case .rings: return SR.Hue.rings
         case .steps, .lead: return SR.Hue.steps
         case .flows: return SR.Hue.flows
         case .games, .turn: return SR.Hue.games

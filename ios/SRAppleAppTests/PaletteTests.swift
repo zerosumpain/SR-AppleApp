@@ -313,6 +313,25 @@ final class PaletteTests: XCTestCase {
         }
     }
 
+    /// Signal keeps amber for what is waiting, and the activity rings are not:
+    /// their row, and the line beside it, are grey like any other feature's.
+    @MainActor func testSignalsRingsAreNotAmber() {
+        let was = SRPaint.current
+        defer { SRPaint.current = was }
+        SRPaint.current = SRPaint(SRLooks.signal)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            XCTAssertEqual(hex(SR.Hue.rings.onPage, style), hex(SR.Hue.health.onPage, style))
+            XCTAssertNotEqual(hex(SR.Hue.rings.onPage, style), hex(SR.Hue.move.onPage, style))
+        }
+        var choice = SRPaletteChoice()
+        choice.preset = "signal"
+        choice.pick(.move, 0x1B7F5C)
+        for paint in [SRPaint(choice), SRPaint(SRLooks.ember)] {
+            SRPaint.current = paint
+            XCTAssertEqual(hex(SR.Hue.rings.onPage, .dark), hex(SR.Hue.move.onPage, .dark))
+        }
+    }
+
     /// Type on a token is the page's own colour; on a game's fixed one, white.
     func testTypeOnAFill() {
         for fill in [SR.accent, SR.accentInk, SR.good, SR.warn, SR.error] { XCTAssertEqual(SR.on(fill), SR.paper) }
