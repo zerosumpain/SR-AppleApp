@@ -154,7 +154,7 @@ struct TodayScreen: View {
     /// What the line's tail draws and nothing above it needs: the figures with
     /// their last fortnight, the week's activities, and past days' steps.
     @ObservedObject private var figures = HealthStore.shared
-    @StateObject private var activities = ActivitiesStore(pageSize: 30)
+    @ObservedObject private var activities = ActivitiesStore.shared
     @State private var stepDays: [Double] = []
     private var daydream: DaydreamStore { DaydreamStore.shared }
     /// What this person may use. The owner's cards (the site's figures,
@@ -359,14 +359,8 @@ struct TodayScreen: View {
     /// The boards the line is drawn from. Read whatever Settings → Home says:
     /// the widgets, the Watch and More's doors are fed by the same reads.
     private func loadFamilyBoards() async {
-        defer { settled = true }
-        if access.current.owner && site.paired { await flowAttention.load() }
-        guard access.familyBoards else { return }
-        await FamilyStepsStore.shared.load()
-        await FamilyTasksStore.shared.load()
-        await FamilyMessagesStore.shared.load()
-        // Every read of it also reschedules this phone's leave-by reminders.
-        await FamilyForecastStore.shared.load()
+        await HomeFacts.loadBoards()
+        settled = true
     }
 
     // MARK: - The tail
@@ -384,9 +378,7 @@ struct TodayScreen: View {
         // The owner's own: nobody else's phone is sent them, and the owner
         // looking at the app as somebody else must not see them there.
         guard AccessStore.ownerSite, let summary = figures.summary, !summary.isMock else { return f }
-        f.figures = summary.figures.filter { $0.measured && $0.key != "steps" }.map(HomeFacts.figure)
-        f.week = summary.week.map { .init(activities: $0.activities, distanceKm: $0.distanceKm, minutes: $0.durationMinutes) }
-        if activities.state == .loaded { f.weekDays = ActivityWeekDay.lastSeven(activities.rows).map(\.km) }
+        HomeFacts.add(summary, week: activities, to: &f)
         return f
     }
 

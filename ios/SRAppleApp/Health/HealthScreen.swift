@@ -1,27 +1,25 @@
 import SwiftUI
-import MapKit
 
-/// The health tab.
+/// The health tab, as one line (John, 2026-12-22, of Home: "i want the same
+/// design system approach to flow through").
 ///
 /// /health has nine sections and is read top to bottom at a desk. A phone is
-/// opened for one question — "how am I doing" — so the tab is the answer and
-/// then the way to everything else:
+/// opened for one question, "how am I doing", so the tab answers it in a
+/// sentence that says why, and then runs down through what the answer is made
+/// of:
 ///
-/// 1. the hero: readiness inside today's rings, its verdict, and four figures
-///    as where today sits (the summary, which answers fast) — a figure opens
-///    its own page; the reasons and the advice are in Insights;
-/// 2. four areas, two by two — Activities, Segments, Routes and Insights —
-///    each one push away (`HealthAreasGrid`). Insights holds the read, what
-///    the loop noticed, tripwires, moves and "The full picture";
-/// 3. heart rate over the last day, from this iPhone;
-/// 4. the family.
+/// 1. today's rings with readiness in the middle, which the line leaves from;
+/// 2. last night, recovery, HRV and resting heart rate, each against your own
+///    normal with a fortnight behind it, and each opening its own page;
+/// 3. the last day's heart rate from this iPhone, drawn where the line is;
+/// 4. today's steps and the week's training;
+/// 5. the pages that are further in: Insights, Routes and Segments;
+/// 6. the family.
 ///
-/// Overnight vitals (the Watch beside the WHOOP strap) are their own area,
-/// Sleep analytics, rather than a section here.
-///
-/// Everything /health concludes is on the phone — but the tab says where it
-/// lives, rather than stacking nine sections a thumb has to scroll past to
-/// reach the one that changed.
+/// Last night is the way in to Sleep analytics and the week is the way in to
+/// Activities, so nothing is on the page twice. What is said is decided in
+/// `HealthLine` and `HomeBody`; the site's half is the owner's, and everybody
+/// has the rest.
 struct HealthScreen: View {
     /// Held, not observed: a tab root observing it redrew the whole tab on
     /// every fix and upload (the queue count moves with each one) — the #124
@@ -32,18 +30,25 @@ struct HealthScreen: View {
     @ObservedObject private var store = HealthStore.shared
     @StateObject private var hub = HealthHubStore()
     @StateObject private var heart = HeartTimelineStore()
-    /// Today's Move, Exercise and Stand, from this iPhone, for the hero.
-    @StateObject private var rings = ActivityRingsStore()
+    /// Today's Move, Exercise and Stand, from this iPhone.
+    @ObservedObject private var rings = ActivityRingsStore.shared
+    @ObservedObject private var steps = FamilyStepsStore.shared
+    /// The week's bars.
+    @ObservedObject private var activities = ActivitiesStore.shared
+    @State private var stepDays: [Double] = []
+    /// The site has answered, or refused, once.
+    @State private var settled = false
     /// What the daydream loop noticed about health. Silent when it fails.
-    /// Loaded here so Insights opens on it; the grid counts it.
+    /// Loaded here so Insights opens on it; its stop counts it.
     @StateObject private var noticed = HealthNoticedStore()
     @ObservedObject private var feedback = NoticedFeedback.shared
-    /// The site's sections — the hero, the areas — are the owner's /health.
+    /// The site's figures and the pages behind them are the owner's /health.
     /// Gated on OWNER, not on the site being paired: a member's phone may hold
     /// a site credential for chat or news. Everybody keeps what is theirs:
-    /// this phone's heart rate and the family rows.
+    /// this phone's rings, steps and heart rate, and the family.
     @ObservedObject private var access = AccessStore.shared
     @EnvironmentObject private var router: Router
+    @ScaledMetric(relativeTo: .title2) private var leadHeight: CGFloat = 104
 
     /// The strip under the bar: the areas of /health, a tap from the top —
     /// the same furniture as Family's places and Games' sections. The owner's:
@@ -57,10 +62,10 @@ struct HealthScreen: View {
     ]
 
     var body: some View {
-        // The strip is pinned over the list, not stacked above it: stacked,
-        // the list began under the strip and never scrolled behind the `sr.`
-        // bar the way every other tab's page does (John, 2026-10-27).
-        list
+        // The strip is pinned over the page, not stacked above it: stacked,
+        // the page began under the strip and never scrolled behind the `sr.`
+        // bar the way every other tab's does (John, 2026-10-27).
+        page
             .srPinnedStrip {
                 if access.current.owner {
                     SRChipStrip(chips: Self.areas.map(\.chip), identifier: "health-strip") { chip in
@@ -80,12 +85,14 @@ struct HealthScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .srRefreshable {
             withAnimation(.easeOut(duration: 0.3)) { feedback.settleHeld() }
+            rings.start()
             async let summary: Void = store.load(fresh: true)
             async let deep: Void = hub.load(fresh: true)
             async let heartRate: Void = heart.load(companion: companion)
             async let notes: Void = noticed.load()
-            _ = await (summary, deep, heartRate, notes)
-            rings.start()
+            async let days: Void = loadDays()
+            _ = await (summary, deep, heartRate, notes, days)
+            settled = true
             try? await companion.refresh()
         }
         .srTabBar()
@@ -125,66 +132,160 @@ struct HealthScreen: View {
         // A note rated here stays put while the tab is read; it goes once left.
         .onDisappear { feedback.settleHeld() }
         .task {
-            // The rings are local and answer at once; then the hero — one small
-            // request — then the deep read and the heart-rate day together,
-            // filling in beneath it.
+            // The rings are local and answer at once; then the sentence and
+            // the figures, one small request; then everything else together,
+            // filling in beneath them.
             rings.start()
             await store.load()
+            settled = true
             async let deep: Void = hub.load()
             async let heartRate: Void = heart.load(companion: companion)
             async let notes: Void = noticed.load()
-            _ = await (deep, heartRate, notes)
+            async let days: Void = loadDays()
+            _ = await (deep, heartRate, notes, days)
         }
     }
 
-    private var list: some View {
-        List {
-            if access.current.owner {
-                if let summary = store.summary {
-                    // The ink band: readiness in today's rings and the four
-                    // figures. Not a door to a Readiness screen any more —
-                    // that screen repeated this card and Insights' read.
-                    HealthCompactHero(summary: summary, rings: rings.rings).srInkRow()
-                } else if store.unavailable {
-                    SREmpty(
-                        title: "Health is not answering",
-                        icon: "heart.slash",
-                        message: "The health service did not reply. Your uploaded records are still here.",
-                        actionLabel: "Try again",
-                        action: reload
-                    )
-                    .srBareRow()
-                } else if store.loading {
-                    HStack { Spacer(); ProgressView().tint(SR.accent); Spacer() }
-                        .padding(.vertical, 40)
-                        .srBareRow()
+    // MARK: - The page
+
+    private var page: some View {
+        let owner = access.current.owner
+        let facts = self.facts
+        let stops = HealthLine.stops(facts.body, apart: owner ? apart : nil)
+        // Until the site has answered once, the owner's page keeps its shape
+        // rather than filling in from under the reader.
+        let waiting = AccessStore.ownerSite && store.summary == nil && !settled
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                lead(HealthLine.sentence(facts), waiting: waiting)
+                if owner || !HealthRingsHead.empty(facts.readiness, rings.rings) {
+                    HealthRingsHead(readiness: facts.readiness, rings: rings.rings, updated: updated)
+                        .padding(.bottom, 34)
                 }
-                // The areas stand whether or not the summary answered: each
-                // screen behind them loads for itself.
-                Section {
-                    HealthAreasGrid(
-                        week: store.summary?.week,
-                        hub: hub.hub,
-                        noticed: noticed.notes.filter(feedback.isShowing).count
-                    )
-                    .srBareRow()
-                }
+                if waiting { HealthWaiting() }
+                ForEach(stops.night) { figure($0) }
+                HealthHeartStop(companion: companion, paired: (companionPaired ?? companion.paired) || Self.demo,
+                                timeline: heart.timeline, failed: heart.failed)
+                ForEach(stops.day) { figure($0) }
+                if owner { ways((stops.night + stops.day).map(\.kind)) }
+                family
             }
-            heartSection
-            family
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .srLine([SR.Hue.move.base])
         }
-        .listStyle(.insetGrouped)
-        // An inset-grouped list opens with a section's worth of empty margin
-        // above its first row; under the pinned strip that read as dead space
-        // between the bar and the first row (John, 2026-10-27: "the icons
-        // should start higher up"). That margin is the first section's empty
-        // header, so headers without a title may be no height at all; a small
-        // top margin and the compact gap between sections do the rest. Margins,
-        // not a bar: the scroll-edge band stays the bar's own height.
-        .environment(\.defaultMinListHeaderHeight, 0)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .listSectionSpacing(.compact)
-        .scrollContentBackground(.hidden)
+    }
+
+    private func lead(_ sentence: LineSentence, waiting: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SRLead(sentence: sentence, identifier: "health-sentence")
+                .redacted(reason: waiting ? .placeholder : [])
+            if store.unavailable && store.summary == nil && access.current.owner {
+                Button("Try again", action: reload)
+                    .srButton()
+                    .accessibilityIdentifier("health-retry")
+            }
+        }
+        // Three lines, whichever way today reads: the rings do not move when
+        // the figures land.
+        .frame(maxWidth: .infinity, minHeight: leadHeight, alignment: .topLeading)
+        .padding(.horizontal, SRLine.trailing)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    /// One figure, opening the page about it.
+    private func figure(_ stop: HomeBody.Stop) -> some View {
+        Button {
+            SRHaptic.tap()
+            open(stop.kind)
+        } label: {
+            SRStopRow(stop: twoLines(stop.drawn))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(stop.spoken)
+        .accessibilityIdentifier(Self.identifier(stop.kind))
+    }
+
+    /// Room to say that the Watch and the strap disagree as well.
+    private func twoLines(_ stop: SRStop) -> SRStop {
+        var stop = stop
+        stop.detailLines = 2
+        return stop
+    }
+
+    /// The pages further in than the figures.
+    @ViewBuilder
+    private func ways(_ passed: [HomeBody.Stop.Kind]) -> some View {
+        SRLineHeading(text: "Further in")
+        ForEach(HealthLine.doors(behind, stops: passed)) { door in
+            Button {
+                SRHaptic.tap()
+                router.push(Self.route(door.kind), on: .health)
+            } label: {
+                HealthDoorStop(door: door)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(door.spoken)
+            .accessibilityIdentifier(Self.identifier(door.kind))
+        }
+    }
+
+    @ViewBuilder
+    private var family: some View {
+        if !companion.family.isEmpty {
+            SRLineHeading(text: "The family, where they chose to share it")
+            ForEach(companion.family) { HealthFamilyStop(member: $0, faces: FamilyFaces()) }
+        }
+    }
+
+    // MARK: - What it knows
+
+    private var facts: HealthLine.Facts {
+        var f = HealthLine.Facts()
+        f.body.rings = HomeFacts.rings(rings.rings)
+        f.body.steps = HomeFacts.steps()
+        f.body.stepDays = stepDays
+        guard access.current.owner else { return f }
+        f.silent = store.unavailable && store.summary == nil
+        guard let summary = store.summary else { return f }
+        f.mock = summary.isMock
+        f.readiness = summary.readiness.map { .init(score: $0.score, label: $0.label, recommendation: $0.recommendation) }
+        HomeFacts.add(summary, week: activities, to: &f.body)
+        return f
+    }
+
+    /// "SpO₂ apart", when the Watch and the strap read last night differently.
+    private var apart: String? {
+        guard let vitals = hub.hub?.vitals, vitals.rows.contains(where: { $0.disagree != nil }) else { return nil }
+        return vitals.headline
+    }
+
+    private var behind: HealthLine.Behind {
+        var b = HealthLine.Behind(noticed: noticed.notes.filter(feedback.isShowing).count)
+        guard let hub = hub.hub else { return b }
+        b.tripped = hub.tripwires.filter(\.tripped).map(\.signal)
+        b.close = hub.tripwires.filter(\.close).map(\.signal)
+        b.watching = !hub.tripwires.isEmpty
+        if let segments = hub.segments {
+            b.compared = true
+            b.nearest = segments.gettable.first?.name
+            b.improving = segments.improving
+            b.slipping = segments.slipping
+        }
+        return b
+    }
+
+    private var updated: String? {
+        guard access.current.owner, let summary = store.summary else { return nil }
+        let ago = shortAgo(summary.generatedAt)
+        return ago.isEmpty ? nil : "Updated \(ago) ago"
+    }
+
+    /// The bars behind today's steps and behind the week's distance.
+    private func loadDays() async {
+        stepDays = await LiveSteps.before(days: 6)
+        await activities.load()
     }
 
     /// See `ThreadListScreen.startThread` — a closure that is only a `Task`
@@ -194,69 +295,50 @@ struct HealthScreen: View {
         Task { await store.load(fresh: true) }
     }
 
-    // MARK: - Heart rate
+    // MARK: - Where a stop goes
 
-    /// What this iPhone sent up, as the line it is — it used to be the last
-    /// eight readings as rows, which is a list of numbers nobody can read a day
-    /// out of. The upload queue is one line under it now.
-    @ViewBuilder
-    private var heartSection: some View {
-        Section {
-            if !(companionPaired ?? companion.paired) && !Self.demo {
-                // A fresh install. The rows this section replaced used to say how
-                // to fill it, and the onboarding test is right that an empty tab
-                // must still say that.
-                Text("Connect the companion to upload from Apple Health, and your heart rate appears here as a day's line.")
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .srGlassRow()
-                    .padding(.vertical, 10)
-            } else if let timeline = heart.timeline {
-                HeartRateCard(timeline: timeline).srBareRow()
-            } else if heart.failed {
-                Text("Heart rate did not load. Pull to try again.")
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkMuted)
-                    .srGlassRow()
-            } else {
-                HStack { Spacer(); ProgressView().tint(SR.accent); Spacer() }
-                    .frame(height: 120)
-                    .srBareRow()
-            }
-        } header: {
-            HeartHeader(companion: companion)
-        } footer: {
-            Text("From this iPhone via Apple Health. Only you can see it. Not a live feed: it moves when the phone syncs.")
-                .font(SR.Text.mono())
-                .foregroundStyle(SR.inkMuted)
-                .padding(.vertical, 4)
+    private func open(_ kind: HomeBody.Stop.Kind) {
+        switch kind {
+        case .sleep: router.push(HealthRoute.sleep, on: .health)
+        case .week: router.push(HealthRoute.activities, on: .health)
+        case .steps: router.openFamilyPage(.steps)
+        case .recovery: open("recovery")
+        case .hrv: open("hrv")
+        case .heart: open("rhr")
+        case .rings: break
         }
     }
 
-    @ViewBuilder
-    private var family: some View {
-        if !companion.family.isEmpty {
-            Section {
-                ForEach(companion.family) { member in
-                    FamilyRow(member: member).srGlassRow()
-                }
-            } header: {
-                SRSectionLabel(text: "Family")
-            } footer: {
-                Text("Family members see a location you chose to share, and nothing else.")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                    .padding(.vertical, 4)
-            }
+    private func open(_ key: String) {
+        guard let figure = store.summary?.figures.first(where: { $0.key == key }) else { return }
+        router.push(figure, on: .health)
+    }
+
+    private static func route(_ kind: HealthLine.Door.Kind) -> HealthRoute {
+        switch kind {
+        case .sleep: return .sleep
+        case .activities: return .activities
+        case .insights: return .insights
+        case .routes: return .routes
+        case .segments: return .segments
+        }
+    }
+
+    /// A page is known by one name, whichever stop is the way in to it today.
+    private static func identifier(_ kind: HealthLine.Door.Kind) -> String {
+        kind == .activities ? "health-all-activities" : "health-\(kind.rawValue)"
+    }
+
+    private static func identifier(_ kind: HomeBody.Stop.Kind) -> String {
+        switch kind {
+        case .sleep: return identifier(HealthLine.Door.Kind.sleep)
+        case .week: return identifier(HealthLine.Door.Kind.activities)
+        default: return "health-figure-\(kind.rawValue)"
         }
     }
 
     /// Demo mode: the review demo, or `-SRDemo`.
     static var demo: Bool { SRDemo.isOn }
-
-    /// The four figures the ink hero draws from the summary.
-    static let heroKeys: Set<String> = ["recovery", "hrv", "rhr", "sleep"]
 
     /// A HealthKit-ish kind ("heart_rate_variability") as a reader-facing
     /// label ("Heart rate variability"). Kinds are catalogued with their
@@ -269,23 +351,6 @@ struct HealthScreen: View {
 
 fileprivate extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
-}
-
-/// The heart section's header, the one part of the tab that follows the
-/// upload queue: alone in observing `Companion`, so a fix redraws this line
-/// and not the tab.
-private struct HeartHeader: View {
-    @ObservedObject var companion: Companion
-
-    var body: some View {
-        SRSectionLabel(text: "Last 24 hours", trailing: line)
-    }
-
-    private var line: String? {
-        if companion.queueCount > 0 { return "\(companion.queueCount) waiting" }
-        if let latest = companion.records.first { return "latest \(shortAgo(latest.start))" }
-        return nil
-    }
 }
 
 // MARK: - On the band
@@ -497,57 +562,5 @@ struct SRSparkline: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trend over \(values.count) days")
-    }
-}
-
-/// One family member's latest position.
-struct FamilyRow: View {
-    let member: FamilyMember
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                Text(member.name).font(SR.Text.title()).foregroundStyle(SR.ink)
-                Spacer(minLength: 6)
-                if let point = member.location {
-                    let stale = (parseTimestamp(point.recorded)?.timeIntervalSinceNow ?? -.infinity) < -1200
-                    // The glyph carries the hue; the word carries the meaning.
-                    // `--warn` measures 2.58:1 on cream and cannot hold 12pt
-                    // copy on its own — a second encoding is what makes the
-                    // colour legal here rather than decorative.
-                    HStack(spacing: 4) {
-                        Image(systemName: stale ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(stale ? SR.warn : SR.good)
-                        Text(stale ? "STALE" : "LATEST")
-                            .font(SR.Text.mono())
-                            .tracking(1)
-                            .foregroundStyle(SR.inkSecondary)
-                    }
-                }
-            }
-            if let point = member.location {
-                Text("±\(Int(point.accuracy)) m · \(point.moving ? "Moving" : "Stationary") · \(shortAgo(point.recorded))")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                Button {
-                    SRHaptic.tap()
-                    MKMapItem(placemark: MKPlacemark(
-                        coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
-                    )).openInMaps()
-                } label: {
-                    Label("Open in Maps", systemImage: "map")
-                        .font(SR.Text.label())
-                        .foregroundStyle(SR.accent)
-                }
-                .buttonStyle(.plain)
-                .frame(minHeight: SR.tapTarget, alignment: .leading)
-            } else {
-                Text(member.sharing ? "Waiting for a location" : "Location sharing paused")
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkMuted)
-            }
-        }
-        .padding(.vertical, 8)
     }
 }

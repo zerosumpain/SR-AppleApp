@@ -889,6 +889,9 @@ enum SRDemoFixtures {
                    minutesAgo: 60 * 24 * 4),
     ]
 
+    /// One waiting on you and one just answered, as the jkai channel marks them.
+    static let threadMarks: [String: Set<JkaiRowMark>] = ["demo-thread-backups": [.waiting], "demo-thread-blog": [.reply]]
+
     static func conversationJSON(_ t: DemoThread, _ clock: DemoClock) -> String {
         """
         {"id": \(s(t.id)), "title": \(s(t.title)), "source": \(s(t.source)), "pinned": \(b(t.pinned)), "messageCount": \(t.messageCount), "modelProvider": "anthropic", "modelId": "claude-sonnet-4-5", "preview": \(s(t.preview)), "createdAt": \(s(clock.iso(minutesAgo: t.minutesAgo + 60 * 24 * 3))), "updatedAt": \(s(clock.iso(minutesAgo: t.minutesAgo)))}

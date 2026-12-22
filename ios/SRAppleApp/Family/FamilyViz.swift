@@ -808,6 +808,8 @@ struct FamilyRibbonsModel: Equatable {
 struct FamilyRibbonsView: View {
     let model: FamilyRibbonsModel
     let colours: [String: Color]
+    /// What it is drawn on, which each row fills with before its own colour.
+    var ground: Color = SR.surface
     var now: Date = Date()
     /// Row pitch. The peaks rise to 1.7 of it, into the row above.
     @ScaledMetric(relativeTo: .body) private var pitch: CGFloat = 26
@@ -824,7 +826,6 @@ struct FamilyRibbonsView: View {
             let width = size.width - left - 4
             let span = model.end - model.start
             func x(_ t: Double) -> CGFloat { left + CGFloat(t / span) * width }
-            let ground = SR.surface
             for (index, row) in model.rows.enumerated() {
                 let baseline = pitch * 1.4 + pitch * CGFloat(index + 1) - 4
                 let colour = colours[row.subject] ?? SR.accent

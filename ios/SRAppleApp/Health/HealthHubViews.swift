@@ -24,7 +24,7 @@ extension HubTone {
 /// Sleep and workouts are shaded behind it because they are what explain its
 /// shape: the trough is the night, the spike is the run. Without them a reader
 /// has to remember when they slept to read their own chart.
-struct HeartRateCard: View {
+struct HeartRateDay: View {
     let timeline: HeartTimeline
 
     private struct Span: Identifiable {
@@ -72,32 +72,7 @@ struct HeartRateCard: View {
 
     var body: some View {
         let points = timeline.points
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("HEART RATE")
-                        .font(SR.Text.label())
-                        .tracking(1.2)
-                        .foregroundStyle(SR.inkMuted)
-                    if let last = points.last {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(Int(last.bpm))").font(SR.Text.figure(26)).foregroundStyle(SR.ink)
-                            Text("bpm").font(SR.Text.mono(13)).foregroundStyle(SR.inkMuted)
-                            Text(last.at.formatted(date: .omitted, time: .shortened))
-                                .font(SR.Text.mono())
-                                .foregroundStyle(SR.inkMuted)
-                        }
-                    }
-                }
-                Spacer()
-                if let low = points.map(\.bpm).min(), let high = points.map(\.bpm).max() {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("RANGE").font(SR.Text.label()).tracking(1.2).foregroundStyle(SR.inkMuted)
-                        Text("\(Int(low))–\(Int(high))").font(SR.Text.mono(15)).foregroundStyle(SR.ink)
-                    }
-                }
-            }
-
+        VStack(alignment: .leading, spacing: 10) {
             if points.isEmpty {
                 Text("No heart rate from this iPhone in the last day. It arrives with the next sync from Apple Health.")
                     .font(SR.Text.secondary())
@@ -107,7 +82,7 @@ struct HeartRateCard: View {
                 Chart {
                     ForEach(spans) { span in
                         RectangleMark(xStart: .value("From", span.start), xEnd: .value("To", span.end))
-                            .foregroundStyle(span.kind == "Sleep" ? SR.accentInk.opacity(0.10) : SR.accent.opacity(0.12))
+                            .foregroundStyle((span.kind == "Sleep" ? Self.asleep : Self.workout).opacity(0.14))
                     }
                     if let resting = timeline.restingHeartRate {
                         RuleMark(y: .value("Resting", resting.value))
@@ -121,7 +96,7 @@ struct HeartRateCard: View {
                     }
                     ForEach(points) { p in
                         LineMark(x: .value("Time", p.at), y: .value("bpm", p.bpm))
-                            .foregroundStyle(SR.accent)
+                            .foregroundStyle(SR.Hue.health.base)
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 1.8))
                     }
@@ -146,17 +121,19 @@ struct HeartRateCard: View {
                 .accessibilityLabel("Heart rate over the last 24 hours")
 
                 HStack(spacing: 14) {
-                    legend(SR.accentInk.opacity(0.35), "Sleep")
-                    legend(SR.accent.opacity(0.4), "Workout")
+                    legend(Self.asleep.opacity(0.4), "Sleep")
+                    legend(Self.workout.opacity(0.4), "Workout")
                     Spacer()
                     Text("15-min averages").font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
                 }
             }
         }
-        .padding(SR.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4)
     }
+
+    /// The colours those two are on the line either side of it.
+    private static var asleep: Color { SR.Hue.daydream.base }
+    private static var workout: Color { SR.Hue.steps.base }
 
     private func yDomain(_ points: [HeartTimeline.Point]) -> ClosedRange<Double> {
         var values = points.map(\.bpm)

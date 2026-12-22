@@ -479,7 +479,7 @@ private struct HomeBodyList: View {
                 Button {
                     SRHaptic.tap()
                     open(stop)
-                } label: { SRStopRow(stop: drawn(stop)) }
+                } label: { SRStopRow(stop: stop.drawn) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(stop.spoken)
                     .accessibilityIdentifier("home-body-\(stop.id)")
@@ -488,33 +488,37 @@ private struct HomeBodyList: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home-body")
     }
+}
 
-    private func drawn(_ stop: HomeBody.Stop) -> SRStop {
-        let hue = Self.hue(stop.kind)
+extension HomeBody.Stop {
+    /// As it is drawn wherever the line reaches your body: here, and all down
+    /// the Health tab.
+    var drawn: SRStop {
         // The rings are their own mark: under the figure they would be said twice.
-        var mark = SRStopMark.symbol(Self.symbol(stop.kind), hue), trend = stop.trend
-        if case .goals(let shares)? = stop.trend {
+        var mark = SRStopMark.symbol(symbol, hue), picture = trend
+        if case .goals(let shares)? = trend {
             mark = .goals(shares)
-            trend = nil
+            picture = nil
         }
-        let colour = stop.tone == .plain ? hue.base : stop.tone.colour
-        return SRStop(mark: mark, title: stop.title, detail: stop.detail, figure: stop.figure,
-                      figureColour: stop.tone == .plain ? SR.ink : colour, trend: trend, trendColour: colour, tint: hue.base)
+        let colour = tone == .plain ? hue.base : tone.colour
+        return SRStop(mark: mark, title: title, detail: detail, figure: figure,
+                      figureColour: tone == .plain ? SR.ink : colour, trend: picture, trendColour: colour, tint: hue.base)
     }
 
-    private static func hue(_ kind: HomeBody.Stop.Kind) -> SR.Hue {
+    private var hue: SR.Hue {
         switch kind {
         case .sleep: return .daydream
-        case .recovery, .heart, .week: return .health
+        case .recovery, .hrv, .heart, .week: return .health
         case .rings: return .move
         case .steps: return .steps
         }
     }
 
-    private static func symbol(_ kind: HomeBody.Stop.Kind) -> String {
+    private var symbol: String {
         switch kind {
         case .sleep: return "bed.double.fill"
         case .recovery: return "battery.75percent"
+        case .hrv: return "waveform.path"
         case .heart: return "heart.fill"
         case .rings: return "flame.fill"
         case .steps: return "figure.walk"

@@ -30,14 +30,20 @@ enum HomeBody {
         /// The days that were measured at all, the last fortnight of them.
         var days: [Double] { Array(series.filter { $0 > 0 }.suffix(14)) }
 
-        /// Against your normal: the site's comparison where it makes one, else
-        /// the mean of the days before this. Three days are the fewest that
-        /// are anybody's normal.
-        var against: Double? {
-            if let delta { return delta }
+        /// The mean of the days before this. Three are the fewest that are
+        /// anybody's normal.
+        var usual: Double? {
             let before = days.dropLast()
             guard before.count >= 3 else { return nil }
-            return value - before.reduce(0, +) / Double(before.count)
+            return before.reduce(0, +) / Double(before.count)
+        }
+
+        /// Against your normal: the site's comparison where it makes one in
+        /// this figure's own unit, else its own days. HRV's is a per cent
+        /// against yesterday, which is neither.
+        var against: Double? {
+            if key != "hrv", let delta { return delta }
+            return usual.map { value - $0 }
         }
     }
 
@@ -61,7 +67,7 @@ enum HomeBody {
     }
 
     struct Stop: Equatable, Identifiable {
-        enum Kind: String, CaseIterable { case sleep, recovery, heart, rings, steps, week }
+        enum Kind: String, CaseIterable { case sleep, recovery, hrv, heart, rings, steps, week }
 
         let kind: Kind
         let title: String
@@ -77,7 +83,7 @@ enum HomeBody {
             switch kind {
             case .sleep: return .sleep
             case .recovery: return .readiness
-            case .heart, .week: return .vitals
+            case .hrv, .heart, .week: return .vitals
             case .rings: return .rings
             case .steps: return .steps
             }
@@ -90,6 +96,13 @@ enum HomeBody {
     /// Top to bottom: last night, how you came out of it, today, the week. PURE.
     static func stops(_ f: Facts, shows: (HomeInsight.Source) -> Bool = { _ in true }) -> [Stop] {
         [sleep(f), recovery(f), heart(f), rings(f), steps(f), week(f)].compactMap { $0 }.filter { shows($0.source) }
+    }
+
+    /// The same stops on the page that is all about them, the Health tab: HRV
+    /// as well, and not the rings, which are what that page's line leaves
+    /// from. PURE.
+    static func page(_ f: Facts) -> [Stop] {
+        [sleep(f), recovery(f), hrv(f), heart(f), steps(f), week(f)].compactMap { $0 }
     }
 
     // MARK: - Last night
@@ -113,6 +126,14 @@ enum HomeBody {
         let tone: HomeInsight.Tone = r.value < 34 ? .bad : (r.against ?? 0) <= -12 ? .warn : .plain
         return Stop(kind: .recovery, title: "Recovery", detail: normal(r.against, least: 2, amount: whole), figure: r.shown,
                     trend: days(r), tone: tone)
+    }
+
+    private static func hrv(_ f: Facts) -> Stop? {
+        guard let ms = figure("hrv", f) else { return nil }
+        // A fifth under your own normal is the body saying something.
+        let low = ms.usual.map { ms.value <= $0 * 0.8 } ?? false
+        return Stop(kind: .hrv, title: "HRV", detail: normal(ms.against, least: 2, amount: whole), figure: ms.shown,
+                    trend: days(ms), tone: low ? .warn : .plain)
     }
 
     private static func heart(_ f: Facts) -> Stop? {

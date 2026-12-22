@@ -1,0 +1,114 @@
+import XCTest
+@testable import SRAppleApp
+
+/// Family's sentence, its places, and what happens next.
+///
+/// Foundation only: `scripts/home-check.sh` runs this file on Linux too.
+final class FamilyLineTests: XCTestCase {
+
+    private func person(_ name: String, me: Bool = false, moving: String? = nil, seen: String? = nil, battery: Int? = nil) -> FamilyLine.Person {
+        .init(subject: name.lowercased(), name: name, me: me, moving: moving, seen: seen, battery: battery)
+    }
+
+    private func place(_ name: String, _ kind: FamilyLine.Place.Kind, _ people: [FamilyLine.Person]) -> FamilyLine.Place {
+        .init(name: name, kind: kind, people: people)
+    }
+
+    private func place(_ name: String, _ people: [FamilyLine.Person]) -> FamilyLine.Place { place(name, .at, people) }
+
+    private func said(_ places: [FamilyLine.Place]) -> String { FamilyLine.sentence(places).spoken }
+
+    private var you: FamilyLine.Person { person("Alex", me: true) }
+    private var hidden: FamilyLine.Place { place("Not sharing", .absent, [person("Kit")]) }
+
+    // MARK: - The sentence
+
+    func testEveryoneHome() {
+        XCTAssertEqual(said([place("Home", .home, [you, person("Sam")])]), "Everyone is home.")
+        XCTAssertEqual(said([place("Home", .home, [you])]), "You’re home.")
+        XCTAssertEqual(said([place("Home", .home, [person("Sam")])]), "Sam is home.")
+    }
+
+    /// Nobody speaks for somebody who is not sharing.
+    func testSomebodyNotSharingIsNeverSaidToBeHome() {
+        XCTAssertEqual(said([place("Home", .home, [you, person("Sam")]), hidden]), "Everyone sharing is home.")
+        XCTAssertEqual(said([place("Home", .home, [you, person("Jo")]), place("School", [person("Sam")]), hidden]),
+                       "Sam is at School. You and Jo are home.")
+    }
+
+    func testWhoIsOutAndWhere() {
+        let home = place("Home", .home, [you, person("Jo")])
+        XCTAssertEqual(said([home, place("School", [person("Sam")])]), "Sam is at School. Everyone else is home.")
+        XCTAssertEqual(said([home, place("School", [person("Sam")]), place("Station Road", .near, [person("Robin", moving: "travelling")])]),
+                       "Sam is at School and Robin is travelling. Everyone else is home.")
+        XCTAssertEqual(said([place("Home", .home, [you]), place("Station Road", .near, [person("Sam"), person("Robin")])]),
+                       "Sam and Robin are near Station Road. You’re home.")
+    }
+
+    func testThreePlacesAreNamesAndNotAList() {
+        let out = [place("School", [person("Sam")]), place("Pool", [person("Robin")]), place("Out", .out, [person("Jo")])]
+        XCTAssertEqual(said([place("Home", .home, [you])] + out), "Sam, Robin and Jo are out. You’re home.")
+        XCTAssertEqual(said(out + [place("Office", [you, person("Casey")])]), "5 people are out.")
+    }
+
+    func testEveryoneTogetherSomewhereElse() {
+        XCTAssertEqual(said([place("The Reservoir", [you, person("Sam"), person("Jo")])]), "Everyone is at The Reservoir.")
+        XCTAssertEqual(said([place("The Reservoir", [you, person("Sam")]), hidden]), "You and Sam are at The Reservoir.")
+        XCTAssertEqual(said([place("Leeds", [you])]), "You’re at Leeds.")
+    }
+
+    func testWhereSomebodyWasLastIsSaidAsThat() {
+        XCTAssertEqual(said([place("Home", .home, [you, person("Jo")]), place("The Reservoir", .last, [person("Kit")])]),
+                       "Kit was last at The Reservoir. Everyone else is home.")
+    }
+
+    func testNobodyPlaced() {
+        XCTAssertEqual(said([]), "Nobody is sharing a place yet.")
+        XCTAssertEqual(said([hidden]), "Nobody is sharing a place yet.")
+    }
+
+    // MARK: - A place
+
+    func testAPlaceSaysWhoAndOnePersonSaysHow() {
+        XCTAssertEqual(FamilyLine.detail(place("Home", .home, [you, person("Jo"), person("Casey")])), "You, Jo and Casey")
+        XCTAssertEqual(FamilyLine.detail(place("School", [person("Sam", seen: "seen 3m ago", battery: 64)])), "Sam, seen 3m ago")
+        XCTAssertEqual(FamilyLine.detail(place("Town", [person("Robin", moving: "walking", seen: "seen now", battery: 8)])),
+                       "Robin, walking, seen now, 8% battery")
+    }
+
+    func testAPlaceKeepsItsNameWhoeverIsInIt() {
+        XCTAssertEqual(place("Leisure Centre", []).id, "leisure centre")
+        XCTAssertEqual(hidden.id, "absent")
+    }
+
+    // MARK: - What happens next
+
+    private func move(_ name: String, to: String, me: Bool = false, arriving: Bool = false, due: Bool = false,
+                      stands: String = "11 of 18 weekdays") -> FamilyLine.Words {
+        FamilyLine.words(.init(name: name, me: me, to: to, arriving: arriving, leave: "15:40", from: "16:02", until: "16:10", due: due, stands: stands))
+    }
+
+    func testAMoveSaysWhenAndWhatTheGuessStandsOn() {
+        XCTAssertEqual(move("Sam", to: "Home"), .init(title: "Sam heads home", detail: "Back 16:02 to 16:10, as on 11 of 18 weekdays", figure: "15:40"))
+        XCTAssertEqual(move("Sam", to: "School").title, "Sam leaves for School")
+        XCTAssertEqual(move("Alex", to: "Office", me: true).title, "You leave for Office")
+    }
+
+    func testAMoveUnderWaySaysWhenItEnds() {
+        XCTAssertEqual(move("Alex", to: "Office", arriving: true, stands: "4 similar trips"),
+                       .init(title: "Alex gets to Office", detail: "On the way. There by 16:10, from 4 similar trips", figure: "16:02"))
+        XCTAssertEqual(move("Sam", to: "Home", arriving: true).title, "Sam gets home")
+    }
+
+    func testAMoveThatHasNotHappenedIsDue() {
+        XCTAssertEqual(move("Sam", to: "School", due: true),
+                       .init(title: "Sam leaves for School", detail: "Usually 15:40, as on 11 of 18 weekdays", figure: "Due", tone: .warn))
+    }
+
+    func testTheDiarySaysWhoWhereAndWhen() {
+        XCTAssertEqual(FamilyLine.diary(who: ["Robin"], place: "Leisure Centre", starts: "16:45"), "Robin at Leisure Centre, starts 16:45")
+        XCTAssertEqual(FamilyLine.diary(who: [], place: "Leisure Centre", starts: "16:45"), "Leisure Centre, starts 16:45")
+        XCTAssertEqual(FamilyLine.diary(who: ["Sam", "Robin"], place: "", starts: "16:45"), "Sam and Robin, starts 16:45")
+        XCTAssertEqual(FamilyLine.diary(who: [], place: "", starts: "16:45"), "Starts 16:45")
+    }
+}

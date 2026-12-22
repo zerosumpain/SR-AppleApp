@@ -4,15 +4,21 @@ import Combine
 
 /// Family: where everyone is, and — a tap away — how their day has gone.
 ///
-/// The map is pinned above the list rather than scrolled with it: a map you can
-/// pan inside a scroll view steals the scroll (see `RouteMap`), and here the
-/// map is the point, so it keeps its gestures and the list scrolls beneath it.
-/// Today's lines start OFF here, every time — the pins are the question on
-/// this page — and the map's corner switches them on for the visit.
+/// One line, like Home (John, 2026-12-22: "i want the same design system
+/// approach to flow through"): a sentence saying who is where, the Orbit, and
+/// the line leaving its outer ring for what looks off, a stop for each place
+/// with its people, what happens next, and everyone's day so far. `FamilyLine`
+/// decides the words and `FamilyLineViews` draws the stops.
 ///
-/// A person is ONE row: pin, name, where, battery. Everything else — the day's
-/// figures, the week behind it, their own route — is on the person's page,
-/// one tap in.
+/// The map is pinned above the page rather than scrolled with it: a map you
+/// can pan inside a scroll view steals the scroll (see `RouteMap`), and here
+/// the map is the point, so it keeps its gestures and the page scrolls beneath
+/// it. The Orbit has none to keep and scrolls with the line. Today's lines
+/// start OFF here, every time — the pins are the question on this page — and
+/// the map's corner switches them on for the visit.
+///
+/// Everything about a person — the day's figures, the week behind it, their
+/// own route — is on their page, one tap in.
 ///
 /// Everything on screen is what the site decided this person may see — a card
 /// with no day is somebody else's day, not a failure to load one.
@@ -44,6 +50,8 @@ struct FamilyScreen: View {
     /// The place chosen on the strip, by its id; nil is everyone. A visit,
     /// not remembered: the tab opens on the family.
     @State private var focusPlace: String?
+    /// A planet's size, as the Orbit scales it.
+    @ScaledMetric(relativeTo: .body) private var planet: CGFloat = 34
 
     enum FamilyTop: String { case orbit, map }
 
@@ -130,65 +138,69 @@ struct FamilyScreen: View {
             .padding(.horizontal, SR.gutter)
             .padding(.vertical, 8)
             .accessibilityIdentifier("family-top")
-            // Here the Orbit turns with the phone (Home's tile never does):
-            // see `FamilyFacingOrbit`.
-            if top == .orbit, let model = FamilyOrbitModel.make(view: view, watch: view.watch) {
-                FamilyFacingOrbit(view: view, classic: model, colours: colours, live: scenePhase == .active) { subject in
-                    router.push(FamilyPersonRoute(subject: subject), on: .family)
-                }
-                .frame(height: 300)
-                .padding(.horizontal, SR.gutter)
-            } else {
-                mapPanel(view, focus: focus?.coordinates)
-            }
+            let orbit = top == .orbit ? FamilyOrbitModel.make(view: view, watch: view.watch) : nil
+            if orbit == nil { mapPanel(view, focus: focus?.coordinates) }
             ScrollView {
-                VStack(alignment: .leading, spacing: SR.cardGap) {
-                    // The owner's own reminder that the family sees a held place.
-                    LocationHoldBanner()
-                        .padding(.top, LocationHoldStore.shared.hold == nil ? 0 : 14)
-                    LiveWalksCard(store: walks)
-                        .padding(.top, walks.walks.isEmpty ? 0 : 14)
-                    RouteGiftsCard(store: gifts)
-                        .padding(.top, gifts.gifts.isEmpty || !walks.walks.isEmpty ? 0 : 14)
-                    if let items = forecast.forecast?.watch, !items.isEmpty {
-                        FamilyWatchCard(items: items)
-                            .padding(.top, 14)
-                    }
-                    // The owner's phone only (null for anyone else), and only
-                    // when there is something in it: an empty diary is no card.
-                    if let f = forecast.forecast, let upcoming = f.upcoming,
-                       FamilyUpcomingCard.hasContent(upcoming) {
-                        FamilyUpcomingCard(upcoming: upcoming, names: f.names)
-                            .padding(.top, f.watch.isEmpty ? 14 : 0)
-                    }
-                    // The counts, not a headline: the map above is the page's
-                    // title, and the tab says where you are.
-                    SRSectionLabel(text: "Everyone", trailing: view.summary)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 14)
-                    FamilyPlaceStacks(view: view)
-                    // Each person's day as a ridge: how far from home, when.
-                    if let ribbons = FamilyRibbonsModel.make(view: view, watch: view.watch) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SRSectionLabel(text: "Everyone's day", trailing: "distance from home")
-                            FamilyRibbonsView(model: ribbons, colours: colours)
-                        }
-                        .padding(SR.cardPadding)
-                        .srGlassCard(.paper)
-                        .padding(.top, 14)
-                    }
-                    // Where everyone is going: the travel desk's next moves.
-                    if let f = forecast.forecast, !f.next.isEmpty {
-                        FamilyMovesCard(moves: f.next, names: f.names)
-                            .padding(.top, 14)
-                    }
-                    footer(view)
+                VStack(alignment: .leading, spacing: 0) {
+                    SRLead(sentence: FamilyLine.sentence(FamilyLine.places(view)), identifier: "family-sentence")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, SRLine.trailing)
+                        .padding(.top, 12)
+                        .padding(.bottom, 14)
+                    if let orbit { orbitPanel(view, classic: orbit, colours: colours) }
+                    stops(view)
+                    dayAndNote(view, colours: colours)
                 }
-                .padding(.horizontal, SR.gutter)
                 .padding(.bottom, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .srLine([SR.Hue.family.base, SR.accent, SR.Hue.trips.base])
             }
             .srRefreshable { await store.load(); await walks.load(); await gifts.load(); await forecast.load(force: true) }
         }
+    }
+
+    /// The Orbit, with the line leaving its outer ring. Here it turns with the
+    /// phone (Home's never does): see `FamilyFacingOrbit`.
+    private func orbitPanel(_ view: HouseholdView, classic: FamilyOrbitModel, colours: [String: Color]) -> some View {
+        FamilyFacingOrbit(view: view, classic: classic, colours: colours, live: scenePhase == .active) { subject in
+            router.push(FamilyPersonRoute(subject: subject), on: .family)
+        }
+        .frame(height: 300)
+        .padding(.horizontal, SR.gutter)
+        .overlay(alignment: .bottom) {
+            // Where that ring is: `FamilyOrbitView` keeps it this far in.
+            Color.clear.frame(width: 1, height: 1)
+                .srLineStart()
+                .padding(.bottom, planet * 0.6)
+                .allowsHitTesting(false)
+        }
+        .padding(.bottom, 26)
+    }
+
+    /// What needs a look, who is out on a route, where everyone is, and what
+    /// happens next.
+    @ViewBuilder
+    private func stops(_ view: HouseholdView) -> some View {
+        // The owner's own reminder that the family sees a held place.
+        LocationHoldStop()
+        if let items = forecast.forecast?.watch, !items.isEmpty { FamilyWatchStops(items: items) }
+        LiveWalkStops(walks: walks.walks)
+        FamilyPlaceStops(view: view)
+        if let f = forecast.forecast, FamilyNextStops.hasContent(f) {
+            FamilyNextStops(forecast: f, me: view.people.first(where: \.isSelf)?.subject, faces: FamilyFaces(view: view))
+        }
+        if !gifts.gifts.isEmpty { RouteGiftStops(store: gifts) }
+    }
+
+    /// Each person's day as a ridge (how far from home, when), and what this
+    /// page may see.
+    @ViewBuilder
+    private func dayAndNote(_ view: HouseholdView, colours: [String: Color]) -> some View {
+        if let ribbons = FamilyRibbonsModel.make(view: view, watch: view.watch) {
+            SRLineHeading(text: "Everyone’s day, by how far from home")
+            SRLineRow(mark: nil) { FamilyRibbonsView(model: ribbons, colours: colours, ground: SR.paper) }
+        }
+        footer(view)
     }
 
     /// The map, as it was before the Orbit: pinned, pannable, expandable.
@@ -226,8 +238,9 @@ struct FamilyScreen: View {
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
+        .padding(.leading, SRLine.words)
+        .padding(.trailing, SRLine.trailing)
+        .padding(.top, 16)
     }
 
     @ViewBuilder
@@ -348,218 +361,9 @@ struct FamilyFullMap: View {
     }
 }
 
-/// Everyone, grouped by where they are: a place's name, then its people as
-/// small cards dealt half over one another, so a crowd at home reads as one
-/// pile and somebody out alone stands apart. The piles sit side by side and
-/// wrap like words, sized so a family's usual day fits one row.
-///
-/// A pile of one is a card that opens the person. A bigger pile opens its
-/// people BELOW the row, whole and side by side, to pick from — and folds
-/// away again after three seconds untouched. Anybody not seen lately is the
-/// last pile.
-struct FamilyPlaceStacks: View {
-    let view: HouseholdView
-    /// A card's width, and how much of it the next one covers.
-    static let card: CGFloat = 66
-    static let overlap: CGFloat = 0.5
-    /// How long an opened pile waits for a choice.
-    static let linger: Duration = .seconds(3)
-
-    @State private var open: String?
-    @State private var fold: Task<Void, Never>?
-
-    private struct Pile: Identifiable {
-        let id: String
-        let title: String
-        let icon: String
-        let people: [FamilyPerson]
-    }
-
-    private var piles: [Pile] {
-        var all = view.places().map {
-            Pile(id: $0.name.lowercased(), title: $0.name,
-                 icon: $0.isHome ? "house.fill" : $0.isMoving ? "arrow.triangle.turn.up.right.circle.fill" : "mappin.circle.fill",
-                 people: $0.people)
-        }
-        let absent = view.absent
-        if !absent.isEmpty { all.append(Pile(id: "absent", title: "Not seen", icon: "questionmark.circle", people: absent)) }
-        return all
-    }
-
-    var body: some View {
-        let piles = piles
-        VStack(alignment: .leading, spacing: 10) {
-            DaydreamWrap(spacing: 12) {
-                ForEach(piles) { pile($0) }
-            }
-            if let id = open, let chosen = piles.first(where: { $0.id == id }) {
-                chooser(chosen)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .onDisappear { collapse() }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("family-people")
-    }
-
-    // MARK: A pile
-
-    @ViewBuilder
-    private func pile(_ pile: Pile) -> some View {
-        let single = pile.people.count == 1
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Image(systemName: pile.icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SR.accentInk)
-                    .accessibilityHidden(true)
-                Text(pile.title)
-                    .font(SR.Text.title(13))
-                    .foregroundStyle(SR.ink)
-                    .lineLimit(1)
-                    // A long place name truncates rather than pushing its
-                    // pile wider than the row.
-                    .frame(maxWidth: 140, alignment: .leading)
-                if !single {
-                    Text("\(pile.people.count)")
-                        .font(SR.Text.mono())
-                        .foregroundStyle(SR.inkMuted)
-                }
-            }
-            .padding(.horizontal, 2)
-            .accessibilityAddTraits(.isHeader)
-
-            if single, let person = pile.people.first {
-                NavigationLink(value: FamilyPersonRoute(subject: person.subject)) {
-                    FamilyPersonTile(person: person).frame(width: Self.card)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("family-person-\(person.subject)")
-            } else {
-                Button {
-                    SRHaptic.select()
-                    toggle(pile.id)
-                } label: {
-                    HStack(spacing: -Self.card * Self.overlap) {
-                        ForEach(Array(pile.people.enumerated()), id: \.element.id) { index, person in
-                            FamilyPersonTile(person: person, isLink: false)
-                                .frame(width: Self.card)
-                                // The first card on top, the rest dealt under it.
-                                .zIndex(Double(pile.people.count - index))
-                        }
-                    }
-                    .padding(3)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(SR.accentInk, lineWidth: open == pile.id ? 2 : 0)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(pile.title): \(pile.people.map(\.name).joined(separator: ", "))")
-                .accessibilityHint(open == pile.id ? "Closes the choice below" : "Shows them below to choose one")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("family-pile-\(pile.id)")
-            }
-        }
-        // Its own width: the wrap measures each pile to decide whether the
-        // next one fits beside it.
-        .fixedSize()
-        .accessibilityIdentifier("family-place-\(pile.id)")
-    }
-
-    // MARK: The choice below
-
-    private func chooser(_ pile: Pile) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(pile.title.uppercased()) · CHOOSE ONE")
-                .font(SR.Text.label(11))
-                .tracking(1.1)
-                .foregroundStyle(SR.accentInk)
-            DaydreamWrap(spacing: 8) {
-                ForEach(pile.people) { person in
-                    NavigationLink(value: FamilyPersonRoute(subject: person.subject)) {
-                        FamilyPersonTile(person: person).frame(width: Self.card + 8)
-                    }
-                    .buttonStyle(.plain)
-                    // Folded by `onDisappear` once the person's page is
-                    // pushed — not here, which would pull the link out from
-                    // under its own tap.
-                    .accessibilityIdentifier("family-person-\(person.subject)")
-                }
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(SR.accentInk.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(SR.accentInk.opacity(0.25), lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("family-chooser")
-    }
-
-    // MARK: Open and fold
-
-    private func toggle(_ id: String) {
-        if open == id { collapse(); return }
-        withAnimation(.snappy) { open = id }
-        fold?.cancel()
-        // VoiceOver needs longer than three seconds to reach a card; with it
-        // on, the choice stays until it is closed.
-        guard !UIAccessibility.isVoiceOverRunning else { return }
-        fold = Task { @MainActor in
-            try? await Task.sleep(for: Self.linger)
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { open = nil }
-        }
-    }
-
-    private func collapse() {
-        fold?.cancel()
-        fold = nil
-        withAnimation(.snappy) { open = nil }
-    }
-}
-
-struct FamilyPersonTile: View {
-    let person: FamilyPerson
-    /// False inside a stacked pile, where a tap fans the pile out instead.
-    var isLink = true
-    @ObservedObject private var places = PlaceNamer.shared
-
-    var body: some View {
-        VStack(spacing: 4) {
-            FamilyPin(person: person, emphasised: true)
-                .frame(width: 42, height: 42)
-            Text(person.isSelf ? "You" : person.name)
-                .font(SR.Text.title(13))
-                .foregroundStyle(SR.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            if let pct = person.batteryPct {
-                FamilyBattery(pct: pct)
-            } else {
-                Text("—").font(SR.monoMedium(13)).foregroundStyle(SR.inkGhost)
-            }
-        }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        // Opaque, edged and lifted: overlapped, a translucent card would
-        // show the one beneath through it.
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SR.surface))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SR.line, lineWidth: 1))
-        .shadow(color: SR.ink.opacity(0.14), radius: 4, x: 2, y: 1)
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(person.name). \(FamilyWords.line(person, places: places))\(person.batteryPct.map { ". Battery \($0) percent" } ?? "")")
-        .accessibilityHint(isLink ? "Shows their day and week" : "")
-        .accessibilityAddTraits(isLink ? .isButton : [])
-    }
-}
-
-/// What looks different from someone's own routine right now — a missed
-/// departure, a long journey, a phone gone quiet away from home. Read, not
-/// alarmed: every item needs a dependable routine AND a fresh reading that
-/// contradicts it, so a dead phone or a thin history is silence.
+/// What looks different from someone's own routine right now, on their own
+/// page — a missed departure, a long journey, a phone gone quiet away from
+/// home. The Family tab's line has the same as stops (`FamilyWatchStops`).
 struct FamilyWatchCard: View {
     let items: [FamilyForecast.WatchItem]
 

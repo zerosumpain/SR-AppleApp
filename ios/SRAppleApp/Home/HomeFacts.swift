@@ -1,12 +1,29 @@
 import Foundation
 
 /// What the app knows right now, gathered from the stores Home already keeps
-/// fresh into the plain `HomeBriefing.Facts` its rules read. It asks the site
-/// for nothing of its own.
+/// fresh into the plain `HomeBriefing.Facts` its rules read.
 ///
-/// Whoever draws from it observes the stores; this only reads them.
+/// Whoever draws from it observes the stores; `gather` only reads them, and
+/// asks the site for nothing.
 @MainActor
 enum HomeFacts {
+    /// When the boards were last read, by whoever was in front: Chat opens on
+    /// the same facts, and reads them again only when Home has not lately.
+    private(set) static var read: Date?
+
+    /// The boards the facts come from: what is failing, who is where in the
+    /// steps, what is late, who said what, what is next.
+    static func loadBoards() async {
+        defer { read = Date() }
+        if AccessStore.ownerSite { await FlowAttentionStore.shared.load() }
+        guard AccessStore.shared.familyBoards else { return }
+        await FamilyStepsStore.shared.load()
+        await FamilyTasksStore.shared.load()
+        await FamilyMessagesStore.shared.load()
+        // Every read of it also reschedules this phone's leave-by reminders.
+        await FamilyForecastStore.shared.load()
+    }
+
     static func gather(now: Date, health: TodayHealth?, rings: ActivityRingsStore.Rings?, news: TodayNews?,
                        household: HouseholdView?, flows: FlowAttentionStore, games: GamesStore) -> HomeBriefing.Facts {
         var f = HomeBriefing.Facts(now: now)
@@ -18,12 +35,9 @@ enum HomeFacts {
             .init(key: $0.key, label: $0.label, value: $0.value, shown: $0.displayWithUnit,
                   delta: $0.delta, deltaDisplay: $0.deltaDisplay, improving: $0.improving)
         }
-        f.rings = (rings?.all ?? []).compactMap { $0 }.map {
-            .init(key: $0.key, label: $0.label, value: $0.value, goal: $0.goal, unit: $0.unit)
-        }
-        let race = FamilyStepsStore.shared.shown
-        f.steps = (race?.people ?? []).map { .init(name: first($0.name), steps: $0.steps, me: $0.me) }
-        f.stepsYesterdayLeader = race?.yesterday?.leaderName
+        f.rings = self.rings(rings)
+        f.steps = steps()
+        f.stepsYesterdayLeader = FamilyStepsStore.shared.shown?.yesterday?.leaderName
         if let board = FamilyTasksStore.shared.board {
             let summary = FamilyTasksSummary.make(board, now: now, limit: 50)
             let overdue = summary.next.filter(\.overdue)
@@ -66,6 +80,26 @@ enum HomeFacts {
         f.rings = facts.rings
         f.steps = facts.steps
         return f
+    }
+
+    static func rings(_ rings: ActivityRingsStore.Rings?) -> [HomeBriefing.Ring] {
+        (rings?.all ?? []).compactMap { $0 }.map {
+            .init(key: $0.key, label: $0.label, value: $0.value, goal: $0.goal, unit: $0.unit)
+        }
+    }
+
+    /// Today's race, by first name.
+    static func steps() -> [HomeBriefing.Stepper] {
+        (FamilyStepsStore.shared.shown?.people ?? []).map { .init(name: first($0.name), steps: $0.steps, me: $0.me) }
+    }
+
+    /// The site's longer answer, with the fortnight behind each figure, for
+    /// the foot of Home and for Health.
+    static func add(_ summary: HealthSummary, week: ActivitiesStore, to f: inout HomeBody.Facts) {
+        // Steps is the race's, which is today's; the site's is yesterday's.
+        f.figures = summary.figures.filter { $0.measured && $0.key != "steps" }.map(figure)
+        f.week = summary.week.map { .init(activities: $0.activities, distanceKm: $0.distanceKm, minutes: $0.durationMinutes) }
+        if week.state == .loaded { f.weekDays = ActivityWeekDay.lastSeven(week.rows).map(\.km) }
     }
 
     static func figure(_ f: HealthFigure) -> HomeBody.Figure {

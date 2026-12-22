@@ -206,20 +206,11 @@ struct SRStopRow: View {
         SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp) {
             HStack(spacing: 13) {
                 VStack(alignment: .leading, spacing: 1) {
-                    title
-                        .font(SRType.rounded(17, .bold, .headline))
-                        .foregroundStyle(SR.ink)
-                        .lineLimit(large ? max(3, stop.titleLines) : stop.titleLines)
-                    if let detail = stop.detail {
-                        Text(detail)
-                            .font(SR.Text.secondary(14))
-                            .foregroundStyle(SR.inkSecondary)
-                            .lineLimit(large ? max(3, stop.detailLines) : stop.detailLines)
-                    }
+                    SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
+                                titleLines: stop.titleLines, detailLines: stop.detailLines)
                     // No room beside the title at the largest sizes: under it.
                     if large { figure }
                 }
-                .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if !large, stop.figure != nil || stop.trend != nil {
                     VStack(alignment: .trailing, spacing: 4) {
@@ -232,12 +223,6 @@ struct SRStopRow: View {
         }
     }
 
-    private var title: Text {
-        guard let badge = stop.badge else { return Text(verbatim: stop.title) }
-        return Text(verbatim: stop.title + " ")
-            + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
-    }
-
     @ViewBuilder
     private var figure: some View {
         if let text = stop.figure {
@@ -247,6 +232,40 @@ struct SRStopRow: View {
                 .lineLimit(1)
                 .fixedSize()
         }
+    }
+}
+
+/// A stop's words: what it is, and a line more. Its own view for the rows with
+/// something other than a figure at the end (faces, a countdown, a chart).
+struct SRStopWords: View {
+    let title: String
+    var badge: String? = nil
+    var detail: String? = nil
+    var titleLines = 1
+    var detailLines = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 1) {
+            heading
+                .font(SRType.rounded(17, .bold, .headline))
+                .foregroundStyle(SR.ink)
+                .lineLimit(large ? max(3, titleLines) : titleLines)
+            if let detail {
+                Text(detail)
+                    .font(SR.Text.secondary(14))
+                    .foregroundStyle(SR.inkSecondary)
+                    .lineLimit(large ? max(3, detailLines) : detailLines)
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var heading: Text {
+        guard let badge else { return Text(verbatim: title) }
+        return Text(verbatim: title + " ")
+            + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
     }
 }
 

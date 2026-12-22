@@ -1,92 +1,126 @@
 import SwiftUI
 import UIKit
 
-/// One turn in the transcript.
+/// One turn in the transcript, on the conversation's rail (John, 2026-12-22:
+/// "the line links question, what jkai looked up and the answer").
 ///
-/// The web chat's register, brought to the phone (2026-10-01): a small mono
-/// byline per turn (`YOU · 14:02`, `JKAI · 14:02`), jkai's prose full-width on
-/// the page with no bubble round it, your own turns marked by a 2pt accent rule
-/// down their leading edge, and everything a turn RAN folded to one line —
-/// `● 4 tools · on the desk` — that opens the desk drawer at this answer.
+/// What you asked is a stop: a mark, your words set as its headline, and when.
+/// Under it, joined by the line, is what jkai went to look at — in words, the
+/// steps a tap away — and at the foot the answer: prose on the page with no
+/// bubble round it, and two or three things to do with it. The line stops
+/// there, so the next question starts something new.
 ///
-/// The earlier smoked-ink bubble for your turns went: the desk reads a thread
-/// as a document, and a document marks who is speaking with a rule and a
-/// byline, not a balloon.
+/// Until then this was the web chat's register, a mono byline over each turn
+/// (`YOU · 14:02`) and `● 4 tools · on the desk` under it.
 struct ChatBubble: View {
     let message: ChatMessage
-    /// Opens the desk at this turn. Nil where there is no desk.
-    var openDesk: (() -> Void)? = nil
-    /// Still being written. Not read aloud or copied half-finished.
-    var live: Bool = false
+    /// Each of its rows' own length of the rail (`ChatLine.rail`).
+    let spans: [LineSpan]
+    /// What the turn is doing, while this answer is being written. An answer
+    /// that has it is not read aloud or copied half-finished.
+    var activity: TurnActivity? = nil
+    /// Nothing asked for this answer, so it says when it came itself.
+    var unasked = false
+    /// What there is to do with it.
+    var next: [ChatNext] = []
+    var act: (ChatNext) -> Void = { _ in }
     /// This answer is being read aloud right now.
     var speaking: Bool = false
 
     var body: some View {
-        if message.isUser { userTurn } else { assistantTurn }
+        if message.isUser { question } else { answer }
     }
 
-    /// Your turn: the accent rule, then what you said, in ink on the page.
-    private var userTurn: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            byline
+    // MARK: - The question
+
+    private var question: some View {
+        ChatRailRow(mark: .asked, span: spans.first) {
             VStack(alignment: .leading, spacing: 8) {
-                MarkdownText(raw: message.content)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    asked
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let time { stamp(time) }
+                }
                 attachments(register: .paper)
             }
-            .padding(.leading, 14)
-            .padding(.vertical, 2)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(SR.accent).frame(width: 2)
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(time.map { "You asked, \($0)" } ?? "You asked")
     }
 
-    /// jkai's turn: prose on the page, the way an answer reads on the desk.
-    /// Glass around a long answer would be a box around an essay.
-    private var assistantTurn: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            byline
+    @ViewBuilder
+    private var asked: some View {
+        if message.content.isEmpty {
+            // Only an attachment: it is drawn below.
+            Text(message.attachments.count == 1 ? "Sent this" : "Sent these")
+                .font(SRType.rounded(18, .bold, .headline))
+                .foregroundStyle(SR.inkSecondary)
+        } else if ChatLine.headline(message.content) {
+            Text(verbatim: message.content)
+                .font(SRType.rounded(18, .bold, .headline))
+                .foregroundStyle(SR.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        } else {
+            MarkdownText(raw: message.content)
+        }
+    }
 
-            if message.content.isEmpty {
-                // An assistant bubble with nothing in it yet is a turn that has
-                // been accepted and not started. Saying nothing at all looks
-                // like a dropped message.
-                Text("…")
-                    .font(SR.body(16))
-                    .foregroundStyle(SR.inkMuted)
-            } else {
-                // Not selectable: the long press is the turn's menu (Read
-                // aloud, Copy), and a selectable run inside it would take the
-                // press for itself on most of the bubble. Copy is in the menu.
-                MarkdownText(raw: message.content, selectable: false)
+    // MARK: - The answer
+
+    private var answer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let activity {
+                ChatRailRow(mark: .working, span: spans.first) { TurnActivityPanel(activity: activity) }
+            } else if message.lookedAtSomething {
+                ChatRailRow(mark: .lookedUp(failed: message.toolSteps.contains(where: \.failed)), span: spans.first) {
+                    ChatLookedUp(steps: message.toolSteps, sources: message.sources ?? [])
+                }
             }
-
-            attachments(register: .paper)
-
-            ForEach(Array((message.artifacts ?? []).enumerated()), id: \.offset) { _, artifact in
-                ArtifactCard(artifact: artifact)
-            }
-
-            // The quiet lines under an answer: what it cited, then what it ran
-            // and whether that is on the desk.
-            if let sources = message.sources, !sources.isEmpty {
-                SourcesLine(sources: sources)
-            }
-            if !message.toolSteps.isEmpty || onDesk {
-                DeskToolLine(steps: message.toolSteps, onDesk: onDesk, openDesk: openDesk)
+            if activity == nil || message.hasAnswer {
+                ChatRailRow(mark: .answer, span: spans.last) { said }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .contextMenu { if hasWords { answerMenu } }
-        .accessibilityAction(named: speaking ? "Stop reading" : "Read aloud") { toggleSpeech() }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(time.map { "jkai, \($0)" } ?? "jkai")
+    }
+
+    /// Prose on the page, the way an answer reads on the desk. Glass around a
+    /// long answer would be a box around an essay.
+    private var said: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if unasked, let time { stamp(time) }
+            VStack(alignment: .leading, spacing: 10) {
+                if message.content.isEmpty {
+                    Text("…")
+                        .font(SR.body(16))
+                        .foregroundStyle(SR.inkMuted)
+                } else {
+                    // Not selectable: the long press is the turn's menu (Read
+                    // aloud, Copy), and a selectable run inside it would take
+                    // the press for itself on most of the answer. Copy is in
+                    // the menu.
+                    MarkdownText(raw: message.content, selectable: false)
+                }
+
+                attachments(register: .paper)
+
+                ForEach(Array((message.artifacts ?? []).enumerated()), id: \.offset) { _, artifact in
+                    ArtifactCard(artifact: artifact)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu { if hasWords { answerMenu } }
+            .accessibilityAction(named: speaking ? "Stop reading" : "Read aloud") { toggleSpeech() }
+
+            if !next.isEmpty { ChatNextTaps(taps: next, act: act) }
+        }
     }
 
     /// An answer worth a menu: finished, and with something in it to read.
     private var hasWords: Bool {
-        !live && !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.content != "*(no reply)*"
+        activity == nil && message.saysSomething
     }
 
     /// The long press on an answer. Nothing here speaks on its own: reading
@@ -118,30 +152,33 @@ struct ChatBubble: View {
         }
     }
 
-    /// Whether this answer has a desk page to open.
-    private var onDesk: Bool {
-        openDesk != nil && (message.panel?.hasContent ?? false)
+    // MARK: - When
+
+    /// "14:02": the day is a heading over the first turn of it.
+    private var time: String? {
+        guard let created = message.createdAt, let date = parseTimestamp(created) else { return nil }
+        return Self.clock(created, now: date)
     }
 
-    /// `YOU · 14:02` — who, then when, in the mono label face.
-    private var byline: some View {
+    private func stamp(_ time: String) -> some View {
         HStack(spacing: 8) {
-            (Text(message.isUser ? "YOU" : "JKAI")
-                .foregroundStyle(message.isUser ? SR.accent : SR.inkSecondary)
-             + Text(message.createdAt.map { " · " + Self.clock($0) } ?? "")
-                .foregroundStyle(SR.inkMuted))
-                .font(SR.Text.label(12))
-                .tracking(1.2)
             if message.source == "whatsapp" {
-                SRPill(text: "WhatsApp", tone: SR.good)
+                Image(systemName: "phone.bubble.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SR.good)
+                    .accessibilityLabel("On WhatsApp")
             }
+            Text(time)
+                .font(SR.Text.secondary(13).monospacedDigit())
+                .foregroundStyle(SR.inkMuted)
         }
-        .accessibilityElement(children: .combine)
+        .fixedSize()
+        // The turn's own label says it.
+        .accessibilityHidden(message.source != "whatsapp")
     }
 
-    /// `14:02` today, `30 Sep 14:02` before it. A clock, not "2h ago": the
-    /// byline is a timestamp on a document, and it should not change while
-    /// you read.
+    /// `14:02` today, `30 Sep 14:02` before it. A clock, not "2h ago": it is a
+    /// timestamp on a document, and it should not change while you read.
     static func clock(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let date = parseTimestamp(iso) else { return "" }
         let format = DateFormatter()
@@ -211,52 +248,53 @@ struct ElsewhereTurnLine: View {
                     .foregroundStyle(SR.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
-                Circle().fill(SR.accent).frame(width: 6, height: 6)
-                Text(turn.line)
-                    .font(SR.mono(12))
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(turn.line)
+                .font(SR.Text.secondary(14))
+                .foregroundStyle(SR.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The live panel between the send and the answer.
+/// What a running turn is doing, between the question and the answer.
 ///
-/// One line while it works — what it is doing and how many steps so far — with
-/// the steps and the reasoning a tap away. It used to print every step as it
-/// ran, which on a phone pushed the answer that was about to arrive off the
-/// bottom of the screen.
+/// One line while it works — what it says it is doing, or what it is looking
+/// at — with the steps and the reasoning a tap away. It used to print every
+/// step as it ran, which on a phone pushed the answer that was about to arrive
+/// off the bottom of the screen.
 struct TurnActivityPanel: View {
     let activity: TurnActivity
     @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
             } label: {
-                HStack(spacing: 8) {
-                    ProgressView().scaleEffect(0.6).tint(SR.accent)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(headline)
-                        .font(SR.monoMedium(12))
-                        .tracking(1.1)
+                        .font(SR.Text.secondary(14))
                         .foregroundStyle(SR.inkSecondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
                     if hasDetail {
-                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                        Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(SR.inkMuted)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .accessibilityHidden(true)
                     }
+                    Spacer(minLength: 0)
                 }
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!hasDetail)
+            .accessibilityHint(hasDetail ? (open ? "Hides the steps" : "Shows the steps") : "")
+            .accessibilityIdentifier("chat-working")
 
             if open {
                 if !activity.steps.isEmpty { ToolStepList(steps: activity.steps) }
@@ -271,19 +309,14 @@ struct TurnActivityPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4)
     }
 
     private var hasDetail: Bool { !activity.steps.isEmpty || !activity.thinking.isEmpty }
 
+    /// Its own words for what it is doing, else what the tools say.
     private var headline: String {
-        let status = (activity.status ?? "Thinking").uppercased()
-        switch activity.steps.count {
-        case 0: return status
-        case 1: return "\(status) · 1 STEP"
-        default: return "\(status) · \(activity.steps.count) STEPS"
-        }
+        let looking = ChatLine.lookedUp(activity.steps.map { .init(tool: $0.tool ?? "", failed: $0.failed) }, working: true)
+        return activity.status ?? looking ?? "Thinking…"
     }
 }
 

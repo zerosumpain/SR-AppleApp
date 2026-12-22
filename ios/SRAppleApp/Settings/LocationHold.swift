@@ -301,8 +301,9 @@ struct LocationHoldScreen: View {
     }
 }
 
-/// The owner's own reminder on the Family tab: the family is seeing a held place.
-struct LocationHoldBanner: View {
+/// The owner's own reminder, first on the Family tab's line: the family is
+/// seeing a held place.
+struct LocationHoldStop: View {
     @ObservedObject private var store = LocationHoldStore.shared
     @EnvironmentObject private var router: Router
 
@@ -312,18 +313,8 @@ struct LocationHoldBanner: View {
                 SRHaptic.tap()
                 router.openSettings(.hold)
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "location.slash.fill").foregroundStyle(SR.warn)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(hold.line()).font(SR.Text.title(14)).foregroundStyle(SR.ink)
-                        Text("Only you can see this. The family sees you there.")
-                            .font(SR.Text.secondary(12)).foregroundStyle(SR.inkMuted)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SR.inkGhost)
-                }
-                .padding(12)
-                .srGlassCard(.paper)
+                SRStopRow(stop: SRStop(mark: .symbol("location.slash.fill", .alerts), title: hold.line(),
+                                       detail: "Only you can see this. The family sees you there.", titleLines: 2, detailLines: 2))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("location-hold-banner")

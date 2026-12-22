@@ -86,7 +86,7 @@ enum HomeLine {
                                 shows: (HomeInsight.Source) -> Bool) -> [LineSentence.Run]? {
         guard let h = household, h.sharing >= 2, h.home == h.sharing else { return nil }
         let who = LineSentence.Run(h.missing == 0 ? "Everyone is home" : "Everyone sharing is home", .strong)
-        guard shows(.rings), ringsClosed(f) else { return [who, .init(" and nothing needs you.")] }
+        guard shows(.rings), ringsClosed(f.rings) else { return [who, .init(" and nothing needs you.")] }
         return [who, .init(", nothing needs you, and "), .init("your rings are closed", .good), .init(".")]
     }
 
@@ -113,23 +113,31 @@ enum HomeLine {
             guard let steps else { return [.init("You slept "), .init(night, .strong), .init(".")] }
             return [.init("You slept "), .init(night, .strong), .init(" and have walked "), steps, .init(" so far.")]
         }
-        let ring = shows(.rings) ? moveRing(f) : nil
-        if let steps {
-            return [.init("You’ve walked "), steps, .init(" so far")] + (ring.map { [.init(" and ")] + $0 } ?? []) + [.init(".")]
-        }
-        return ring.map { [LineSentence.Run($0[0].text.uppercasedFirst)] + $0.dropFirst() + [.init(".")] }
+        return moving(shows(.rings) ? f.rings : [], steps: shows(.steps) ? mine : 0)
     }
 
-    /// "your Move ring is 64% there", from a phone with rings and no site.
-    private static func moveRing(_ f: HomeBriefing.Facts) -> [LineSentence.Run]? {
-        guard let move = f.rings.first(where: { $0.key == "move" }), move.goal > 0 else { return nil }
-        if ringsClosed(f) { return [.init("your rings are "), .init("all closed", .good)] }
+    /// From a phone with no site behind it: how far you have walked, and how
+    /// the Move ring is getting on. Nil with neither. Health opens on it too.
+    static func moving(_ rings: [HomeBriefing.Ring], steps: Int) -> [LineSentence.Run]? {
+        let ring = moveRing(rings)
+        guard steps >= stepsWorthSaying else {
+            return ring.map { [LineSentence.Run($0[0].text.uppercasedFirst, $0[0].weight)] + $0.dropFirst() + [.init(".")] }
+        }
+        var runs: [LineSentence.Run] = [.init("You’ve walked "), .init("\(HomeBriefing.grouped(steps)) steps", .strong), .init(" so far")]
+        if let ring { runs += [.init(" and ")] + ring }
+        return runs + [.init(".")]
+    }
+
+    /// "your Move ring is 64% there".
+    private static func moveRing(_ rings: [HomeBriefing.Ring]) -> [LineSentence.Run]? {
+        guard let move = rings.first(where: { $0.key == "move" }), move.goal > 0 else { return nil }
+        if ringsClosed(rings) { return [.init("your rings are "), .init("all closed", .good)] }
         if move.fraction >= 1 { return [.init("your Move ring is "), .init("closed", .good)] }
         return [.init("your Move ring is "), .init("\(Int((move.fraction * 100).rounded(.down)))% there", .strong)]
     }
 
-    private static func ringsClosed(_ f: HomeBriefing.Facts) -> Bool {
-        let rings = f.rings.filter { $0.goal > 0 }
+    private static func ringsClosed(_ all: [HomeBriefing.Ring]) -> Bool {
+        let rings = all.filter { $0.goal > 0 }
         return rings.contains { $0.key == "move" } && rings.allSatisfy { $0.fraction >= 1 }
     }
 

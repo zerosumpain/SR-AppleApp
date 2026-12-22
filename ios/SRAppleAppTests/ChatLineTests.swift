@@ -162,6 +162,47 @@ final class ChatLineTests: XCTestCase {
         XCTAssertFalse(ChatLine.onTheLine(nil, state: nil, now: three, zone: london))
     }
 
+    // MARK: - The rail
+
+    func testAQuestionAndItsAnswerAreOnePiece() {
+        let rail = ChatLine.rail([.init(mine: true), .init(mine: false, looked: true), .init(mine: true), .init(mine: false)])
+        XCTAssertEqual(rail.turns.map(\.count), [1, 2, 1, 1])
+        XCTAssertEqual(rail.turns[0][0], LineSpan(above: .none, below: .solid, index: 0, count: 3))
+        XCTAssertEqual(rail.turns[1], [LineSpan(above: .solid, below: .solid, index: 1, count: 3),
+                                       LineSpan(above: .solid, below: .none, index: 2, count: 3)])
+        XCTAssertEqual(rail.turns[2][0], LineSpan(above: .none, below: .solid, index: 0, count: 2), "the next question starts again")
+        XCTAssertEqual(rail.turns[3][0].below, .none)
+        XCTAssertTrue(rail.after.isEmpty)
+    }
+
+    func testTheRailWithNobodyAsking() {
+        // jkai wrote first, twice, and then you did, twice.
+        let rail = ChatLine.rail([.init(mine: false), .init(mine: false), .init(mine: true), .init(mine: true)], after: 1)
+        XCTAssertEqual(rail.turns.map { $0[0].above }, [.none, .solid, .none, .solid])
+        XCTAssertEqual(rail.turns.map { $0[0].below }, [.solid, .none, .solid, .solid])
+        XCTAssertEqual(rail.after, [LineSpan(above: .solid, below: .none, index: 2, count: 3)], "what is waiting belongs to the last question")
+        XCTAssertTrue(ChatLine.rail([]).turns.isEmpty)
+        XCTAssertEqual(ChatLine.rail([], after: 1).after, [LineSpan(above: .none, below: .none)])
+    }
+
+    func testATurnStillWorkingHasOneRow() {
+        XCTAssertEqual(ChatLine.Turn(mine: false, looked: true, said: false).rows, 1)
+        XCTAssertEqual(ChatLine.Turn(mine: false, looked: false, said: false).rows, 1, "an answer is never no rows at all")
+        XCTAssertEqual(ChatLine.Turn(mine: true, looked: true).rows, 1)
+    }
+
+    func testShortPlainWordsAreAHeadline() {
+        XCTAssertTrue(ChatLine.headline("How did week 6 go? Plan attached."))
+        XCTAssertFalse(ChatLine.headline("First line\nsecond line"))
+        XCTAssertFalse(ChatLine.headline("What does `launchctl` do?"))
+        XCTAssertFalse(ChatLine.headline(String(repeating: "word ", count: 40)))
+    }
+
+    func testWhatItIsLookingAtNow() {
+        XCTAssertEqual(ChatLine.lookedUp([.init(tool: "health_summary", failed: false)], working: true), "Looking at your health")
+        XCTAssertEqual(ChatLine.lookedUp([.init(tool: "jkai_extended", failed: false)], working: true), "1 step so far")
+    }
+
     // MARK: - An answer
 
     private func steps(_ names: String..., failed: Set<String> = []) -> [ChatLine.Step] {

@@ -341,6 +341,50 @@ enum ChatLine {
         }.map(\.element)
     }
 
+    // MARK: - A conversation's rail
+
+    /// One message, as the rail sees it.
+    struct Turn: Equatable {
+        let mine: Bool
+        /// What it looked up has a row of its own, over the answer.
+        var looked = false
+        /// It has an answer to show: a turn still working may have none yet.
+        var said = true
+
+        var rows: Int { mine ? 1 : max(1, (looked ? 1 : 0) + (said ? 1 : 0)) }
+    }
+
+    /// Every row of a conversation as its length of the rail. A question, what
+    /// was looked up and the answer are one piece; between an answer and the
+    /// next question there is no line. `after` is how many rows follow the
+    /// last message and belong to it: a card that needs you, a turn running
+    /// on another device. PURE.
+    static func rail(_ turns: [Turn], after: Int = 0) -> (turns: [[LineSpan]], after: [LineSpan]) {
+        var pieces: [Int] = []
+        for (index, turn) in turns.enumerated() {
+            let starts = index == 0 || (turn.mine && !turns[index - 1].mine)
+            if starts { pieces.append(0) }
+            pieces[pieces.count - 1] += turn.rows
+        }
+        if after > 0 {
+            if pieces.isEmpty { pieces.append(0) }
+            pieces[pieces.count - 1] += after
+        }
+        var spans = pieces.flatMap { LineSpan.run(later: Array(repeating: false, count: $0)) }
+        var out: [[LineSpan]] = []
+        for turn in turns {
+            out.append(Array(spans.prefix(turn.rows)))
+            spans.removeFirst(turn.rows)
+        }
+        return (out, spans)
+    }
+
+    /// Whether what you wrote is set as a headline: a line or two of plain
+    /// words. Anything longer, or laid out, is read as text.
+    static func headline(_ text: String) -> Bool {
+        text.count <= 120 && !["\n", "`", "](", "**"].contains { text.contains($0) }
+    }
+
     // MARK: - What it looked up
 
     struct Step: Equatable {
@@ -349,20 +393,24 @@ enum ChatLine {
     }
 
     /// "Looked at your activities, your health and the web", from the tools a
-    /// turn ran. A tool with no plain name for what it does is counted rather
-    /// than printed: `jkai_extended` tells nobody anything.
-    static func lookedUp(_ steps: [Step]) -> String? {
+    /// turn ran; "Looking at …" while it runs. A tool with no plain name for
+    /// what it does is counted rather than printed: `jkai_extended` tells
+    /// nobody anything.
+    static func lookedUp(_ steps: [Step], working: Bool = false) -> String? {
         guard !steps.isEmpty else { return nil }
         var names: [String] = [], other = 0
         for step in steps {
             guard let name = subject(step.tool) else { other += 1; continue }
             if !names.contains(name) { names.append(name) }
         }
-        if names.isEmpty { return "Took \(steps.count) step\(steps.count == 1 ? "" : "s")" }
+        if names.isEmpty {
+            let count = "\(steps.count) step\(steps.count == 1 ? "" : "s")"
+            return working ? "\(count) so far" : "Took \(count)"
+        }
         var shown = Array(names.prefix(3))
         other += names.count - shown.count
         if other > 0 { shown.append("\(other) more") }
-        return "Looked at \(list(shown))"
+        return "\(working ? "Looking" : "Looked") at \(list(shown))"
     }
 
     /// "1 didn’t answer".
