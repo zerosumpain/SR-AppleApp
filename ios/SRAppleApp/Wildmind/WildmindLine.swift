@@ -496,7 +496,7 @@ enum WildmindLine {
         let days = span == .life ? trends.life : trends.recent
         let of = unit(trend).map { $0 + ", " } ?? ""
         if let day { return "\(of)day \(HomeBriefing.grouped(Int(day)))".uppercasedFirst }
-        guard let from = days.days.first, let to = days.days.last else { return of }
+        guard let from = days.days.first, let to = days.days.last else { return unit(trend)?.uppercasedFirst ?? "" }
         return "\(of)days \(HomeBriefing.grouped(Int(from))) to \(HomeBriefing.grouped(Int(to)))".uppercasedFirst
     }
 
