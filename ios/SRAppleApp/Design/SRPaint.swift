@@ -238,9 +238,10 @@ extension SRPalette {
         // A look with rings of its own wears them, and keeps the accent for
         // Readiness, the figure the wrist is raised for.
         let own = scene.rings?.dark ?? []
+        let ring = picked.contains(.move) ? nil : own.first { $0 != accent.dark && $0 != own.dropFirst().first }
         return WatchPalette(
             ground: paper.dark, cream: ink.dark, accent: accent.dark, good: good.dark, warn: warn.dark, bad: error.dark,
-            move: own.first { $0 != accent.dark && $0 != own.dropFirst().first } ?? hue(.move).glow,
+            move: ring ?? hue(.move).glow,
             recovery: own.dropFirst().first ?? hue(.health).glow, readiness: accent.dark
         )
     }
