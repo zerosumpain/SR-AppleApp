@@ -94,7 +94,6 @@ final class LookTests: XCTestCase {
         }
     }
 
-    /// A colour that already reads is left as it was drawn.
     /// What is waiting on you is marked in Move's colour. It has to look
     /// pressing, and not look like something that failed.
     func testWaitingIsNotAnError() {
@@ -132,6 +131,22 @@ final class LookTests: XCTestCase {
         return sum(off, off).squareRoot()
     }
 
+    /// Signal and Posters have three colours of their own for the rings, until
+    /// the reader picks one for Move's.
+    func testAPickedMoveRingIsTheRing() {
+        for look in SRLooks.all {
+            var choice = SRPaletteChoice()
+            choice.preset = look.id
+            choice.pick(.move, 0x1B7F5C)
+            for dark in [false, true] {
+                let inks = SRInks(SRPalette.resolve(choice, phase: .midday), dark: dark)
+                XCTAssertEqual(inks.rings.count, 3)
+                XCTAssertEqual(inks.rings.first, inks.hues[.move]?.onPage, look.name)
+            }
+        }
+    }
+
+    /// A colour that already reads is left as it was drawn.
     func testAColourThatReadsIsNotMoved() {
         XCTAssertEqual(SRRGB.legible(0x5233F0, toward: SRRGB.black, on: [0xF4F3FB, 0xFFFFFF]), 0x5233F0)
         // Brightens into its own glow before it goes pale.

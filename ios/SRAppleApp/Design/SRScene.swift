@@ -272,7 +272,9 @@ struct SRInks: Equatable {
                             onMark: Self.symbol(on: SRRGB.mix(top, foot, 0.5), palette, dark: dark))
         }
         self.hues = hues
-        rings = scene.rings?.at(dark: dark) ?? [SRHueKey.move, .steps, .trips].map { hues[$0]?.onPage ?? far }
+        var rings = scene.rings?.at(dark: dark) ?? [SRHueKey.move, .steps, .trips].map { hues[$0]?.onPage ?? far }
+        if palette.picked.contains(.move), let own = hues[.move]?.onPage { rings[0] = own }
+        self.rings = rings
         // The family's own colour, so it is theirs once it has been re-picked.
         let family = palette.hue(.family), usual = SRHouse(family.glow, family.base, symbol: family.onFill)
         house = palette.picked.contains(.family) ? usual : scene.house?.at(dark: dark) ?? usual

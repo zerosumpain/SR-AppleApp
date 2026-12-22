@@ -172,7 +172,9 @@ struct SRGoalRings: View {
 
     /// Move, Exercise, Stand, wherever they are drawn on a page.
     static func tints(on poster: SRPosterInk?) -> [Color] {
-        poster.map { [$0.mark, $0.two, $0.three] } ?? SRPaint.current.rings
+        guard let poster else { return SRPaint.current.rings }
+        let own = SR.Hue.move.own.map { SRRGB.color(poster.poster.own($0).mark) }
+        return [own ?? poster.mark, poster.two, poster.three]
     }
 
     var body: some View {
