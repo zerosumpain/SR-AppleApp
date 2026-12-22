@@ -83,6 +83,7 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(approve.waitForExistence(timeout: 15), "the card did not appear")
         XCTAssertTrue(app.buttons["approval-reject"].exists)
         XCTAssertTrue(app.staticTexts["robin@example.com"].exists, "the card does not say who it goes to")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is still over the card")
         approve.tap()
 
         let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Robin has it")).firstMatch

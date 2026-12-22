@@ -635,6 +635,17 @@ struct ChatScreen: View {
             .onChange(of: store.streamTick) { _, _ in follow(proxy) }
             .onChange(of: store.messages.count) { _, _ in follow(proxy, animated: true) }
             .onChange(of: composerFocused) { _, focused in if focused { follow(proxy, animated: true) } }
+            // A question with buttons gets the room the keyboard had, unless
+            // somebody is typing. One longer than the screen starts at its top,
+            // because it is read before it is answered; one that fits is shown
+            // whole, as the foot of the thread is as far as this can scroll.
+            .task(id: asking) {
+                guard let asking else { return }
+                if draft.isEmpty { composerFocused = false }
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, atBottom else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(asking, anchor: .top) }
+            }
             .task {
                 if let question = router.pendingQuestion {
                     // Seeded, not sent. See AskJkaiIntent for why.
@@ -839,6 +850,7 @@ struct ChatScreen: View {
 
         ForEach(Array(cards.enumerated()), id: \.element) { index, card in
             ChatRailRow(mark: card == .elsewhere || card == .working ? .working : .waiting, span: rail.after[index]) { draw(card) }
+                .id(card)
         }
     }
 
@@ -857,6 +869,9 @@ struct ChatScreen: View {
         if store.approval != nil { out.append(.approval) }
         return out
     }
+
+    /// The one with buttons to press, if one is up.
+    private var asking: Waiting? { waiting.last { $0 == .plan || $0 == .clarify || $0 == .approval } }
 
     @ViewBuilder
     private func draw(_ card: Waiting) -> some View {

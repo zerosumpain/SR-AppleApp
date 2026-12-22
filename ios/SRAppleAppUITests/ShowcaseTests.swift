@@ -717,6 +717,29 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Chat approval, answered")
     }
 
+    /// A build asked for in the chat: the whole brief and its price, from the
+    /// top, then the buttons at its foot.
+    @MainActor func testShowcaseChatBuild() {
+        let app = launch()
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("Build me a page for tide times")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "approval-card"))
+        attach(app, "Showcase — Chat, a build to approve")
+        let approve = byId(app, "approval-approve")
+        guard scroll(app, to: approve) else { return soft(false, "no way to approve the build") }
+        attach(app, "Showcase — Chat, a build to approve, its foot")
+        approve.tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "there's a preview")).firstMatch)
+        attach(app, "Showcase — Chat, a build started")
+    }
+
     // MARK: - Waiting on you
 
     /// From Home's stop: the approval it opens on, approved, then the rest of

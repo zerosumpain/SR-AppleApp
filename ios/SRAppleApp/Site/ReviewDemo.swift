@@ -163,8 +163,8 @@ final class SRDemoSession: @unchecked Sendable {
     private var sent: [String: [String]] = [:]
     /// Replies waiting to be streamed, by job id.
     private var replies: [String: String] = [:]
-    /// Turns stopped at an approval, by job id: their thread, and nil until answered.
-    private var cards: [String: (conversation: String, answer: String?)] = [:]
+    /// Turns stopped at an approval, by job id: their thread, what they ask, and nil until answered.
+    private var cards: [String: (conversation: String, ask: DemoAsk, answer: String?)] = [:]
     private var turns = 0
     private var tasks: FamilyTasksBoard?
     private var newTasks = 0
@@ -195,9 +195,9 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         turns += 1
         let job = "demo-job-\(turns)"
-        if message.lowercased().contains("email") {
-            // An email is asked about first, as a real one is.
-            cards[job] = (conversation, nil)
+        if let ask = DemoAsk.about(message) {
+            // Asked about first, as the real ones are.
+            cards[job] = (conversation, ask, nil)
             sent[conversation, default: []].append(Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0)))
             return "{\"jobId\": \(SRDemoFixtures.s(job))}"
         }
@@ -216,7 +216,7 @@ final class SRDemoSession: @unchecked Sendable {
         let card = cards[jobId]
         lock.unlock()
         if let card, card.answer == nil {
-            return Self.events([["type": "connected"], ["type": "status", "text": "Writing the email"], Self.emailCard], from: 1)
+            return Self.events([["type": "connected"], ["type": "status", "text": card.ask.doing], card.ask.card], from: 1)
         }
         guard let reply else { return nil }
 
@@ -237,27 +237,62 @@ final class SRDemoSession: @unchecked Sendable {
         guard let decision = fields["decision"] as? String else { return nil }
         lock.lock(); defer { lock.unlock() }
         guard let card = cards[jobId], card.answer == nil else { return nil }
-        let reply = decision == "approved"
-            ? "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
-            : "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
-        cards[jobId] = (card.conversation, decision)
+        let reply = decision == "approved" ? card.ask.yes : card.ask.no
+        cards[jobId] = (card.conversation, card.ask, decision)
         replies[jobId] = reply
         sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
         return #"{"ok":true}"#
     }
 
-    private static let emailCard: [String: Any] = [
-        "type": "confirm", "confirmId": "demo-card", "prompt": "Send email to robin@example.com?", "destructive": true,
-        "card": [
-            "title": "Send this email?",
-            "rows": [
-                ["label": "To", "value": "robin@example.com"],
-                ["label": "Subject", "value": "Saturday"],
-                ["label": "Message", "value": "Hi Robin,\n\nSaturday works. Shall we meet at the station at 10, and walk along the river to lunch?\n\nSam"],
-            ],
-            "note": "It goes as soon as you say yes.",
-        ],
-    ]
+    /// The two things the demo's jkai will not do without a yes, as the site
+    /// words them.
+    private enum DemoAsk {
+        case email, build
+
+        static func about(_ message: String) -> DemoAsk? {
+            let text = message.lowercased()
+            return text.contains("email") ? .email : text.contains("build") ? .build : nil
+        }
+
+        var doing: String { self == .email ? "Writing the email" : "Pricing the build" }
+
+        var yes: String {
+            self == .email
+                ? "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
+                : "Started. I'll say here when there's a preview to look at.\n\n*(Demo mode: nothing was started.)*"
+        }
+
+        var no: String {
+            self == .email
+                ? "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
+                : "Not started. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was started.)*"
+        }
+
+        var card: [String: Any] {
+            switch self {
+            case .email:
+                return Self.confirm("demo-card", "Send email to robin@example.com?", "Send this email?", [
+                    ("To", "robin@example.com"),
+                    ("Subject", "Saturday"),
+                    ("Message", "Hi Robin,\n\nSaturday works. Shall we meet at the station at 10, and walk along the river to lunch?\n\nSam"),
+                ], note: "It goes as soon as you say yes.")
+            case .build:
+                return Self.confirm("demo-build", "Commission a build on SR-Main: A page for tide times", "Start this build?", [
+                    ("What", "A page for tide times\n\nToday's high and low water at the beach we go to most, on a line through the day, so it's plain when there will be sand. It should read at a glance on a phone, still work with no signal once it has loaded, and say so when its figures are old. Nothing else on the site changes."),
+                    ("Done when", "• The next high and low water are the first thing on the page\n• It opens in under a second on a phone\n• With no signal it shows the last figures and how old they are"),
+                    ("Area", "Public site"),
+                    ("Stops at", "Draft pull request"),
+                    ("Spend", "up to 25 rounds, 2 hours, $2"),
+                    ("Quota now", "ChatGPT 34% of the 5-hour window, 12% of the week"),
+                ], note: "It never goes live by itself.")
+            }
+        }
+
+        private static func confirm(_ id: String, _ prompt: String, _ title: String, _ rows: [(String, String)], note: String) -> [String: Any] {
+            ["type": "confirm", "confirmId": id, "prompt": prompt, "destructive": true,
+             "card": ["title": title, "rows": rows.map { ["label": $0.0, "value": $0.1] }, "note": note] as [String: Any]]
+        }
+    }
 
     private static func events(_ frames: [[String: Any]], from first: Int) -> String {
         frames.enumerated().map { index, frame in
