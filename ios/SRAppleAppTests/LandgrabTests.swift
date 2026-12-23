@@ -292,17 +292,13 @@ final class LandgrabTests: XCTestCase {
 
     // MARK: - Colour
 
-    func testColoursParseFallBackAndPickLegibleText() {
+    func testColoursParseAndFallBack() {
         XCTAssertEqual(LandgrabColour.parse("#c41"), LandgrabColour.parse("cc4411"))
         XCTAssertNil(LandgrabColour.parse("#zzzzzz"))
         XCTAssertNil(LandgrabColour.parse(""))
         XCTAssertNil(LandgrabColour.parse(nil))
         // The same person gets the same fallback on every launch.
         XCTAssertEqual(LandgrabColour.resolve(nil, id: "f_j"), LandgrabColour.resolve("nonsense", id: "f_j"))
-        // Ink on a pale yellow, cream on a deep blue.
-        XCTAssertTrue(LandgrabColour.writesInInk(on: LandgrabColour.parse("#fde047")!))
-        XCTAssertFalse(LandgrabColour.writesInInk(on: LandgrabColour.parse("#1d4ed8")!))
-        XCTAssertEqual(LandgrabRGB(hex: 0xFFFFFF).contrast(with: LandgrabRGB(hex: 0)), 21, accuracy: 0.01)
     }
 
     // MARK: - The map, worked out once

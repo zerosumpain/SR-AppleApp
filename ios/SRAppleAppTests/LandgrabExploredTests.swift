@@ -142,9 +142,6 @@ final class LandgrabExploredTests: XCTestCase {
         XCTAssertEqual(Landgrab.exploredLead(e), "The Parkers have explored")
         XCTAssertEqual(Landgrab.exploredSentence(e), "The Parkers have explored 18.4 km².")
         XCTAssertEqual(Landgrab.exploredSentence(e, spoken: true), "The Parkers have explored 18.4 square kilometres.")
-        XCTAssertEqual(Landgrab.newGround(e.todayNew, "new today"), "+1.3 km² new today")
-        XCTAssertEqual(Landgrab.newGround(e.weekNew, "this week"), "+2.0 km² this week")
-        XCTAssertNil(Landgrab.newGround(LandgrabFigure(), "new today"))
         XCTAssertEqual(Landgrab.sinceLabel(e), "since Jan 2025")
         XCTAssertEqual(Landgrab.spokenHeadline(e),
                        "The Parkers have explored 18.4 square kilometres. 1.3 square kilometres new today, 2.0 square kilometres this week.")

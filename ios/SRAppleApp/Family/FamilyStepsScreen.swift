@@ -322,9 +322,14 @@ struct StepsClimbView: View {
         }
     }
 
-    /// The middle of the days behind it, quiet, with its name on it.
+    /// The middle half of the days behind it, quiet, and the middle one with its
+    /// name on it.
     @ChartContentBuilder
     private var usual: some ChartContent {
+        ForEach(climb.usual) { rung in
+            AreaMark(x: .value("Hour", Double(rung.hour)), yStart: .value("Low", rung.low), yEnd: .value("High", rung.high), series: .value("Day", "usual range"))
+                .foregroundStyle(SR.inkMuted.opacity(ReadDraw.shade(poster)))
+        }
         ForEach(climb.usual) { rung in
             LineMark(x: .value("Hour", Double(rung.hour)), y: .value("Steps", rung.middle), series: .value("Day", "usual"))
                 .foregroundStyle(SR.inkMuted)

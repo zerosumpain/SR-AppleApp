@@ -34,6 +34,19 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-23-health-all-the-way-down", when: "December 2026", title: "Health, all the way down", items: [
+            WhatsNewItem(icon: "figure.walk", title: "Steps, as the day climbs",
+                         detail: "Your steps are drawn against a usual day of yours, hour by hour, with a guess at what you'll have done by midnight. Everyone's race is under it, then how you've been doing lately, then Landgrab."),
+            WhatsNewItem(icon: "chart.xyaxis.line", title: "A page for every figure",
+                         detail: "Recovery, HRV, resting heart rate, sleep, strain and the rest each open on where they are now, then the last few weeks, the year, what goes with them and the next four weeks.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "figure.run", title: "Activities, Segments and Routes",
+                         detail: "Your year of training is drawn against last year's. Any outing is set beside the ones most like it, and every segment says whether you're getting quicker and which bests are within reach.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "sparkle.magnifyingglass", title: "Insights shows its workings",
+                         detail: "What goes with what is one picture you can tap, taken from your own days. It says what it tried and didn't find too.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-22-from-your-phone", when: "December 2026", title: "Say yes from your phone", items: [
             WhatsNewItem(icon: "paintpalette", title: "Five new looks",
                          detail: "Unless you've picked your own colours, the app now follows the sun, from first light to moonlight. Settings → Colours has Posters, Ember, Aurora and Signal too, and every palette you already had is easier to read."),

@@ -283,18 +283,9 @@ extension Color {
     init(landgrab colour: LandgrabRGB) {
         self.init(.sRGB, red: colour.red, green: colour.green, blue: colour.blue, opacity: 1)
     }
-}
 
-/// A person's colour, resolved, and the ink or cream that reads on it.
-struct LandgrabPaint {
-    let fill: Color
-    let onFill: Color
-
-    init(_ hex: String?, id: String) {
-        let rgb = LandgrabColour.resolve(hex, id: id)
-        fill = Color(landgrab: rgb)
-        // The FIXED pair, not `SR.ink`/`SR.paper`: the fill does not change
-        // with the phone's appearance, so neither may what is written on it.
-        onFill = LandgrabColour.writesInInk(on: rgb) ? SR.band : SR.cream
+    /// What somebody's ground is filled in on the week's map.
+    init(landgrab hex: String?, id: String) {
+        self.init(landgrab: LandgrabColour.resolve(hex, id: id))
     }
 }

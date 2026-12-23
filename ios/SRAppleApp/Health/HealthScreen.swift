@@ -16,7 +16,7 @@ import SwiftUI
 /// 5. the pages that are further in: Insights, Routes and Segments;
 /// 6. the family.
 ///
-/// Last night is the way in to Sleep analytics and the week is the way in to
+/// Last night is the way in to Sleep and the week is the way in to
 /// Activities, so nothing is on the page twice. What is said is decided in
 /// `HealthLine` and `HomeBody`; the site's half is the owner's, and everybody
 /// has the rest.

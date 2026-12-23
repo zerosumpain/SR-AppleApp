@@ -398,7 +398,7 @@ struct LandgrabMapScreen: View {
         if !people.isEmpty {
             LandgrabMapKey(entries: people.map { person -> LandgrabMapKey.Entry in
                 let who = name(for: person.id, in: changes), count = won[person.id] ?? 0
-                return .init(id: person.id, colour: LandgrabPaint(person.colour, id: person.id).fill, text: "\(who) \(Landgrab.figure(count))",
+                return .init(id: person.id, colour: Color(landgrab: person.colour, id: person.id), text: "\(who) \(Landgrab.figure(count))",
                              spoken: "\(who), \(Landgrab.hexes(count)) won")
             })
         }
@@ -492,7 +492,7 @@ struct LandgrabMapScreen: View {
     }
 
     private func colour(for id: String, in changes: LandgrabChanges) -> Color {
-        LandgrabPaint(changes.people.first { $0.id == id }?.colour, id: id).fill
+        Color(landgrab: changes.people.first { $0.id == id }?.colour, id: id)
     }
 }
 
