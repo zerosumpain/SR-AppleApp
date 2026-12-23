@@ -74,6 +74,8 @@ struct SleepNights: View {
 struct SleepNightStop: View {
     let night: HubDigest.Sleep.LastNight
     @Environment(\.srPoster) private var poster
+    /// What "Awake 1h 38m" takes.
+    @ScaledMetric(relativeTo: .subheadline) private var least: CGFloat = 128
 
     var body: some View {
         let detail = SleepWords.night(night.date, score: night.score, watch: night.watch.map(SleepWords.spaced))
@@ -82,7 +84,7 @@ struct SleepNightStop: View {
             VStack(alignment: .leading, spacing: 10) {
                 bar
                 // Two columns while there is room, one at the larger sizes.
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), alignment: .leading)], alignment: .leading, spacing: 7) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: least), alignment: .leading)], alignment: .leading, spacing: 7) {
                     ForEach(night.stages) { stage in
                         HStack(spacing: 7) {
                             RoundedRectangle(cornerRadius: 2.5).fill(colour(stage.key)).frame(width: 11, height: 11)
@@ -94,6 +96,7 @@ struct SleepNightStop: View {
                 }
                 if !night.detail.isEmpty {
                     Text(night.detail.joined(separator: ", ")).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

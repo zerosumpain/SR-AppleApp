@@ -96,6 +96,14 @@ jobs:
           if [ -d artifacts/Showcase.xcresult ]; then
             xcrun xcresulttool export attachments --path artifacts/Showcase.xcresult --output-path artifacts/screenshots
           fi
+          # A walk can only say that the app has gone. This is why. The report
+          # can take two minutes to be written on a Mac this busy.
+          mkdir -p artifacts/crashes
+          if grep -q "unexpected termination" test.log 2>/dev/null; then
+            for _ in $(seq 1 30); do ls ~/Library/Logs/DiagnosticReports/SRAppleApp-* > /dev/null 2>&1 && break; sleep 5; done
+          fi
+          cp ~/Library/Logs/DiagnosticReports/SRAppleApp-* artifacts/crashes/ 2>/dev/null || true
+          if [ -n "$(ls artifacts/crashes)" ]; then echo "::error::The app crashed during a walk: see crashes/ in the artifact."; fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -103,4 +111,5 @@ jobs:
           path: |
             test.log
             artifacts/screenshots
+            artifacts/crashes
           retention-days: 7

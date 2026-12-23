@@ -367,6 +367,14 @@ struct ReadColumns: Equatable {
         return narrow ? [high.id] : [high.id, low.id]
     }
 
+    /// Under each where its label has no room, at the largest type: the letter
+    /// a day of the week starts with. Nil for anything else, which a letter
+    /// would not say.
+    var letters: [String]? {
+        let days: Set<String> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        return columns.allSatisfy { days.contains($0.label) } ? columns.map { String($0.label.prefix(1)) } : nil
+    }
+
     func spoken(_ column: Column) -> String {
         "\(column.name), \(column.said ?? column.value.map { ReadWords.figure($0, format) } ?? "nothing measured")"
     }

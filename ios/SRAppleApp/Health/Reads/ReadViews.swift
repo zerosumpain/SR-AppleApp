@@ -147,14 +147,20 @@ struct ReadPicture<Content: View>: View {
     var figure: String? = nil
     var later = false
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let ahead = SR.Hue.trips.onPage
+        let ahead = SR.Hue.trips.onPage, large = typeSize.isAccessibilitySize
+        // No room beside the words at the largest sizes: under them, as a
+        // stop's is.
+        let head = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 13))
         SRLineRow(mark: later ? .ring(ahead) : .symbol(symbol, hue), later: later, tint: later ? ahead : hue.onPage, alignment: .top) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 13) {
+                head {
                     SRStopWords(title: title, detail: detail, titleLines: 2, detailLines: 12)
-                    Spacer(minLength: 0)
+                    if !large { Spacer(minLength: 0) }
                     if let figure {
                         Text(figure)
                             .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())

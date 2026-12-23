@@ -30,8 +30,9 @@ struct LineSentence: Equatable {
 
 extension String {
     /// The same words, with a figure never parted from its unit at the end of a
-    /// line: "28.6 km/h" was ending one on "28.6", and "km/h" on its slash.
-    /// Only for drawing: what is spoken, tested or looked for stays as written.
+    /// line: "28.6 km/h" was ending one on "28.6", and "km/h" on its slash. Nor
+    /// are hours from their minutes, or a day from its month. Only for drawing:
+    /// what is spoken, tested or looked for stays as written.
     /// PURE.
     var heldTogether: String {
         guard contains(where: \.isNumber) else { return self }
@@ -39,7 +40,7 @@ extension String {
         var out = ""
         for (index, word) in words.enumerated() {
             let unit = word.trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "/")))
-            let held = Self.units.contains(unit) && index > 0 && words[index - 1].last?.isNumber == true
+            let held = index > 0 && Self.oneThing(words[index - 1], unit)
             if index > 0 { out += held ? "\u{00A0}" : " " }
             // A slash is somewhere to break a line, unless it is told not to be.
             out += held ? word.replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}") : String(word)
@@ -48,6 +49,16 @@ extension String {
     }
 
     private static let units: Set<String> = ["km", "m", "km/h", "/km", "/min", "bpm", "ms", "kcal", "kg", "breaths/min"]
+    private static let months: Set<String> = Set(["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                                  "October", "November", "December"].flatMap { [$0, String($0.prefix(3))] })
+
+    /// "28.6" and "km/h"; "7h" and "30m"; "28" and "September".
+    private static func oneThing(_ before: Substring, _ word: String) -> Bool {
+        if units.contains(word) { return before.last?.isNumber == true }
+        if months.contains(word) { return before.count <= 2 && before.allSatisfy(\.isNumber) }
+        guard word.last == "m", word.count > 1, word.dropLast().allSatisfy(\.isNumber) else { return false }
+        return before.last == "h" && before.dropLast().last?.isNumber == true
+    }
 }
 
 /// The tiny picture beside a stop's figure.

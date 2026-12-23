@@ -56,15 +56,20 @@ struct ReadPlot: ViewModifier {
     let lead: CGFloat
     let end: CGFloat
     let tall: CGFloat
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var line: CGFloat = 15
 
     func body(content: Content) -> some View {
+        // The top gridline's value stands on it, over the plot. At the largest
+        // sizes that is in among the words above, so it is given its own room.
+        let over = typeSize.isAccessibilitySize ? line : 0
         content
             .chartXScale(domain: x, range: .plotDimension(startPadding: lead, endPadding: end))
-            .chartYScale(domain: scale.floor...scale.top)
+            .chartYScale(domain: scale.floor...scale.top, range: .plotDimension(startPadding: 0, endPadding: over))
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .chartLegend(.hidden)
-            .frame(height: tall)
+            .frame(height: tall + over)
     }
 }
 
@@ -117,6 +122,8 @@ struct ReadFoot: View {
         let across: Double
         /// A finger is on it.
         var lit = false
+        /// What says the same in less room.
+        var letter: String? = nil
     }
 
     let words: [Word]
@@ -143,12 +150,20 @@ struct ReadFoot: View {
         .accessibilityHidden(true)
     }
 
+    /// All of them by their letters, where they have one and do not all fit.
+    private func laid(_ width: CGFloat) -> [(word: Word, x: CGFloat)] {
+        let whole = placed(words, width)
+        let letters = words.compactMap { word in word.letter.map { Word(id: word.id, text: $0, across: word.across, lit: word.lit) } }
+        return whole.count == words.count || letters.count < words.count ? whole : placed(letters, width)
+    }
+
     /// Each under its place, unless that would run it off the end; and not at
     /// all where it would run into the one before, as at the largest type.
-    private func laid(_ width: CGFloat) -> [(word: Word, x: CGFloat)] {
+    private func placed(_ words: [Word], _ width: CGFloat) -> [(word: Word, x: CGFloat)] {
         var edge = -CGFloat.infinity
         var out: [(word: Word, x: CGFloat)] = []
-        for word in words {
+        // From the left, whichever was thought of first.
+        for word in words.sorted(by: { $0.across < $1.across }) {
             let at = lead + CGFloat(word.across) * max(0, width - lead - end), half = Self.wide(word.text) / 2
             let x = min(max(at, half), max(half, width - half))
             guard x - half >= edge else { continue }
@@ -400,6 +415,9 @@ struct ReadColumnsView: View {
     @Binding var touched: String?
     var tall: CGFloat = 74
     @Environment(\.srPoster) private var poster
+    /// The air a number needs over the highest, and under the lowest.
+    @ScaledMetric(relativeTo: .caption) private var over: CGFloat = 16
+    @ScaledMetric(relativeTo: .caption) private var under: CGFloat = 14
 
     var body: some View {
         let ink = poster?.mark ?? colour, behind = poster?.ground ?? SR.paper, ends = columns.ends
@@ -413,9 +431,10 @@ struct ReadColumnsView: View {
     }
 
     private var foot: [ReadFoot.Word] {
-        let all = columns.columns
+        let all = columns.columns, letters = columns.letters
         return all.indices.filter { !all[$0].label.isEmpty }.map { index in
-            ReadFoot.Word(id: index, text: all[index].label, across: (Double(index) + 0.5) / Double(all.count), lit: all[index].id == touched)
+            ReadFoot.Word(id: index, text: all[index].label, across: (Double(index) + 0.5) / Double(all.count), lit: all[index].id == touched,
+                          letter: letters?[index])
         }
     }
 
@@ -435,11 +454,13 @@ struct ReadColumnsView: View {
         .chartXScale(domain: columns.columns.map(\.id))
         // Air over the top for the number on the highest, and under the foot
         // for the one on the lowest dot.
-        .chartYScale(domain: columns.scale.floor...columns.scale.top, range: .plotDimension(startPadding: columns.fromZero ? 0 : 14, endPadding: 16))
+        .chartYScale(domain: columns.scale.floor...columns.scale.top,
+                     range: .plotDimension(startPadding: columns.fromZero ? 0 : under, endPadding: over))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
-        .frame(height: tall)
+        // The plot keeps its own height, whatever its numbers need.
+        .frame(height: tall + (columns.fromZero ? 0 : under - 14) + over - 16)
         .srChartTouch($touched)
     }
 

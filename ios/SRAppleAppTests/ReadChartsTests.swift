@@ -292,6 +292,19 @@ final class ReadChartsTests: XCTestCase {
 
     // MARK: - Columns
 
+    /// At the largest type there is no room for seven names, and a week with
+    /// two days missing from under it is not a week.
+    func testAWeekHasLettersAndNothingElseDoes() {
+        func columns(_ labels: [String]) -> ReadColumns {
+            ReadColumns(labels.enumerated().map { .init(id: "\($0.offset)", label: $0.element, name: $0.element, value: Double($0.offset)) },
+                        format: .percent, fromZero: false)
+        }
+        XCTAssertEqual(columns(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]).letters, ["M", "T", "W", "T", "F", "S", "S"])
+        XCTAssertNil(columns(["2024", "2025", "2026"]).letters)
+        XCTAssertNil(columns(["N", "D", "J"]).letters)
+        XCTAssertNil(columns(["1", "2", "10"]).letters)
+    }
+
     func testAMonthOfThreeDaysIsAGap() {
         let columns = ReadColumns.months([.init(month: "2026-10", value: 60, days: 31), .init(month: "2026-11", value: 40, days: 30),
                                           .init(month: "2026-12", value: 99, days: 3)], format: .percent, fromZero: false)

@@ -152,6 +152,31 @@ final class HealthHubTests: XCTestCase {
         XCTAssertLessThan(map.frame.minY, top - 100, "a swipe that starts on the map does not move the page")
     }
 
+    /// Keeping one of the ways that came back opens it, in the planner's place,
+    /// and it is still there once the planner and its map have gone.
+    @MainActor func testAPlanThatIsKeptOpensAndStays() {
+        let app = openHealth()
+        let routes = app.buttons["health-routes"]
+        XCTAssertTrue(reveal(app, routes), "no Routes stop on the tab")
+        routes.tap()
+        let plan = app.descendants(matching: .any)["routes-plan"].firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 15), "no way to plan a route")
+        plan.tap()
+        let go = app.buttons["plan-go"]
+        XCTAssertTrue(reveal(app, go), "no Plan button")
+        go.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["plan-candidate-1"].firstMatch.waitForExistence(timeout: 20), "nothing came back")
+        let save = app.buttons["plan-save"]
+        XCTAssertTrue(reveal(app, save), "no way to keep one")
+        save.tap()
+        let sentence = app.descendants(matching: .any)["route-sentence"].firstMatch
+        XCTAssertTrue(sentence.waitForExistence(timeout: 15), "the one kept did not open")
+        XCTAssertFalse(sentence.waitForNonExistence(timeout: 6), "the one kept did not stay")
+        shoot(app, "Routes — one that was kept")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Routes"].waitForExistence(timeout: 10), "one Back should return to Routes")
+    }
+
     /// Insights opens on what goes with what. One of them touched shows its own
     /// links, and a link opens the page about the two.
     @MainActor func testTheWebDrawsAndALinkOpens() {

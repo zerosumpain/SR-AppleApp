@@ -260,6 +260,19 @@ final class HomeLineTests: XCTestCase {
         for plain in ["", "One long easy day", "I am 40 minutes away", "Go and/or stay by 9", "the 7 maids", "a km or so"] { XCTAssertEqual(plain.heldTogether, plain) }
     }
 
+    /// Nor hours from their minutes, nor a day from its month: "7h" was ending
+    /// one line and "30m or more" starting the next.
+    func testATimeAndADateAreEachOneThing() {
+        XCTAssertEqual("7 above after 7h 30m or more".heldTogether, "7 above after 7h\u{00A0}30m or more")
+        XCTAssertEqual("Strap 7h 3m, Watch 6h 57m, scored 82%".heldTogether, "Strap 7h\u{00A0}3m, Watch 6h\u{00A0}57m, scored 82%")
+        XCTAssertEqual("The site allows 1h 42m.".heldTogether, "The site allows 1h\u{00A0}42m.")
+        XCTAssertEqual("Saved on 28 September 2026".heldTogether, "Saved on 28\u{00A0}September 2026")
+        XCTAssertEqual("Wed 23 Dec. 41:10 at 5:33 /km".heldTogether, "Wed 23\u{00A0}Dec. 41:10 at 5:33\u{00A0}\u{2060}/\u{2060}km")
+        for plain in ["7h asleep or less, 7 above", "57m and 59m", "Best in 2026 May or June", "a month 30m long", "28 to September", "In March 9 of them"] {
+            XCTAssertEqual(plain.heldTogether, plain)
+        }
+    }
+
     func testAges() {
         XCTAssertEqual([20, 720, 7_500, 90_000, 200_000].map { HomeLine.ago($0) },
                        ["Now", "12 min ago", "2 h ago", "1 day ago", "2 days ago"])
