@@ -343,7 +343,7 @@ struct ReadLinkOpening: View {
             } else {
                 ReadPage(title: ReadMark.title(measure), ramp: [ReadMark.hue(measure).onPage], identifier: "health-link") {
                     // The measure came and this is no longer one of its links.
-                    ReadWaiting(state: store.value == nil ? store.state : .missing, what: "That link", retry: again)
+                    ReadWaiting(state: store.value == nil ? store.state : .missing(""), what: "That link", retry: again)
                 }
             }
         }
