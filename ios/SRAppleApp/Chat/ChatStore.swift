@@ -419,22 +419,18 @@ final class ChatStore: ObservableObject {
     private func start(_ request: TurnRequest, attachments: [ChatAttachment],
                        pendingSince: Date? = nil, freshRetries: Int = 0) async {
         let attemptedAt = Date()
+        letGo()
         sending = true
-        blocked = nil
-        plan = nil
-        clarify = nil
-        approval = nil
-        keyAsk = nil
+        clearCards()
+        moves += 1
         failedSend = nil
         message = nil
         activity = TurnActivity()
 
         var userBubble = ChatMessage.pending(id: "local-user-\(UUID().uuidString)", role: "user", content: request.message)
         userBubble.attachments = attachments
-        let assistantId = "local-assistant-\(UUID().uuidString)"
         messages.append(userBubble)
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: nil)
         livePage = nil
 
         let body: Data
@@ -551,6 +547,9 @@ final class ChatStore: ObservableObject {
     private let activeTurns = ActiveTurns()
     /// Where the stream got to, and how often in a row it has had to reconnect.
     private var streamResume = TurnStreamResume()
+    /// Which turn said what is in a bubble made here. The site's own rows take
+    /// their place when the thread is read again.
+    private var turnOf: [String: String] = [:]
     /// This turn was picked up again after a relaunch and is being replayed
     /// from its start. See `GateHold`.
     private var rejoining = false
@@ -575,6 +574,7 @@ final class ChatStore: ObservableObject {
         behind = []
         dropHeld()
         moves += 1
+        if let bubble = liveBubbleId { turnOf[bubble] = job }
         if !SRDemo.isOn { activeTurns.record(job, for: conversationId) }
         listen(to: job)
     }
@@ -725,15 +725,12 @@ final class ChatStore: ObservableObject {
         dropHeld()
         // The server has all the turn has said, so what is here of it goes:
         // joined for a second time, it would be said twice.
-        let asked = messages.lastIndex { $0.isUser } ?? -1
-        messages = messages.enumerated().filter { $0.offset <= asked || !$0.element.id.hasPrefix("local-assistant-") }.map(\.element)
+        messages.removeAll { turnOf[$0.id] == job }
 
         if let gate = TurnRejoin.first(open, pressed: pressed), let seq = turn?.resumePoint, turn?.jobId == job {
             // The stream is picked up after all of them.
             behind = open.filter { $0 != gate }
-            if !partialText.isEmpty {
-                messages.append(ChatMessage.pending(id: "local-assistant-\(UUID().uuidString)", role: "assistant", content: partialText))
-            }
+            if !partialText.isEmpty { addBubble(for: job, saying: partialText) }
             showGate(gate.frame)
             sending = false
             activity = TurnActivity()
@@ -751,9 +748,7 @@ final class ChatStore: ObservableObject {
         sending = true
         activity = TurnActivity()
         activity.status = "Picking the turn up…"
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: job)
         attachedPartial = partialText.isEmpty ? nil : partialText
         streamResume = TurnStreamResume()
         rejoining = true
@@ -771,8 +766,8 @@ final class ChatStore: ObservableObject {
             gateOnStream = false
             clearCards()
             jobId = nil
+            moves += 1
         }
-        moves += 1
         activeTurns.clear(conversationId, jobId: job)
         await load()
     }
@@ -891,9 +886,7 @@ final class ChatStore: ObservableObject {
         sending = true
         activity = TurnActivity()
         activity.status = "Picking the turn back up…"
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: entry.jobId)
         livePage = nil
         jobId = entry.jobId
         streamResume = TurnStreamResume()
@@ -1227,7 +1220,8 @@ final class ChatStore: ObservableObject {
         behind = []
         dropHeld()
         moves += 1
-        if let job = jobId { activeTurns.clear(conversationId, jobId: job) }
+        let job = jobId
+        if let job { activeTurns.clear(conversationId, jobId: job) }
         jobId = nil
         sending = false
         streamTask = nil
@@ -1242,7 +1236,7 @@ final class ChatStore: ObservableObject {
         // durable record, another slot): keep what it had said on screen
         // rather than leave the question looking unanswered.
         if !partial.isEmpty, messages.last?.isUser == true {
-            messages.append(ChatMessage.pending(id: "local-assistant-\(UUID().uuidString)", role: "assistant", content: partial))
+            addBubble(for: job, saying: partial)
             streamTick &+= 1
         }
     }
@@ -1585,10 +1579,18 @@ final class ChatStore: ObservableObject {
         moves += 1
         sending = true
         activity = TurnActivity()
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: jobId)
         streamTick &+= 1
+    }
+
+    /// A bubble at the foot of the thread, for what a turn has said or says
+    /// next. Which turn is not known yet while its message is being sent.
+    @discardableResult
+    private func addBubble(for job: String?, saying text: String = "") -> String {
+        let id = "local-assistant-\(UUID().uuidString)"
+        messages.append(ChatMessage.pending(id: id, role: "assistant", content: text))
+        turnOf[id] = job
+        return id
     }
 
     // MARK: - Voice notes

@@ -98,7 +98,10 @@ enum AlertActions { static let approve = "sr.gate.approve", reject = "sr.gate.re
         try JSONDecoder().decode(T.self, from: try await call(path, method: method, body: body))
     }
 
-    func postTurn(_ body: Data) async throws -> (status: Int, body: Data, retryAfter: String?) { throw SiteError.unpaired }
+    func postTurn(_ body: Data) async throws -> (status: Int, body: Data, retryAfter: String?) {
+        let (data, response) = try await reach("api/workflows/orchestrator/chat", "POST", body)
+        return (response.statusCode, data, response.value(forHTTPHeaderField: "Retry-After"))
+    }
 
     func upload<T: Decodable>(_ path: String, file: Data, filename: String, mimeType: String, fields: [String: String]) async throws -> T {
         throw SiteError.unpaired

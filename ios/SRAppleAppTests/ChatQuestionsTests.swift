@@ -78,7 +78,8 @@ final class ChatQuestionsTests: XCTestCase {
 
     /// Nothing is left on screen, and the thread has the answer.
     private func finished(line: UInt = #line) async {
-        await until("the end of the turn", line: line) { !store.sending && store.messages.last?.id == "answer" }
+        let answer = site.turns == 1 ? "answer" : "answer-\(site.turns)"
+        await until("the end of the turn", line: line) { !store.sending && store.messages.last?.id == answer }
         XCTAssertNil(store.approval, line: line)
         XCTAssertNil(store.message, line: line)
     }
@@ -380,6 +381,62 @@ final class ChatQuestionsTests: XCTestCase {
         XCTAssertEqual(shown, ["a"])
     }
 
+    /// The same, and a message of one's own has gone meanwhile: the question
+    /// was the turn before's.
+    func testALateReplyDoesNotPutAnOldCardOverANewTurn() async {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        site.late = [0.3]
+        site.takes = 1
+        async let press: Void = store.bringUp(id("b"))
+        await until("the site to be asked") { site.late.isEmpty }
+        await store.send("Never mind")
+        await press
+        await until("the next turn to start") { site.turns == 2 && store.messages.last?.content == "Right then." }
+        XCTAssertNil(store.approval)
+        site.finish()
+        await finished()
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// The stream being held at a card is the turn before's, and so is what it
+    /// says when a new message takes its place.
+    func testAMessageSentWithTheStreamHeldAtACard() async {
+        site.presence = true
+        site.confirm(id("a"))
+        store.startPresence()
+        await open()
+        await up("a")
+        site.takes = 1
+        await store.send("Never mind")
+        await until("the next turn to start") { site.turns == 2 && store.messages.last?.content == "Right then." }
+        XCTAssertNil(store.message)
+        XCTAssertTrue(store.sending)
+        site.finish()
+        await finished()
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// The desk goes on with the thread before the phone has read back what
+    /// the last turn saved.
+    func testAnAnswerStaysOnScreenWhileTheNextTurnRuns() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.unread = true
+        await refuse("a")
+        await until("the turn to end") { !store.sending && store.message != nil }
+        site.next()
+        await store.rejoin()
+        await until("the next turn") { store.messages.last?.content == "Right then." }
+        XCTAssertEqual(store.messages.map(\.content), ["Put these in my calendar", "Right then.", "All done.", "Right then."])
+        site.unread = false
+        site.finish()
+        await finished()
+        XCTAssertEqual(store.messages.map(\.id), ["question", "answer", "question-2", "answer-2"])
+    }
+
     /// The server lets the turn go with a question still to come up.
     func testNoCardGoesUpForATurnThatIsGone() async {
         site.tells = .nothing
@@ -401,7 +458,8 @@ final class ChatQuestionsTests: XCTestCase {
 
 /// strangeramblings.com, as far as one thread with one turn on it goes. What
 /// it says is what SR-Jkai-Core says: a question stays open until its answer
-/// has gone by on the stream, and nobody waiting for an answer is a 404.
+/// has gone by on the stream, and nobody waiting for an answer is a 404. A
+/// message sent, from here or at the desk, starts the next turn.
 final class StandInSite: @unchecked Sendable {
     static let shared = StandInSite()
     static let thread = "stand-in-thread"
@@ -421,6 +479,9 @@ final class StandInSite: @unchecked Sendable {
     private var gone = false
     private var _late: [Double] = []
     private var _streamsTo = Int.max
+    private var _turns = 1
+    private var _takes = 0.0
+    private var _unread = false
 
     private func locked<T>(_ work: () -> T) -> T {
         lock.lock()
@@ -443,6 +504,12 @@ final class StandInSite: @unchecked Sendable {
     /// How much of the stream is getting through.
     var streamsTo: Int { get { locked { _streamsTo } } set { locked { _streamsTo = newValue } } }
     var length: Int { locked { frames.count } }
+    /// How many turns there have been.
+    var turns: Int { locked { _turns } }
+    /// How long a message takes to be accepted.
+    var takes: Double { get { locked { _takes } } set { locked { _takes = newValue } } }
+    /// The thread cannot be read just now.
+    var unread: Bool { get { locked { _unread } } set { locked { _unread = newValue } } }
 
     func reset() {
         locked {
@@ -456,6 +523,20 @@ final class StandInSite: @unchecked Sendable {
             gone = false
             _late = []
             _streamsTo = .max
+            _turns = 1
+            _takes = 0
+            _unread = false
+        }
+    }
+
+    private var job: String { _turns == 1 ? Self.job : "\(Self.job)-\(_turns)" }
+
+    /// Another message, and another turn.
+    func next() {
+        locked {
+            _turns += 1
+            frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": "Right then."]]
+            over = false
         }
     }
 
@@ -519,9 +600,12 @@ final class StandInSite: @unchecked Sendable {
 
     // MARK: What the site says
 
-    /// How late the next answer to `/chat/active` is.
+    /// How late the answer to this is.
     fileprivate func delay(_ request: URLRequest) -> Double {
-        locked { request.url?.path.hasSuffix("/chat/active") == true && !_late.isEmpty ? _late.removeFirst() : 0 }
+        locked {
+            if request.httpMethod == "POST", request.url?.path.hasSuffix("/chat") == true { return _takes }
+            return request.url?.path.hasSuffix("/chat/active") == true && !_late.isEmpty ? _late.removeFirst() : 0
+        }
     }
 
     fileprivate func reply(_ request: URLRequest, body: Data?) -> (status: Int, type: String, body: Data) {
@@ -530,6 +614,8 @@ final class StandInSite: @unchecked Sendable {
             switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
             case ("GET", "/api/workflows/orchestrator/chat/active"):
                 return json(active)
+            case ("GET", "/api/workflows/orchestrator/chat/stream") where request.url?.query?.contains("jobId=\(job)") != true:
+                return (200, "text/event-stream", Data("data: {\"type\":\"error\",\"message\":\"Superseded by new request\"}\n\n".utf8))
             case ("GET", "/api/workflows/orchestrator/chat/stream"):
                 let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
                 let text = frames.enumerated().filter { $0.offset > after && $0.offset < _streamsTo }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
@@ -542,7 +628,10 @@ final class StandInSite: @unchecked Sendable {
             case ("POST", "/api/native/keys"):
                 let id = sent["requestId"] as? String ?? ""
                 return answer(id) ? json(["text": "Turned down."]) : json(["error": "Nobody is waiting for that."], 404)
-            case ("GET", "/api/native/chat/conversations/\(Self.thread)/messages"):
+            case ("POST", "/api/workflows/orchestrator/chat"):
+                next()
+                return json(["jobId": job])
+            case ("GET", "/api/native/chat/conversations/\(Self.thread)/messages") where !_unread:
                 return json(["conversation": ["id": Self.thread, "title": "Calendar"], "hasOlder": false, "messages": messages])
             case ("POST", "/api/workflows/orchestrator/chat/presence"):
                 return json(["ok": true])
@@ -560,8 +649,8 @@ final class StandInSite: @unchecked Sendable {
         let spoken = frames.filter { $0["type"] as? String == "token" }.compactMap { $0["delta"] as? String }.joined(separator: " ")
         let latest: Any = _tells == .nothing ? NSNull() : waiting.last.map { gate($0) as Any } ?? NSNull()
         var out: [String: Any] = [
-            "jobId": running ? Self.job : NSNull(),
-            "turn": ["jobId": Self.job, "status": running ? (waiting.isEmpty ? "running" : "gated") : "done", "phase": "tool",
+            "jobId": running ? job : NSNull(),
+            "turn": ["jobId": job, "status": running ? (waiting.isEmpty ? "running" : "gated") : "done", "phase": "tool",
                      "lastSeq": frames.count - 1, "partialText": spoken, "held": running] as [String: Any],
             "openGate": latest,
             "features": ["presence": _presence, "events": false, "durable": true],
@@ -574,7 +663,11 @@ final class StandInSite: @unchecked Sendable {
         func row(_ id: String, _ role: String, _ content: String) -> [String: Any] {
             ["id": id, "role": role, "content": content, "toolSteps": [Any](), "attachments": [Any]()]
         }
-        return [row("question", "user", "Put these in my calendar")] + (over ? [row("answer", "assistant", "All done.")] : [])
+        return (1..._turns).flatMap { turn -> [[String: Any]] in
+            let n = turn == 1 ? "" : "-\(turn)"
+            return [row("question" + n, "user", turn == 1 ? "Put these in my calendar" : "And another thing")]
+                + (over || turn < _turns ? [row("answer" + n, "assistant", "All done.")] : [])
+        }
     }
 
     private func json(_ object: [String: Any], _ status: Int = 200) -> (status: Int, type: String, body: Data) {
