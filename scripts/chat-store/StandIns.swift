@@ -61,12 +61,26 @@ enum AlertActions { static let approve = "sr.gate.approve", reject = "sr.gate.re
 @MainActor final class Presence {
     enum Failure: Error, Equatable { case cancelled }
     static let shared = Presence()
-    func prove(_ action: String, _ subject: String, reason: String) async throws -> PresenceProof { throw Failure.cancelled }
+    /// How long the prompt is up before the face is known. Nil: nobody is here.
+    var takes: Double?
+    func prove(_ action: String, _ subject: String, reason: String) async throws -> PresenceProof {
+        guard let takes else { throw Failure.cancelled }
+        try? await Task.sleep(for: .seconds(takes))
+        return PresenceProof(at: 0, sig: "yes")
+    }
     func refused() {}
+}
+
+/// A site in memory (`MemorySite`): it pushes frames as they come, as the real
+/// one does, and is as slow or as absent as it is told to be.
+@MainActor protocol PretendSite: AnyObject {
+    func reply(_ path: String, _ method: String, _ body: Data?) async throws -> (Int, Data)
+    func stream(_ job: String, after: Int?) -> AsyncThrowingStream<SiteClient.StreamFrame, Error>
 }
 
 @MainActor final class SiteClient {
     static let shared = SiteClient()
+    var pretend: PretendSite?
     struct StreamFrame { let id: Int?; let json: [String: Any]; let data: Data }
 
     private var token: String?
@@ -110,7 +124,8 @@ enum AlertActions { static let approve = "sr.gate.approve", reject = "sr.gate.re
     func events(after: Int? = nil) throws -> AsyncThrowingStream<StreamFrame, Error> { AsyncThrowingStream { $0.finish() } }
 
     func stream(jobId: String, after: Int? = nil) throws -> AsyncThrowingStream<StreamFrame, Error> {
-        AsyncThrowingStream { out in
+        if let pretend { return pretend.stream(jobId, after: after) }
+        return AsyncThrowingStream { out in
             let work = Task {
                 do {
                     let (data, response) = try await self.reach("api/workflows/orchestrator/chat/stream?jobId=\(jobId)", "GET", nil, after: after)
@@ -139,6 +154,10 @@ enum AlertActions { static let approve = "sr.gate.approve", reject = "sr.gate.re
     // Linux has no `data(for:)` of its own before Swift 6's Foundation.
     private func reach(_ path: String, _ method: String, _ body: Data?, after: Int? = nil) async throws -> (Data, HTTPURLResponse) {
         guard token != nil, let url = URL(string: "https://site.invalid/" + path) else { throw SiteError.unpaired }
+        if let pretend {
+            let (status, data) = try await pretend.reply(path, method, body)
+            return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body

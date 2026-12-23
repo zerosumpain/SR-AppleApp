@@ -10,6 +10,18 @@
 # through whole turns against a pretend site in about half a minute, where a
 # Mac takes most of an hour.
 #
+#   RANDOM_THREADS=500 scripts/chat-store-check.sh
+#
+# Before and after a change to the store, this makes up that many threads (or
+# those numbered `251-500`), with messages, cards, failures, tab switches and
+# lost connections in any order, and says how many ended with something on the
+# page that the site would not say. 200 of each kind take under three minutes.
+# It reports rather than fails: compare it with the version before.
+# `CHAT_STORE` is a ChatStore.swift to try in place of the app's:
+#
+#   git show origin/main:ios/SRAppleApp/Chat/ChatStore.swift > /tmp/before.swift
+#   CHAT_STORE=/tmp/before.swift RANDOM_THREADS=500 scripts/chat-store-check.sh
+#
 # The stand-ins are only as good as what the store asks of them: when it starts
 # using something new, add it there. The Macs still have the last word on
 # Apple's own frameworks and on every view.
@@ -33,6 +45,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK"/Sources/{Combine,UIKit,SRAppleApp} "$WORK/Tests/SRAppleAppTests"
 
 for name in "${REAL[@]}"; do cp "$APP/$name" "$WORK/Sources/SRAppleApp/"; done
+if [ -n "${CHAT_STORE:-}" ]; then cp "$CHAT_STORE" "$WORK/Sources/SRAppleApp/ChatStore.swift"; fi
 cp "$ROOT/scripts/chat-store/Combine.swift" "$WORK/Sources/Combine/"
 cp "$ROOT/scripts/chat-store/UIKit.swift" "$WORK/Sources/UIKit/"
 cp "$ROOT/scripts/chat-store/StandIns.swift" "$WORK/Sources/SRAppleApp/"
@@ -63,6 +76,12 @@ for name in "${TESTS[@]}"; do
   { printf '#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\n'; cat "$ROOT/ios/SRAppleAppTests/$name"; } > "$WORK/Tests/SRAppleAppTests/$name"
 done
 
+ONLY="${1:-}"
+if [ -n "${RANDOM_THREADS:-}" ]; then
+  cp "$ROOT"/scripts/chat-store/{MemorySite,RandomThreads}.swift "$WORK/Tests/SRAppleAppTests/"
+  ONLY="${1:-RandomThreads}"
+fi
+
 cat > "$WORK/Package.swift" <<'SWIFT'
 // swift-tools-version:5.9
 import PackageDescription
@@ -81,7 +100,7 @@ SWIFT
 
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -e HOME=/tmp/home -e TZ=UTC -e ONLY="${1:-}" \
+  -e HOME=/tmp/home -e TZ=UTC -e ONLY="$ONLY" -e RANDOM_THREADS="${RANDOM_THREADS:-}" \
   -v "$WORK:/pkg" -w /pkg \
   "$IMAGE" bash -c '
     set -uo pipefail
