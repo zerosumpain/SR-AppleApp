@@ -339,6 +339,9 @@ toolbar), for everyone with the family and the site credential:
 - **Steps** — today's family step board from `GET /api/native/family/steps`:
   your place, the gap, everyone ranked, yesterday's winner. Your own row takes
   this iPhone's Apple Health count when it is ahead of the board's ("live").
+  Your day is drawn hour by hour against the middle half of your last eight
+  weeks, and on to where it is likely to be by midnight; both come off this
+  iPhone (`StepsLine.swift`, pure) and are only ever about whoever holds it.
 - **Tasks** — `GET/POST /api/native/family/tasks`, `PATCH …/tasks/[id]`:
   Open / Completed / Owed. Swipe Done; a parent Confirms or Sends back with a
   note, and marks rewards paid.
@@ -447,6 +450,17 @@ ink band, component cards). The rules every screen follows:
   `Design/SRLine.swift` draws them all. A page whose rows all exist has one path
   behind it (`srLine`); in a `List`, where they come and go, each row draws its
   own length (`LineSpan`).
+- **So is every page behind Health** (2026-12-23), and they all run the same
+  way: where it is now, the last few weeks, the year, what goes with it, and
+  where it is heading, reached dotted. The parts are in `Health/Reads/`
+  (`ReadPage`, `ReadStopRow`, the charts). **SR-Health decides every number and
+  sentence** (`src/lib/health/reads/` there) and the app only draws them, so a
+  page can never say one thing here and another on the site. Two things that go
+  together are described and never called a cause; too little to go on says so
+  and is never a nought; an average is never drawn from zero and a total always
+  is. `health-reads-demo.json` is that same code run on made-up days: change the
+  words there, then write it again with `PHONE_DEMO_OUT=<path> npx vitest run
+  src/lib/health/reads/phone-demo.test.ts`.
 - **The bell is loud when it has to be:** filled, in the accent, with the
   unread count, and it rings once every five seconds until read (not with
   Reduce Motion). An unread alert at the loudest level takes the place of
