@@ -1255,6 +1255,76 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Health, noticed")
     }
 
+    // MARK: The pages behind Health's front one
+
+    /// A page all the way down, a screen at a time.
+    @MainActor private func walk(_ app: XCUIApplication, _ name: String, screens: Int) {
+        attach(app, "Showcase — \(name)")
+        guard screens > 1 else { return }
+        for index in 2...screens {
+            pageDown(app)
+            attach(app, "Showcase — \(name), \(index)")
+        }
+    }
+
+    /// Health's front page, then the page behind one of its stops.
+    @MainActor private func openHealth(_ app: XCUIApplication, _ stop: String, page: String) -> Bool {
+        openTab(app, "Health")
+        settle(app, on: byId(app, "health-readiness"))
+        let way = byId(app, stop)
+        guard scroll(app, to: way) else {
+            soft(false, "no \(stop) on Health")
+            return false
+        }
+        way.tap()
+        settle(app, on: byId(app, page), seconds: 2)
+        soft(byId(app, page).exists, "\(stop) did not open \(page)")
+        return true
+    }
+
+    /// Recovery all the way down, the page of one link, and the year.
+    @MainActor func testShowcaseHealthMeasure() {
+        let app = launch()
+        guard openHealth(app, "health-figure-recovery", page: "health-measure-recovery") else { return }
+        walk(app, "Recovery", screens: 5)
+        let link = byId(app, "read-link-slept")
+        if scroll(app, to: link) {
+            link.tap()
+            settle(app, on: byId(app, "health-link"), seconds: 2)
+            walk(app, "Recovery and sleep", screens: 2)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            settle(app)
+        } else {
+            soft(false, "no link with hours asleep on Recovery")
+        }
+        for span in ["3 months", "A year"] {
+            let button = app.buttons[span]
+            soft(scroll(app, to: button), "no \(span) on Recovery")
+            guard button.exists else { continue }
+            button.tap()
+            settle(app)
+            attach(app, "Showcase — Recovery, \(span)")
+        }
+    }
+
+    /// The other two that open from the front page.
+    @MainActor func testShowcaseHealthMeasures() {
+        for (stop, name) in [("hrv", "HRV"), ("heart", "Resting heart rate")] {
+            let app = launch()
+            guard openHealth(app, "health-figure-\(stop)", page: "health-measure-\(stop == "heart" ? "rhr" : stop)") else { continue }
+            walk(app, name, screens: 3)
+        }
+    }
+
+    /// The same page in the looks that treat it most differently.
+    @MainActor func testShowcaseHealthMeasureLooks() {
+        for (look, mode) in [("posters", "dark"), ("posters", "light"), ("signal", "light"), ("daylight", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-figure-recovery", page: "health-measure-recovery") else { continue }
+            walk(app, "Recovery, \(look), \(mode)", screens: 4)
+        }
+    }
+
     @MainActor func testShowcaseActivityDetail() {
         let app = launch()
         openTab(app, "Health")

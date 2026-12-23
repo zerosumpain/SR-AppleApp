@@ -327,6 +327,9 @@ enum SRDemoFixtures {
         if joined == "api/native/health/routes" || joined.hasPrefix("api/native/health/routes/") {
             return routesRoute(method: method, parts: parts, query: query, body: body)
         }
+        // The health pages behind the front one — `Health/Reads/ReadDemo.swift`.
+        // Before the ids: "segments/overview" is not a segment.
+        if method == "GET", let answer = ReadDemo.answer(joined, now: clock.now) { return answer }
         // Paths with an id in them.
         if parts.count == 5, joined.hasPrefix("api/native/health/activities/") {
             return method == "GET" ? activityDetail(id: parts[4], clock: clock) : nil

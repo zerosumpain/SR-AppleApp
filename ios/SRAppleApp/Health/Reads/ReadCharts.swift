@@ -1,0 +1,528 @@
+import Foundation
+
+// The pictures on the health pages, worked out before they are drawn: which
+// days are on one, where its gridlines and its dates go, and what is written
+// when a finger lands on it. `ReadChartViews.swift` only draws them.
+//
+// PURE, Foundation only (`scripts/home-check.sh`).
+
+/// A scale: what is at the foot and the top, and what is written between.
+struct ReadScale: Equatable {
+    let floor: Double
+    let top: Double
+    let ticks: [Double]
+
+    /// Round numbers inside `low...high`, with a little air at both ends. A
+    /// total starts at nought; an average never pretends to. `level` is a value
+    /// that has to be on it ("your normal").
+    init(_ values: [Double], format: ReadFormat, fromZero: Bool = false, level: Double? = nil, count: Int = 3) {
+        let all = (values + (level.map { [$0] } ?? [])).filter(\.isFinite)
+        var low = all.min() ?? 0, high = all.max() ?? 1
+        if fromZero { low = 0 }
+        if high - low < 1e-9 {
+            // A flat run sits in the middle rather than on the floor.
+            let by = max(abs(high) * 0.05, 1)
+            high += by
+            if !fromZero { low -= by }
+        }
+        let air = (high - low) * 0.08
+        high += air
+        if !fromZero { low -= air }
+        // A percentage has a floor and a ceiling of its own.
+        if format == .percent, low < 0, !all.contains(where: { $0 < 0 }) { low = 0 }
+        if format == .percent, high > 100, !all.contains(where: { $0 > 100 }) { high = 100 }
+        self.floor = low
+        self.top = high
+        self.ticks = Self.round(low, high, format: format, count: count)
+    }
+
+    /// Round numbers strictly inside: about `count` of them, and never fewer
+    /// than two where two will go. PURE.
+    static func round(_ low: Double, _ high: Double, format: ReadFormat, count: Int) -> [Double] {
+        let wide = high - low
+        guard wide > 0, wide.isFinite else { return [] }
+        let tries = steps(for: wide, format: format).map { step -> [Double] in
+            var at = (low / step).rounded(.up) * step
+            var ticks: [Double] = []
+            while at <= high, ticks.count < 9 {
+                // A line on the very edge is the frame, not a gridline.
+                if at > low + wide * 0.04, at < high - wide * 0.06 { ticks.append((at / step).rounded() * step) }
+                at += step
+            }
+            return ticks
+        }
+        return tries.min { abs($0.count - count) < abs($1.count - count) } ?? []
+    }
+
+    /// The round steps worth trying, widest first: quarters of an hour for a
+    /// time, five seconds for a pace, ones, twos and fives for anything else.
+    private static func steps(for wide: Double, format: ReadFormat) -> [Double] {
+        switch format {
+        case .hours, .clock: return [12, 6, 3, 2, 1, 0.5, 0.25]
+        case .minutes: return [480, 240, 120, 60, 30, 15, 10, 5]
+        case .pace, .duration: return [7200, 3600, 1800, 1200, 600, 300, 120, 60, 30, 15, 10, 5]
+        default:
+            let ten = pow(10, log10(wide).rounded(.down))
+            let all = [ten, ten / 10, ten / 100].flatMap { ten in [5, 2.5, 2, 1].map { $0 * ten } }
+            // Nobody has half a step, or half a beat.
+            let whole = [.steps, .count, .bpm, .ms, .percent, .metres].contains(format)
+            return whole ? all.filter { $0 >= 1 && $0 == $0.rounded() } : all
+        }
+    }
+
+    /// How far up a value is, 0 to 1.
+    func up(_ value: Double) -> Double { top > floor ? min(1, max(0, (value - floor) / (top - floor))) : 0.5 }
+}
+
+/// One measure over a stretch of days: its line, the normal it sits in, and
+/// what each day read.
+struct MeasureChart: Equatable {
+    enum Span: String, CaseIterable, Identifiable {
+        case fortnight, quarter, year
+
+        var id: String { rawValue }
+        var days: Int {
+            switch self {
+            case .fortnight: return 14
+            case .quarter: return 91
+            case .year: return 365
+            }
+        }
+        var label: String {
+            switch self {
+            case .fortnight: return "2 weeks"
+            case .quarter: return "3 months"
+            case .year: return "A year"
+            }
+        }
+    }
+
+    /// `day` counts from the first day the site sent. `run` is one unbroken
+    /// stretch: days nobody measured are a gap and not a slope.
+    struct Dot: Equatable, Identifiable {
+        let day: Int
+        let value: Double
+        let run: Int
+        var id: Int { day }
+    }
+
+    struct Band: Equatable, Identifiable {
+        let day: Int
+        let low: Double
+        let high: Double
+        let run: Int
+        var id: Int { day }
+    }
+
+    struct Label: Equatable, Identifiable {
+        let day: Int
+        let text: String
+        var id: Int { day }
+    }
+
+    /// What is written over the chart: the latest, or the day under a finger.
+    struct Reading: Equatable {
+        let figure: String
+        let when: String
+        var note: String? = nil
+
+        var spoken: String { ReadWords.spoken(when, figure, note) }
+    }
+
+    let span: Span
+    let format: ReadFormat
+    /// What the line is: each day's own reading over a fortnight, and the week
+    /// behind each day over anything longer.
+    let line: [Dot]
+    /// The days themselves behind a line of weeks. Not over a year, where they
+    /// are a fog.
+    let days: [Dot]
+    let band: [Band]
+    let from: Int
+    let to: Int
+    let scale: ReadScale
+    let dates: [Label]
+
+    private let first: ReadWords.Day?
+    private let values: [Double?]
+    private let atRest: Reading?
+
+    /// The stretches there is enough of to be worth a chart, shortest first.
+    static func spans(_ read: MeasureRead) -> [Span] {
+        let count = read.days.values.count
+        return Span.allCases.filter { span in
+            let shown = read.days.values.suffix(span.days).compactMap { $0 }.count
+            switch span {
+            // Read a few times a month, as VO₂max is, a fortnight is two dots.
+            case .fortnight: return shown >= 5
+            case .quarter: return count > 21 && shown >= 5
+            case .year: return count > 120
+            }
+        }
+    }
+
+    init(_ read: MeasureRead, span: Span) {
+        let all = read.days, count = all.values.count
+        let from = max(0, count - span.days), to = max(0, count - 1)
+        // Off it: a line of weeks reaches back over a gap, and says so only by
+        // running on level. It is broken where three days in a row are missing.
+        let weeks = span != .fortnight && all.mean.contains { $0 != nil }
+        let line = Self.dots(weeks ? all.mean : all.values, from: from, bridging: weeks ? 0 : 1)
+        let days = weeks && span == .quarter ? Self.dots(all.values, from: from, bridging: 0) : []
+        var band: [Band] = [], run = 0
+        for day in from..<max(from, count) {
+            guard let low = all.low[day], let high = all.high[day] else { run += 1; continue }
+            band.append(Band(day: day, low: low, high: high, run: run))
+        }
+        self.span = span
+        self.format = read.format
+        self.from = from
+        self.to = to
+        self.line = line
+        self.days = days
+        self.band = band
+        self.scale = ReadScale(line.map(\.value) + days.map(\.value) + band.flatMap { [$0.low, $0.high] }, format: read.format,
+                               fromZero: read.fromZero)
+        let first = ReadWords.Day(all.from)
+        self.first = first
+        self.values = all.values
+        self.dates = first.map { Self.dates(from: from, to: to, first: $0, span: span) } ?? []
+        // The latest is the site's to name: "This morning", "Yesterday".
+        let stop = read.lately.first { $0.key == (span == .fortnight ? "latest" : "week") }
+        self.atRest = line.last.map {
+            Reading(figure: ReadWords.figure($0.value, read.format), when: stop?.title ?? "The latest", note: stop?.detail)
+        }
+    }
+
+    /// `bridging` days nobody measured do not break the line.
+    private static func dots(_ values: [Double?], from: Int, bridging: Int) -> [Dot] {
+        var dots: [Dot] = [], run = 0, missed = 0
+        for day in from..<max(from, values.count) {
+            guard let value = values[day] else { missed += 1; continue }
+            if missed > bridging, !dots.isEmpty { run += 1 }
+            missed = 0
+            dots.append(Dot(day: day, value: value, run: run))
+        }
+        return dots
+    }
+
+    /// A handful of dates along the foot. None in the last eighth of the
+    /// chart: the page's line comes down through there.
+    private static func dates(from: Int, to: Int, first: ReadWords.Day, span: Span) -> [Label] {
+        guard to > from else { return [] }
+        let last = from + Int(Double(to - from) * 0.86)
+        var labels: [Label] = []
+        for day in from...to where day <= last {
+            let date = ReadWords.Day(number: first.number + day)
+            switch span {
+            case .fortnight:
+                if (day - from) % 4 == 0 { labels.append(Label(day: day, text: ReadWords.dayMonth(date))) }
+            case .quarter:
+                if date.day == 1 { labels.append(Label(day: day, text: String(ReadWords.months[date.month - 1].prefix(3)))) }
+            case .year:
+                if date.day == 1, date.month % 3 == 1 { labels.append(Label(day: day, text: String(ReadWords.months[date.month - 1].prefix(3)))) }
+            }
+        }
+        return labels
+    }
+
+    // MARK: - Reading it
+
+    var last: Dot? { line.last }
+
+    /// The day on the line nearest where a finger is.
+    func nearest(_ at: Double) -> Dot? {
+        line.min { abs(Double($0.day) - at) < abs(Double($1.day) - at) }
+    }
+
+    /// What to write: at rest the latest, else that day.
+    func reading(_ dot: Dot?) -> Reading? {
+        guard let dot, let first else { return atRest }
+        let when = ReadWords.short(ReadWords.Day(number: first.number + dot.day))
+        let normal = band.first { $0.day == dot.day }.map {
+            "Normal then was \(ReadWords.figure($0.low, format)) to \(ReadWords.figure($0.high, format))"
+        }
+        guard span != .fortnight else { return Reading(figure: ReadWords.figure(dot.value, format), when: when, note: normal) }
+        // The line is a week's average there: say so, and what the day itself was.
+        let own = values.indices.contains(dot.day) ? values[dot.day] : nil
+        return Reading(figure: ReadWords.figure(dot.value, format), when: "The week to \(when)",
+                       note: own.map { "\(ReadWords.figure($0, format)) on the day itself" } ?? normal)
+    }
+
+    /// How far across a day is, 0 to 1.
+    func across(_ day: Int) -> Double { to > from ? Double(day - from) / Double(to - from) : 1 }
+}
+
+/// Where a measure is heading: the last weeks as they were, then the way on.
+struct AheadChart: Equatable {
+    struct Dot: Equatable, Identifiable {
+        /// Days from now; behind it is negative.
+        let day: Int
+        let value: Double
+        var id: Int { day }
+    }
+
+    struct Reach: Equatable, Identifiable {
+        let day: Int
+        let low: Double
+        let high: Double
+        var id: Int { day }
+    }
+
+    let behind: [Dot]
+    let ahead: [Dot]
+    let reach: [Reach]
+    let scale: ReadScale
+    let format: ReadFormat
+
+    /// `weeks` is how much of what was is drawn before what may be.
+    init?(_ ahead: ReadAhead, mean: [Double?], format: ReadFormat, fromZero: Bool, weeks: Int = 8) {
+        guard let now = ahead.points.first, ahead.points.count > 1 else { return nil }
+        let start = ReadWords.Day(now.date)?.number ?? 0
+        let points = ahead.points.enumerated().map { index, point in
+            (day: (ReadWords.Day(point.date)?.number).map { $0 - start } ?? index * 7, point: point)
+        }
+        let back = Array(mean.suffix(weeks * 7 + 1))
+        behind = back.enumerated().compactMap { index, value in value.map { Dot(day: index - (back.count - 1), value: $0) } }
+        self.ahead = points.map { Dot(day: $0.day, value: $0.point.value) }
+        reach = points.map { Reach(day: $0.day, low: min($0.point.low, $0.point.high), high: max($0.point.low, $0.point.high)) }
+        self.format = format
+        scale = ReadScale(behind.map(\.value) + reach.flatMap { [$0.low, $0.high] }, format: format, fromZero: fromZero)
+    }
+
+    var from: Int { behind.first?.day ?? 0 }
+    var to: Int { ahead.last?.day ?? 0 }
+}
+
+/// Columns along the line: a value a month, a day of the week, a year.
+struct ReadColumns: Equatable {
+    struct Column: Equatable, Identifiable {
+        let id: String
+        /// Under it: "D", "Mon", "2024".
+        let label: String
+        /// Read out: "December 2026".
+        let name: String
+        let value: Double?
+        var lit = false
+    }
+
+    let columns: [Column]
+    let format: ReadFormat
+    /// Bars from nought for a total; dots for an average, which has no nought.
+    let fromZero: Bool
+    let scale: ReadScale
+
+    init(_ columns: [Column], format: ReadFormat, fromZero: Bool) {
+        self.columns = columns
+        self.format = format
+        self.fromZero = fromZero
+        scale = ReadScale(columns.compactMap(\.value), format: format, fromZero: fromZero)
+    }
+
+    var drawable: Bool { columns.filter { $0.value != nil }.count > 1 }
+
+    /// The highest and the lowest, which are the ones worth a number.
+    var ends: Set<String> {
+        let known = columns.filter { $0.value != nil }
+        guard let high = known.max(by: { $0.value! < $1.value! }), let low = known.min(by: { $0.value! < $1.value! }),
+              high.value != low.value else { return [] }
+        return [high.id, low.id]
+    }
+
+    func spoken(_ column: Column) -> String {
+        "\(column.name), \(column.value.map { ReadWords.figure($0, format) } ?? "nothing measured")"
+    }
+
+    /// Everything said in one breath, for a picture that is only looked at.
+    var spoken: String { columns.filter { $0.value != nil }.map(spoken).joined(separator: ". ") }
+
+    /// A value a month, the newest lit. `few` is the readings under which a
+    /// month is left as a gap: three days are not a month's average. A total's
+    /// is a total however few days went into it.
+    static func months(_ months: [ReadMonth], format: ReadFormat, fromZero: Bool, few: Int = 5) -> ReadColumns {
+        ReadColumns(months.enumerated().map { index, month in
+            Column(id: month.month, label: String(ReadWords.monthShort(month.month).prefix(1)), name: ReadWords.month(month.month),
+                   value: month.days >= few ? month.value : nil, lit: index == months.count - 1)
+        }, format: format, fromZero: fromZero)
+    }
+
+    static func weekdays(_ days: [MeasureRead.Weekday], format: ReadFormat, fromZero: Bool) -> ReadColumns {
+        ReadColumns(days.map { Column(id: $0.day, label: String($0.day.prefix(3)), name: "\($0.day)s", value: $0.value) },
+                    format: format, fromZero: fromZero)
+    }
+}
+
+/// Two measures, a dot a day.
+struct ReadScatter: Equatable {
+    struct Dot: Equatable, Identifiable {
+        let id: Int
+        let x: Double
+        let y: Double
+    }
+
+    struct Step: Equatable, Identifiable {
+        let id: Int
+        /// Across the third it is the average of.
+        let from: Double
+        let to: Double
+        let value: Double
+        var middle: Double { (from + to) / 2 }
+    }
+
+    let dots: [Dot]
+    let steps: [Step]
+    let x: ReadScale
+    let y: ReadScale
+    /// Days too far out to be drawn without squashing the rest.
+    let outside: Int
+
+    init(_ link: ReadLink) {
+        let points = link.points.filter { $0.count == 2 && $0[0].isFinite && $0[1].isFinite }
+        // One strange day should not squash three hundred others.
+        let across = Self.kept(points.map { $0[0] }), up = Self.kept(points.map { $0[1] })
+        let inside = points.filter { across.contains($0[0]) && up.contains($0[1]) }
+        outside = points.count - inside.count
+        dots = inside.enumerated().map { Dot(id: $0.offset, x: $0.element[0], y: $0.element[1]) }
+        x = ReadScale(dots.map(\.x), format: link.x.format, count: 4)
+        y = ReadScale(dots.map(\.y) + link.thirds.map(\.value), format: link.y.format, level: 0, count: 4)
+        // The thirds are by number of days, so their edges are where the
+        // sorted days are cut and not thirds of the way across.
+        let sorted = points.map { $0[0] }.sorted(), drawn = dots.map(\.x).sorted()
+        steps = link.thirds.count == 3 && sorted.count >= 3 ? (0..<3).map { index in
+            let a = index * sorted.count / 3, b = min(sorted.count - 1, (index + 1) * sorted.count / 3)
+            return Step(id: index, from: max(sorted[a], drawn.first ?? 0), to: min(sorted[b], drawn.last ?? 1), value: link.thirds[index].value)
+        } : []
+    }
+
+    /// All of them, unless one end is out on its own: then the middle
+    /// ninety-eight in a hundred, and half as far again.
+    static func kept(_ values: [Double]) -> ClosedRange<Double> {
+        let sorted = values.sorted()
+        guard let low = sorted.first, let high = sorted.last else { return 0...1 }
+        guard sorted.count >= 50 else { return low...high }
+        let a = sorted[sorted.count / 100], b = sorted[sorted.count - 1 - sorted.count / 100]
+        let room = (b - a) * 0.5
+        return max(low, a - room)...min(high, b + room)
+    }
+
+    /// "4 days fall outside the picture." Nil when none do.
+    var note: String? {
+        outside == 0 ? nil : "\(outside) day\(outside == 1 ? " falls" : "s fall") outside the picture."
+    }
+}
+
+/// A year's distance climbing, against the year before it.
+struct YearChart: Equatable {
+    struct Dot: Equatable, Identifiable {
+        /// 0 on 1 January.
+        let day: Int
+        let value: Double
+        var id: Int { day }
+    }
+
+    let now: [Dot]
+    let last: [Dot]
+    let ahead: TrainingRead.Ahead?
+    /// Days in this year.
+    let length: Int
+    let scale: ReadScale
+    let letters: [MeasureChart.Label]
+
+    init(_ year: TrainingRead.Year) {
+        now = Self.thinned(year.days)
+        last = Self.thinned(year.last)
+        ahead = year.ahead
+        let number = Int(year.label) ?? 2025
+        let leap = (number % 4 == 0 && number % 100 != 0) || number % 400 == 0
+        length = leap ? 366 : 365
+        scale = ReadScale(now.map(\.value) + last.map(\.value) + (ahead.map { [$0.high] } ?? []), format: .km, fromZero: true)
+        let today = Double(max(0, year.days.count - 1)), wide = Double(length - 1)
+        var start = 0
+        letters = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].enumerated().compactMap { index, days in
+            let middle = start + days / 2
+            start += days
+            // The page's line comes down through today.
+            guard abs(Double(middle) - today) / wide > 0.045 else { return nil }
+            return MeasureChart.Label(day: middle, text: String(ReadWords.months[index].prefix(1)))
+        }
+    }
+
+    /// One in three days is as fine as a phone can draw a year; the last is
+    /// always kept.
+    private static func thinned(_ values: [Double]) -> [Dot] {
+        values.enumerated().compactMap { $0.offset % 3 == 0 || $0.offset == values.count - 1 ? Dot(day: $0.offset, value: $0.element) : nil }
+    }
+
+    var today: Dot? { now.last }
+    /// How far through the year today is, 0 to 1.
+    var across: Double { min(1, Double(today?.day ?? 0) / Double(max(1, length - 1))) }
+
+    /// "14 March, 402 km. 388 km the year before", for a finger.
+    func reading(_ at: Double, _ year: TrainingRead.Year) -> MeasureChart.Reading? {
+        let day = min(length - 1, max(0, Int(at.rounded())))
+        guard let first = ReadWords.Day(year.label + "-01-01") else { return nil }
+        let when = ReadWords.dayMonth(ReadWords.Day(number: first.number + day))
+        let then = year.last.isEmpty ? nil : year.last[min(day, year.last.count - 1)]
+        let before = then.map { "\(ReadWords.figure($0, .km)) by then in \(year.lastLabel)" }
+        guard year.days.indices.contains(day) else {
+            return then.map { .init(figure: ReadWords.figure($0, .km), when: "\(when) \(year.lastLabel)") }
+        }
+        return .init(figure: ReadWords.figure(year.days[day], .km), when: when, note: before)
+    }
+}
+
+/// The web of what goes with what: a place round a circle for each thing, and
+/// a line for each link.
+enum WebLayout {
+    struct Spot: Equatable {
+        let at: CGPoint
+        /// Where its name goes: outside the circle, on its own side.
+        let name: CGPoint
+        /// -1 to the left of the circle, 1 to the right, 0 over or under it.
+        let side: Int
+    }
+
+    /// Round from the top, clockwise. PURE.
+    static func spots(_ count: Int, in size: CGSize, radius: CGFloat, mark: CGFloat) -> [Spot] {
+        let centre = CGPoint(x: size.width / 2, y: size.height / 2)
+        return (0..<count).map { index in
+            // From the foot, so there is always one there for the page's line
+            // to leave from.
+            let angle = CGFloat.pi / 2 + 2 * CGFloat.pi * CGFloat(index) / CGFloat(max(1, count))
+            let dx = cos(angle), dy = sin(angle)
+            let side = abs(dx) < 0.25 ? 0 : dx > 0 ? 1 : -1
+            let out = radius + mark / 2 + (side == 0 ? 12 : 6)
+            return Spot(at: CGPoint(x: centre.x + dx * radius, y: centre.y + dy * radius),
+                        name: CGPoint(x: centre.x + dx * out, y: centre.y + dy * out), side: side)
+        }
+    }
+
+    /// The bend of a line between two of them: in towards the middle, so
+    /// neighbours do not lie along the rim. PURE.
+    static func bend(_ a: CGPoint, _ b: CGPoint, centre: CGPoint, pull: CGFloat = 0.55) -> CGPoint {
+        let middle = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        return CGPoint(x: middle.x + (centre.x - middle.x) * pull, y: middle.y + (centre.y - middle.y) * pull)
+    }
+}
+
+/// The shape of a route, small enough to be a picture of it: north up, true to
+/// its own proportions, in a square of one. PURE.
+enum RouteShape {
+    static func points(_ track: [(lat: Double, lon: Double)], most: Int = 140) -> [CGPoint] {
+        guard track.count > 1 else { return [] }
+        let step = max(1, track.count / most)
+        var kept = track.enumerated().filter { $0.offset % step == 0 }.map(\.element)
+        if let last = track.last { kept.append(last) }
+        let lats = kept.map(\.lat), lons = kept.map(\.lon)
+        guard let south = lats.min(), let north = lats.max(), let west = lons.min(), let east = lons.max() else { return [] }
+        // A degree of longitude is shorter the further from the equator.
+        let squash = cos((south + north) / 2 * .pi / 180)
+        let wide = (east - west) * squash, tall = north - south
+        let side = max(wide, tall)
+        // Round and round one spot is not a shape.
+        guard side > 0.0002 else { return [] }
+        return kept.map { point in
+            CGPoint(x: 0.5 + ((point.lon - (west + east) / 2) * squash) / side, y: 0.5 - (point.lat - (south + north) / 2) / side)
+        }
+    }
+}

@@ -528,6 +528,7 @@ final class SiteClient {
         LandgrabStore.shared.reset()
         CaptureStore.shared.reset()
         MorningReportStore.shared.reset()
+        ReadShelf.shared.clear()
         Task {
             await JourneyLive.shared.endAll()
             await retryPendingRevocations()

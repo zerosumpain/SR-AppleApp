@@ -474,6 +474,8 @@ enum HealthRoute: Hashable {
     case insights
     // Overnight vitals, the Watch beside the WHOOP strap — the fifth area.
     case sleep
+    /// One measure all the way through, by its key: "recovery", "hrv", "rhr"…
+    case measure(String)
     // /health's deeper sections, each pushed from Insights.
     case instruments
     case forecast

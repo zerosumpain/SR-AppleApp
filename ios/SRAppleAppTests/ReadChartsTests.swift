@@ -1,0 +1,289 @@
+import XCTest
+@testable import SRAppleApp
+
+/// The health pages behind the front one: what the site sends, and the
+/// pictures worked out from it. Every figure here is made up.
+final class ReadChartsTests: XCTestCase {
+    // MARK: - What the site sends
+
+    private func decode<T: Decodable>(_ json: String) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    /// `count` days to `last`, with whatever else a test needs.
+    private func measure(_ values: [Double?], from: String = "2026-01-01", mean: [Double?]? = nil, low: Double? = nil, high: Double? = nil,
+                         format: String = "percent", fromZero: Bool = false, extra: String = "") throws -> MeasureRead {
+        func list(_ all: [Double?]) -> String { "[" + all.map { $0.map { "\($0)" } ?? "null" }.joined(separator: ",") + "]" }
+        let same = { (v: Double?) in list(values.map { _ in v }) }
+        return try decode("""
+        {"key":"recovery","label":"Recovery","format":"\(format)","fromZero":\(fromZero),"higherIsBetter":true,
+         "lead":[{"text":"Recovery has averaged ","weight":"plain"},{"text":"53%","weight":"strong"},{"text":" this week.","weight":"plain"}],
+         "days":{"from":"\(from)","values":\(list(values)),"mean":\(list(mean ?? values)),"low":\(same(low)),"high":\(same(high))},
+         "lately":[{"key":"latest","title":"This morning","detail":"9 below your normal","figure":"45%","tone":"none","trend":null},
+                   {"key":"week","title":"The last seven days","detail":"Level with the four weeks before","figure":"53%","tone":"watch",
+                    "trend":{"kind":"days","values":[1,2,3]}}]\(extra)}
+        """)
+    }
+
+    func testAPageDecodesWithMostOfItMissing() throws {
+        let read = try measure([50, nil, 52])
+        XCTAssertEqual(LineSentence(read.lead).spoken, "Recovery has averaged 53% this week.")
+        XCTAssertEqual(read.days.values, [50, nil, 52])
+        XCTAssertEqual(read.lately.map(\.tone), [.plain, .watch])
+        XCTAssertEqual(read.lately[1].line, .days([1, 2, 3]))
+        XCTAssertNil(read.lately[0].line)
+        XCTAssertEqual(read.lately[0].spoken, "This morning, 45%. 9 below your normal")
+        XCTAssertTrue(read.links.isEmpty)
+        XCTAssertNil(read.ahead)
+        XCTAssertNil(read.about)
+    }
+
+    func testAPartInAShapeThisBuildHasNotMetIsLeftOut() throws {
+        let read = try measure([50, 51], extra: #","months":"later","links":[{"key":7}],"normal":3,"format":"furlongs""#)
+        XCTAssertTrue(read.months.isEmpty)
+        XCTAssertTrue(read.links.isEmpty)
+        XCTAssertNil(read.normal)
+        let format: [ReadFormat] = try decode(#"["furlongs","hours"]"#)
+        XCTAssertEqual(format, [.number, .hours])
+    }
+
+    func testAShortAverageIsNotDrawnOnTheWrongDays() throws {
+        let read: MeasureRead = try decode(#"{"key":"rhr","label":"Resting heart rate","days":{"from":"2026-01-01","values":[50,51,52],"mean":[50],"low":[],"high":[60,60,60]}}"#)
+        XCTAssertEqual(read.days.mean, [nil, nil, nil])
+        XCTAssertEqual(read.days.high, [60, 60, 60])
+    }
+
+    func testAnEdgeOfTheWebNeedsBothItsEnds() throws {
+        let read: MeasuresRead = try decode("""
+        {"nodes":[{"key":"sleep","label":"Sleep","opens":"sleep"},{"key":"bed","label":"Bedtime","opens":null}],
+         "links":[{"from":"bed","to":"sleep","strength":"strong","rises":false,"detail":"","figure":""},
+                  {"from":"bed","to":"moon","strength":"strong","rises":false,"detail":"","figure":""}],"tried":9}
+        """)
+        XCTAssertEqual(read.links.map(\.id), ["bed|sleep"])
+        XCTAssertEqual(read.tried, 9)
+    }
+
+    // MARK: - Words
+
+    func testAValueIsWrittenAsTheSiteWritesIt() {
+        XCTAssertEqual(ReadWords.figure(52.6, .percent), "53%")
+        XCTAssertEqual(ReadWords.figure(7.4, .hours), "7h 24m")
+        XCTAssertEqual(ReadWords.figure(45, .minutes), "45m")
+        XCTAssertEqual(ReadWords.figure(-1.4, .clock), "22:36")
+        XCTAssertEqual(ReadWords.figure(8240.4, .steps), "8,240")
+        XCTAssertEqual(ReadWords.figure(331, .pace), "5:31 /km")
+        XCTAssertEqual(ReadWords.figure(3871, .duration), "1:04:31")
+        XCTAssertEqual(ReadWords.figure(1409.6, .km), "1,410 km")
+        XCTAssertEqual(ReadWords.figure(9.42, .km), "9.4 km")
+        XCTAssertEqual(ReadWords.figure(-3, .degrees), "−3°")
+        XCTAssertEqual(ReadWords.figure(.nan, .bpm), "—")
+        XCTAssertEqual(ReadWords.tick(10_000, .steps), "10k")
+        XCTAssertEqual(ReadWords.tick(7500, .steps), "7.5k")
+        XCTAssertEqual(ReadWords.tick(60, .bpm), "60")
+        XCTAssertEqual(ReadWords.tick(6, .hours), "6h")
+    }
+
+    func testADayIsADayInAnyZone() {
+        for iso in ["1969-12-31", "1970-01-01", "2000-02-29", "2024-12-31", "2026-03-01", "2100-02-28"] {
+            let day = ReadWords.Day(iso)!
+            XCTAssertEqual(ReadWords.Day(number: day.number), day, iso)
+        }
+        XCTAssertEqual(ReadWords.Day("1970-01-01")?.number, 0)
+        XCTAssertEqual(ReadWords.Day("2026-12-23T09:00:00Z")?.number, 20_810)
+        XCTAssertEqual(ReadWords.short(ReadWords.Day("2026-12-23")!), "Wed 23 Dec")
+        XCTAssertEqual(ReadWords.month("2026-12"), "December 2026")
+        XCTAssertNil(ReadWords.Day("yesterday"))
+    }
+
+    // MARK: - Scales
+
+    func testAScaleIsRoundNumbersWithAirRoundThem() {
+        let scale = ReadScale([12, 93], format: .percent)
+        XCTAssertLessThan(scale.floor, 12)
+        XCTAssertGreaterThan(scale.top, 93)
+        XCTAssertLessThanOrEqual(scale.top, 100)
+        XCTAssertEqual(scale.ticks, [25, 50, 75])
+        XCTAssertTrue((2...5).contains(scale.ticks.count), "\(scale.ticks)")
+        XCTAssertTrue(scale.ticks.allSatisfy { $0 > scale.floor && $0 < scale.top })
+    }
+
+    func testAnAverageNeverStartsAtNoughtAndATotalAlwaysDoes() {
+        XCTAssertGreaterThan(ReadScale([48, 61], format: .bpm).floor, 40)
+        XCTAssertEqual(ReadScale([4000, 12_000], format: .steps, fromZero: true).floor, 0)
+        let hours = ReadScale([3.1, 8.9], format: .hours)
+        XCTAssertTrue(hours.ticks.allSatisfy { ($0 * 4).truncatingRemainder(dividingBy: 1) == 0 })
+        XCTAssertEqual(ReadScale([8, 8, 8], format: .hours).up(8), 0.5, accuracy: 0.01)
+        XCTAssertTrue(ReadScale([5, 9], format: .number, level: 0).floor < 0)
+    }
+
+    func testAScaleOfNothingIsStillAScale() {
+        let scale = ReadScale([], format: .percent)
+        XCTAssertGreaterThan(scale.top, scale.floor)
+        XCTAssertTrue(ReadScale([.infinity, 4, 6], format: .number).top < 100)
+    }
+
+    // MARK: - A measure over its days
+
+    func testAFortnightIsTheDaysAndAQuarterIsTheWeeks() throws {
+        let values: [Double?] = (0..<200).map { Double(40 + $0 % 7) }
+        let read = try measure(values, mean: values.map { _ in 43 }, low: 40, high: 46)
+        let near = MeasureChart(read, span: .fortnight)
+        XCTAssertEqual(near.line.count, 14)
+        XCTAssertEqual(near.last?.day, 199)
+        XCTAssertTrue(near.days.isEmpty)
+        XCTAssertEqual(near.across(near.to), 1)
+        let far = MeasureChart(read, span: .quarter)
+        XCTAssertEqual(Set(far.line.map(\.value)), [43])
+        XCTAssertEqual(far.days.count, 91)
+        XCTAssertEqual(far.band.count, 91)
+        XCTAssertTrue(MeasureChart(read, span: .year).days.isEmpty)
+        XCTAssertEqual(MeasureChart(read, span: .year).from, 0)
+    }
+
+    func testDaysNobodyMeasuredAreAGap() throws {
+        let read = try measure([50, 51, nil, 52, nil, nil, 53, 54])
+        let chart = MeasureChart(read, span: .fortnight)
+        // One missed day is stepped over; two are a gap.
+        XCTAssertEqual(chart.line.map(\.run), [0, 0, 0, 1, 1])
+        XCTAssertEqual(chart.nearest(4.4)?.day, 3)
+        XCTAssertEqual(chart.nearest(99)?.day, 7)
+    }
+
+    func testTheRightHandEndIsLeftForTheLine() throws {
+        let read = try measure((0..<400).map { _ in 50 })
+        for span in MeasureChart.Span.allCases {
+            let chart = MeasureChart(read, span: span)
+            XCTAssertFalse(chart.dates.isEmpty, span.rawValue)
+            XCTAssertTrue(chart.dates.allSatisfy { chart.across($0.day) <= 0.87 }, span.rawValue)
+        }
+        XCTAssertEqual(MeasureChart(read, span: .year).dates.map(\.text), ["Apr", "Jul", "Oct"])
+    }
+
+    func testWhatIsWrittenOverAChart() throws {
+        let read = try measure((0..<100).map { Double(40 + $0 % 5) }, mean: (0..<100).map { _ in 42 }, low: 38, high: 47)
+        let near = MeasureChart(read, span: .fortnight)
+        XCTAssertEqual(near.reading(nil), .init(figure: "44%", when: "This morning", note: "9 below your normal"))
+        XCTAssertEqual(near.reading(near.line.last), .init(figure: "44%", when: "Fri 10 Apr", note: "Normal then was 38% to 47%"))
+        let far = MeasureChart(read, span: .quarter)
+        XCTAssertEqual(far.reading(nil)?.when, "The last seven days")
+        XCTAssertEqual(far.reading(far.line.last), .init(figure: "42%", when: "The week to Fri 10 Apr", note: "44% on the day itself"))
+    }
+
+    func testOnlyStretchesWithEnoughInThem() throws {
+        XCTAssertEqual(MeasureChart.spans(try measure((0..<10).map { _ in 50 })), [.fortnight])
+        XCTAssertEqual(MeasureChart.spans(try measure((0..<365).map { _ in 50 })), [.fortnight, .quarter, .year])
+        // Read every nine days or so.
+        XCTAssertEqual(MeasureChart.spans(try measure((0..<180).map { $0 % 9 == 0 ? 41 : nil })), [.quarter, .year])
+        XCTAssertEqual(MeasureChart.spans(try measure([])), [])
+        XCTAssertNil(MeasureChart(try measure([]), span: .fortnight).last)
+    }
+
+    // MARK: - Ahead
+
+    func testWhatIsAheadStartsFromWhatWas() throws {
+        let ahead: ReadAhead = try decode("""
+        {"points":[{"date":"2026-12-23","value":50,"low":50,"high":50},{"date":"2026-12-30","value":52,"low":44,"high":60},
+                   {"date":"2027-01-06","value":53,"low":43,"high":62}],"stops":[],"record":"","method":""}
+        """)
+        let chart = AheadChart(ahead, mean: (0..<200).map { _ in 50 }, format: .percent, fromZero: false)
+        XCTAssertEqual(chart?.ahead.map(\.day), [0, 7, 14])
+        XCTAssertEqual(chart?.behind.last?.day, 0)
+        XCTAssertEqual(chart?.from, -56)
+        XCTAssertEqual(chart?.to, 14)
+        XCTAssertLessThan(chart?.scale.floor ?? 99, 43)
+        let nothing: ReadAhead = try decode(#"{"points":[]}"#)
+        XCTAssertNil(AheadChart(nothing, mean: [], format: .percent, fromZero: false))
+    }
+
+    // MARK: - Columns
+
+    func testAMonthOfThreeDaysIsAGap() {
+        let columns = ReadColumns.months([.init(month: "2026-10", value: 60, days: 31), .init(month: "2026-11", value: 40, days: 30),
+                                          .init(month: "2026-12", value: 99, days: 3)], format: .percent, fromZero: false)
+        XCTAssertEqual(columns.columns.map(\.value), [60, 40, nil])
+        XCTAssertEqual(columns.columns.map(\.label), ["O", "N", "D"])
+        XCTAssertEqual(columns.ends, ["2026-10", "2026-11"])
+        XCTAssertTrue(columns.columns[2].lit)
+        XCTAssertEqual(columns.spoken, "October 2026, 60%. November 2026, 40%")
+        XCTAssertTrue(columns.drawable)
+        XCTAssertTrue(ReadColumns([.init(id: "a", label: "a", name: "a", value: 5), .init(id: "b", label: "b", name: "b", value: 5)],
+                                  format: .count, fromZero: true).ends.isEmpty)
+    }
+
+    // MARK: - Two measures
+
+    func testOneStrangeDayDoesNotSquashTheRest() throws {
+        let points = (0..<200).map { "[\(6 + Double($0 % 20) / 10),\(Double($0 % 9) - 4)]" } + ["[40,0]"]
+        let third = #"{"label":"","value":2,"figure":"","days":67}"#
+        let link: ReadLink = try decode("""
+        {"key":"slept","title":"Hours asleep","strength":"clear","rises":true,"points":[\(points.joined(separator: ","))],
+         "thirds":[\(third),\(third),\(third)],"x":{"label":"Asleep","format":"hours"},"y":{"label":"","format":"percent"}}
+        """)
+        let chart = ReadScatter(link)
+        XCTAssertEqual(chart.outside, 1)
+        XCTAssertEqual(chart.note, "1 day falls outside the picture.")
+        XCTAssertLessThan(chart.x.top, 10)
+        XCTAssertTrue(chart.y.ticks.contains(0), "\(chart.y.ticks)")
+        XCTAssertEqual(chart.steps.count, 3)
+        XCTAssertEqual(chart.steps[0].to, chart.steps[1].from, accuracy: 0.2)
+        XCTAssertLessThanOrEqual(chart.steps[2].to, chart.x.top)
+        XCTAssertEqual(link.strength, .clear)
+    }
+
+    // MARK: - A year
+
+    private func year(_ label: String, days: Int, ahead: Bool = true) throws -> TrainingRead.Year {
+        let now = (0..<days).map { "\($0 * 3)" }.joined(separator: ","), last = (0..<365).map { "\($0 * 4)" }.joined(separator: ",")
+        return try decode("""
+        {"label":"\(label)","lastLabel":"\(Int(label)! - 1)","days":[\(now)],"last":[\(last)],"figure":"",
+         "against":null,"ahead":\(ahead ? #"{"value":1200,"low":1100,"high":1500,"detail":""}"# : "null")}
+        """)
+    }
+
+    func testAYearClimbsFromNoughtToToday() throws {
+        let chart = YearChart(try year("2026", days: 100))
+        XCTAssertEqual(chart.scale.floor, 0)
+        XCTAssertGreaterThanOrEqual(chart.scale.top, 1500)
+        XCTAssertEqual(chart.today, .init(day: 99, value: 297))
+        XCTAssertEqual(chart.across, 99.0 / 364, accuracy: 0.0001)
+        XCTAssertEqual(chart.length, 365)
+        XCTAssertEqual(YearChart(try year("2028", days: 10)).length, 366)
+        // April's letter is where the line comes down.
+        XCTAssertEqual(chart.letters.map(\.text).joined(), "JFMMJJASOND")
+    }
+
+    func testAFingerOnAYearReadsBothOfThem() throws {
+        let read = try year("2026", days: 100), chart = YearChart(read)
+        XCTAssertEqual(chart.reading(50, read), .init(figure: "150 km", when: "20 Feb", note: "200 km by then in 2025"))
+        XCTAssertEqual(chart.reading(200, read), .init(figure: "800 km", when: "20 Jul 2025"))
+        XCTAssertEqual(chart.reading(9999, read)?.figure, "1,456 km")
+    }
+
+    // MARK: - The web, and a route
+
+    func testTheWebHasOneAtTheFootForTheLineToLeaveFrom() {
+        let size = CGSize(width: 300, height: 260)
+        for count in 1...10 {
+            let spots = WebLayout.spots(count, in: size, radius: 90, mark: 30)
+            XCTAssertEqual(spots.count, count)
+            XCTAssertEqual(spots[0].at.x, 150, accuracy: 0.01)
+            XCTAssertEqual(spots[0].at.y, 220, accuracy: 0.01)
+            XCTAssertTrue(spots.allSatisfy { $0.at.y <= spots[0].at.y + 0.01 })
+            for spot in spots where spot.side != 0 { XCTAssertEqual(spot.name.x > spot.at.x, spot.side > 0) }
+        }
+        let bend = WebLayout.bend(CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), centre: CGPoint(x: 50, y: 100), pull: 0.5)
+        XCTAssertEqual(bend, CGPoint(x: 50, y: 50))
+    }
+
+    func testARouteKeepsItsProportions() {
+        // Twice as far north as it goes east, at sixty degrees north, where a
+        // degree of longitude is half of one of latitude.
+        let shape = RouteShape.points([(60, 10), (60.02, 10), (60.02, 10.02)])
+        XCTAssertEqual(shape.map(\.y).max()! - shape.map(\.y).min()!, 1, accuracy: 0.001)
+        XCTAssertEqual(shape.map(\.x).max()! - shape.map(\.x).min()!, 0.5, accuracy: 0.01)
+        XCTAssertLessThan(shape.last!.y, shape.first!.y)
+        XCTAssertTrue(RouteShape.points([(51, 0), (51, 0), (51, 0)]).isEmpty)
+        XCTAssertTrue(RouteShape.points([(51, 0)]).isEmpty)
+        XCTAssertLessThanOrEqual(RouteShape.points((0..<5000).map { (51 + Double($0) / 1e4, 0.1) }).count, 145)
+    }
+}

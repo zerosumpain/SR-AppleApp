@@ -103,8 +103,9 @@ struct HealthScreen: View {
                     .accessibilityLabel("Health settings")
             }
         }
-        .navigationDestination(for: HealthFigure.self) { FigureDetail(figure: $0) }
-        .navigationDestination(for: HealthFigureRef.self) { HealthFigureByKey(ref: $0, store: store) }
+        .navigationDestination(for: HealthFigure.self) { MeasureScreen(key: $0.key) }
+        .navigationDestination(for: HealthFigureRef.self) { MeasureScreen(key: $0.today.key) }
+        .navigationDestination(for: ReadLinkRef.self) { ReadLinkScreen(ref: $0) }
         // Every trails screen is pushed by value onto THIS stack, so an activity
         // can open a segment that opens another activity, and each is one swipe
         // back. Registered once, here, at the root.
@@ -121,6 +122,7 @@ struct HealthScreen: View {
             case .offlineMaps: OfflineMapsScreen()
             case .insights: HealthInsightsScreen(hub: hub, noticed: noticed)
             case .sleep: SleepAnalyticsScreen(hub: hub)
+            case .measure(let key): MeasureScreen(key: key)
             case .instruments: if let h = hub.hub { InstrumentsScreen(hub: h) }
             case .forecast: if let h = hub.hub { ForecastScreen(hub: h) }
             case .forecastDetail(let key): if let h = hub.hub { ForecastScreen(hub: h, focus: key) }
