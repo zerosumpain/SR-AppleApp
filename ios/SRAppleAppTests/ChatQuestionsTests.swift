@@ -418,6 +418,40 @@ final class ChatQuestionsTests: XCTestCase {
         XCTAssertEqual(shown, ["a"])
     }
 
+    /// The app comes back to the front while a message is still on its way.
+    func testComingBackWhileAMessageGoesLeavesTheOldTurnAlone() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.takes = 1
+        async let sent: Void = store.send("Never mind")
+        await until("the message to be on its way") { store.sending }
+        store.resume()
+        await store.rejoin()
+        await sent
+        await until("the next turn to start") { site.turns == 2 && store.messages.last?.content == "Right then." }
+        XCTAssertNil(store.message)
+        XCTAssertEqual(store.messages.map(\.content), ["Put these in my calendar", "Right then.", "Never mind", "Right then."])
+        site.finish()
+        await finished()
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// A message from the desk ends the turn the phone is following. What the
+    /// next one asks is asked here too.
+    func testATurnThatEndsForTheDesksMessageGivesWayToIt() async {
+        site.presence = true
+        site.confirm(id("a"))
+        store.startPresence()
+        await open()
+        await up("a")
+        site.next()
+        site.confirm(id("b"))
+        await refuse("b")
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+
     /// The desk goes on with the thread before the phone has read back what
     /// the last turn saved.
     func testAnAnswerStaysOnScreenWhileTheNextTurnRuns() async {

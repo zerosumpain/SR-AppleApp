@@ -419,7 +419,13 @@ final class ChatStore: ObservableObject {
     private func start(_ request: TurnRequest, attachments: [ChatAttachment],
                        pendingSince: Date? = nil, freshRetries: Int = 0) async {
         let attemptedAt = Date()
+        // Whatever turn was waiting here is over once this is taken. Coming
+        // back to the app while it is still on its way must not pick up that
+        // one again.
         letGo()
+        jobId = nil
+        behind = []
+        dropHeld()
         sending = true
         clearCards()
         moves += 1
@@ -1111,6 +1117,10 @@ final class ChatStore: ObservableObject {
 
         case "error":
             finish(with: frame.json["message"] as? String ?? "That turn failed.")
+            // Another message may have taken its place, sent at the desk or
+            // from another phone. Nothing else will say so: that turn began,
+            // and asked what it asks, while this one was still up.
+            Task { await rejoin() }
             return .finished
 
         default:
