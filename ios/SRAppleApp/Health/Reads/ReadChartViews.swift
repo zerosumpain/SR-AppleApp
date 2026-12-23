@@ -764,10 +764,10 @@ struct YearChartView: View {
                 .foregroundStyle(SR.inkMuted)
                 .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
-        if let named = chart.last.first(where: { $0.day >= chart.length * 2 / 5 }) {
-            PointMark(x: .value("Day", Double(named.day)), y: .value("Kilometres", named.value))
+        if let named = chart.named {
+            PointMark(x: .value("Day", Double(named.dot.day)), y: .value("Kilometres", named.dot.value))
                 .symbolSize(0)
-                .annotation(position: .topLeading, spacing: 2) {
+                .annotation(position: named.under ? .bottomTrailing : .topLeading, spacing: 2) {
                     Text(year.lastLabel)
                         .font(SR.mono(11))
                         .foregroundStyle(SR.inkMuted)

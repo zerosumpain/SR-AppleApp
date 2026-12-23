@@ -315,8 +315,8 @@ final class ReadChartsTests: XCTestCase {
 
     // MARK: - A year
 
-    private func year(_ label: String, days: Int, ahead: Bool = true) throws -> TrainingRead.Year {
-        let now = (0..<days).map { "\($0 * 3)" }.joined(separator: ","), last = (0..<365).map { "\($0 * 4)" }.joined(separator: ",")
+    private func year(_ label: String, days: Int, ahead: Bool = true, daily: Int = 3) throws -> TrainingRead.Year {
+        let now = (0..<days).map { "\($0 * daily)" }.joined(separator: ","), last = (0..<365).map { "\($0 * 4)" }.joined(separator: ",")
         return try decode("""
         {"label":"\(label)","lastLabel":"\(Int(label)! - 1)","days":[\(now)],"last":[\(last)],"figure":"",
          "against":null,"ahead":\(ahead ? #"{"value":1200,"low":1100,"high":1500,"detail":""}"# : "null")}
@@ -333,6 +333,23 @@ final class ReadChartsTests: XCTestCase {
         XCTAssertEqual(YearChart(try year("2028", days: 10)).length, 366)
         // April's letter is where the line comes down.
         XCTAssertEqual(chart.letters.map(\.text).joined(), "JFMMJJASOND")
+    }
+
+    func testLastYearsNameIsOnTheSideThisYearIsNot() throws {
+        let behind = try XCTUnwrap(YearChart(try year("2026", days: 300)).named)
+        XCTAssertEqual(behind.dot.day, 147)
+        XCTAssertFalse(behind.under)
+        let before = try XCTUnwrap(YearChart(try year("2026", days: 300, daily: 5)).named)
+        XCTAssertEqual(before.dot.day, 147)
+        XCTAssertTrue(before.under)
+        // Under the line and just left of today, the page's line would come
+        // down through it.
+        let close = try XCTUnwrap(YearChart(try year("2026", days: 160, daily: 5)).named)
+        XCTAssertEqual(close.dot.day, 240)
+        // Not there yet: by where it is heading, 1,200 km by the end of it.
+        XCTAssertFalse(try XCTUnwrap(YearChart(try year("2026", days: 40)).named).under)
+        XCTAssertTrue(try XCTUnwrap(YearChart(try year("2026", days: 100, daily: 9)).named).under)
+        XCTAssertFalse(try XCTUnwrap(YearChart(try year("2026", days: 100, ahead: false, daily: 9)).named).under)
     }
 
     func testAFingerOnAYearReadsBothOfThem() throws {

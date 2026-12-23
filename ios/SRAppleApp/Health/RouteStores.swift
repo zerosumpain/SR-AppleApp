@@ -189,7 +189,9 @@ final class RoutePlanner: ObservableObject {
             guard asked == sport else { return }
             distanceKm = max(0.5, (s.distanceM / 100).rounded() / 10)
             suggestedKm = distanceKm
-            suggestion = s.rationale.first
+            // All of them: the first is the distance it began from, and the
+            // rest are why it is asking for another.
+            suggestion = s.rationale.joined(separator: " ")
         } catch {
             if asked == sport { suggestion = nil }
         }

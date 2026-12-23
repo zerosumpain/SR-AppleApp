@@ -82,6 +82,18 @@ final class RouteTests: XCTestCase {
         XCTAssertTrue(planner.steady)
         XCTAssertNil(planner.plan)
     }
+
+    func testTheDemoAsksForADistanceItsOwnLogBearsOut() throws {
+        func asked(_ sport: String) throws -> RouteSuggestion {
+            try decode(SRDemoFixtures.routesRoute(method: "GET", parts: ["api", "native", "health", "routes", "plan"], query: ["sport": sport], body: nil))
+        }
+        let walk = try asked("walk")
+        let own = SRDemoFixtures.allActivities.filter { $0.type == "walk" && !$0.captured && $0.minutesAgo < 56 * 1440 }.compactMap(\.distanceM)
+        XCTAssertGreaterThan(own.count, 3)
+        XCTAssertTrue(((own.min() ?? 0)...(own.max() ?? 0)).contains(walk.distanceM))
+        XCTAssertEqual(walk.rationale, ["Typical recent walk over \(own.count) outings: \(String(format: "%.1f", walk.distanceM / 1000)) km."])
+        XCTAssertEqual(try asked("hike").distanceM, 8000)
+    }
 }
 
 /// The live walk contract (SR-Main `route-session.viewOf`), from the demo's answers.

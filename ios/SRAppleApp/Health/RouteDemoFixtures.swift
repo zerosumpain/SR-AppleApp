@@ -18,7 +18,7 @@ extension SRDemoFixtures {
         case ("POST", nil):
             return "{\"id\": \(s(demoRouteId))}"
         case ("GET", "plan"?):
-            return #"{"configured": true, "distanceM": 8000, "source": "training-load", "rationale": ["About your usual walk over the last eight weeks."]}"#
+            return suggested(query["sport"] ?? "walk")
         case ("POST", "plan"?):
             return routePlan(body: body)
         case ("POST", "interpret"?):
@@ -33,6 +33,19 @@ extension SRDemoFixtures {
         default:
             return nil
         }
+    }
+
+    /// As the site has it: the middle of the last eight weeks of the sport on
+    /// the demo's own list, or a plain default where there are too few.
+    private static func suggested(_ sport: String) -> String {
+        let own = allActivities.filter { $0.type == sport && !$0.captured && $0.minutesAgo < 56 * 1440 }.compactMap(\.distanceM).sorted()
+        guard own.count >= 3 else {
+            let why = "No recent \(sport) history, so the target is the default 8 km."
+            return "{\"configured\": true, \"distanceM\": 8000, \"source\": \"default\", \"rationale\": [\(s(why))]}"
+        }
+        let middle = (own[(own.count - 1) / 2] + own[own.count / 2]) / 2
+        let why = "Typical recent \(sport) over \(own.count) outings: \(String(format: "%.1f", middle / 1000)) km."
+        return "{\"configured\": true, \"distanceM\": \(n(middle.rounded())), \"source\": \"training-load\", \"rationale\": [\(s(why))]}"
     }
 
     /// A loop round the park's centre with a gentle, invented profile.

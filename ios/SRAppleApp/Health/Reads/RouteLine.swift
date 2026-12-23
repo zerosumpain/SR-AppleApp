@@ -228,15 +228,15 @@ enum RouteLine {
 
     // MARK: - The week it would make
 
-    /// What it would bring the last seven days to, beside a usual week and the
-    /// last that came to as much.
+    /// What it would bring the last seven days to, beside what the sport has
+    /// averaged and the last week that came to as much.
     static func week(_ route: Route, _ log: Log) -> ReadStop? {
         let own = log.of(route.sport), some = plural(route.sport), weeks = 8, span = 7 * (weeks + 1)
         func metres(_ days: Range<Int>) -> Double { own.filter { days.contains(log.ago($0)) }.reduce(0) { $0 + $1.metres } }
         guard log.covers(span), own.filter({ (7..<span).contains(log.ago($0)) }).count >= few else { return nil }
-        let now = metres(0..<7), usual = metres(7..<span) / Double(weeks), with = now + route.metres
+        let now = metres(0..<7), each = metres(7..<span) / Double(weeks), with = now + route.metres
         var detail = now > 0 ? "On top of \(total(now)) of \(some) in the last seven days" : "With no \(some) in the last seven days"
-        detail += ". A usual week lately has been \(total(usual))"
+        detail += ". Your \(some) have averaged \(total(each)) a week lately"
         let oldest = own.map { log.ago($0) }.max() ?? 0
         if let end = (7...max(7, oldest)).first(where: { metres($0..<($0 + 7)) >= with }) {
             detail += ", and you last did as much in the week to \(ReadWords.dayMonth(.init(number: log.today.number - end)))"
@@ -739,7 +739,10 @@ struct RouteWay: Equatable {
     /// The whole kilometre with the most climb in it, counted from one.
     var steepest: (number: Int, up: Double)? {
         guard !level, far >= 2 else { return nil }
-        let each = (1...Int(far)).map { (number: $0, up: up(by: Double($0)) - up(by: Double($0 - 1))) }
+        let each: [(number: Int, up: Double)] = (1...Int(far)).map { km in
+            let top = Double(km)
+            return (km, up(by: top) - up(by: top - 1))
+        }
         return each.max { $0.up < $1.up }.flatMap { $0.up >= 10 ? $0 : nil }
     }
 

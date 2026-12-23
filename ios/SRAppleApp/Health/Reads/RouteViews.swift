@@ -86,7 +86,9 @@ struct RouteSaid: View {
     private var drawn: SRStop {
         var drawn = stop.drawn(hue, symbol: symbol)
         drawn.detailLines = 12
-        drawn.long = true
+        // Under a figure they have the width of the page. A small chart is as
+        // tall as they are, and under that they would be a gap away.
+        drawn.long = stop.trend == nil
         return drawn
     }
 }

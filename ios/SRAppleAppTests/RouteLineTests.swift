@@ -163,20 +163,20 @@ final class RouteLineTests: XCTestCase {
         let weeks = (1...60).map { walk($0 * 3, 4, 48) }
         let stop = try XCTUnwrap(RouteLine.week(loop, log(weeks)))
         XCTAssertEqual(stop.figure, "16.0 km")
-        XCTAssertEqual(stop.detail, "On top of 8.0 km of walks in the last seven days. A usual week lately has been 9.0 km, and nothing since June has come to as much")
+        XCTAssertEqual(stop.detail, "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, and nothing since June has come to as much")
         let once = log(weeks + [walk(80, 9, 110)])
         XCTAssertEqual(RouteLine.week(loop, once)?.detail,
-                       "On top of 8.0 km of walks in the last seven days. A usual week lately has been 9.0 km, and you last did as much in the week to 10 Oct")
+                       "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, and you last did as much in the week to 10 Oct")
         XCTAssertEqual(RouteLine.week(loop, log(weeks, whole: true))?.detail,
-                       "On top of 8.0 km of walks in the last seven days. A usual week lately has been 9.0 km, so this would be your biggest yet")
+                       "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, so this would be your biggest yet")
     }
 
     func testAWeekWithNoneInItAndAWeekThereIsTooLittleToSayAbout() throws {
         let rested = log((3...60).map { walk($0 * 3, 4, 48) })
         XCTAssertEqual(RouteLine.week(.init(metres: 4000), rested)?.figure, "4.0 km")
-        XCTAssertTrue(try XCTUnwrap(RouteLine.week(.init(metres: 4000), rested)?.detail).hasPrefix("With no walks in the last seven days. A usual week lately has been"))
+        XCTAssertTrue(try XCTUnwrap(RouteLine.week(.init(metres: 4000), rested)?.detail).hasPrefix("With no walks in the last seven days. Your walks have averaged"))
         XCTAssertNil(RouteLine.week(loop, log((1...10).map { walk($0 * 3, 4, 48) })), "the log does not go back two months")
-        XCTAssertNil(RouteLine.week(loop, log([walk(1, 4, 48), walk(90, 4, 48)])), "nothing in those two months to call usual")
+        XCTAssertNil(RouteLine.week(loop, log([walk(1, 4, 48), walk(90, 4, 48)])), "nothing in those two months to average")
     }
 
     // MARK: - The light
@@ -345,9 +345,13 @@ final class RouteLineTests: XCTestCase {
     }
 
     func testWhyThatFar() {
-        let words = "About your usual walk over the last eight weeks."
-        XCTAssertEqual(RouteLine.suggested(words, km: 8, asked: 8), "About your usual walk over the last eight weeks")
-        XCTAssertEqual(RouteLine.suggested(words, km: 8, asked: 12), "8 km was suggested. About your usual walk over the last eight weeks")
+        let words = "Typical recent walk over 12 outings: 8.0 km."
+        XCTAssertEqual(RouteLine.suggested(words, km: 8, asked: 8), "Typical recent walk over 12 outings: 8.0 km")
+        XCTAssertEqual(RouteLine.suggested(words, km: 8, asked: 12), "8 km was suggested. Typical recent walk over 12 outings: 8.0 km")
+        // Why it is asking for less than that is in what follows it.
+        XCTAssertEqual(RouteLine.suggested(words + " Readiness is 35 \u{2014} keeping it shorter.", km: 6.8, asked: 6.8),
+                       "Typical recent walk over 12 outings: 8.0 km. Readiness is 35, keeping it shorter")
+        XCTAssertNil(RouteLine.suggested("", km: 8, asked: 8))
         XCTAssertNil(RouteLine.suggested(nil, km: 8, asked: 8))
         XCTAssertNil(RouteLine.suggested(words, km: nil, asked: 8))
         // The site joins its reasons with a dash.
@@ -389,9 +393,9 @@ final class RouteLineTests: XCTestCase {
     }
 
     func testHowFarSaysWhyAndWhereThatSits() {
-        let words = "About your usual walk over the last eight weeks."
+        let words = "Typical recent walk over 12 outings: 4.5 km."
         XCTAssertEqual(RouteLine.asked(.init(km: 4.5), steady, words: words, suggested: 4.5),
-                       "About your usual walk over the last eight weeks. Further than 12 of your last 24 walks")
+                       "Typical recent walk over 12 outings: 4.5 km. Further than 12 of your last 24 walks")
         XCTAssertEqual(RouteLine.asked(.init(km: 8), steady, words: nil, suggested: nil), "Further than any of your last 24 walks")
         XCTAssertNil(RouteLine.asked(.init(km: 8), log([]), words: nil, suggested: nil))
     }

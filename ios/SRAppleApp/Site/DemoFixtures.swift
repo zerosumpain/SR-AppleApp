@@ -799,8 +799,11 @@ enum SRDemoFixtures {
         if let label = a.highlightLabel, let detail = a.highlightDetail {
             highlights.append("{\"label\": \(s(label)), \"detail\": \(s(detail))}")
         }
-        if splits.count >= 4 {
-            highlights.append("{\"label\": \"Fastest km\", \"detail\": \"Kilometre 4, a touch under target\"}")
+        // The site has something for every one that was recorded.
+        if highlights.isEmpty, !a.captured {
+            let far = String(format: "%.1f", distance / 1000), took = ReadWords.figure(a.durationS, .duration)
+            let words = "\(far) km of \(a.type) in \(took)"
+            highlights.append("{\"label\": \"On the board\", \"detail\": \(s(words))}")
         }
 
         let physio = a.avgHR == nil ? "null" : """
@@ -1504,7 +1507,7 @@ extension SRDemoFixtures {
   ],
   "tripwires": [
     {"key": "sleep-balance", "state": "tripped", "signal": "Sleep balance", "window": "7-night average", "trigger": "< −30 min/night", "now": "−36 min/night", "meaning": "6 of 7 nights below fresh need: 7h14m actual against 7h50m needed. Protect the next few nights; there is no historical bill to repay."},
-    {"key": "weekly-volume", "state": "clear", "signal": "Weekly volume", "window": "vs 12wk median", "trigger": "< 50%", "now": "83.2 km · 104%", "meaning": "The last seven days at 104% of the 80.1 km median. Nothing to do."},
+    {"key": "weekly-volume", "state": "clear", "signal": "Weekly volume", "window": "vs 12wk median", "trigger": "< 50%", "now": "62.0 km · 104%", "meaning": "Last week at 104% of the 59.5 km median. Nothing to do."},
     {"key": "acwr", "state": "clear", "signal": "ACWR", "window": "EWMA 7:28", "trigger": "< 0.50", "now": "1.04", "meaning": "Inside the band where fitness builds."},
     {"key": "hrv-crossing", "state": "clear", "signal": "HRV 7d mean", "window": "vs 28d baseline", "trigger": "below 2 days", "now": "62 vs 59", "meaning": "At or above its own baseline."},
     {"key": "resting-hr", "state": "clear", "signal": "Resting HR", "window": "vs 28d baseline", "trigger": "+4 bpm, 3 days", "now": "52 · −1 bpm", "meaning": "The earliest illness and overreach signal you have, and it is quiet. 3 days, not one."},

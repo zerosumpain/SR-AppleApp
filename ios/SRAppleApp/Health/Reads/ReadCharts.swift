@@ -633,6 +633,29 @@ struct YearChart: Equatable {
     }
 
     var today: Dot? { now.last }
+
+    /// Where last year has its name on it: on the side this year is not, or is
+    /// not heading. Under the line it runs on to the right, and there it is
+    /// kept clear of where the page's own line comes down through today.
+    var named: (dot: Dot, under: Bool)? {
+        guard let first = spot(0.4) else { return nil }
+        if first.under, let today, (0..<45).contains(today.day - first.dot.day) { return spot(0.65) ?? first }
+        return first
+    }
+
+    private func spot(_ share: Double) -> (dot: Dot, under: Bool)? {
+        guard let dot = last.first(where: { Double($0.day) >= Double(length) * share }) else { return nil }
+        return (dot, (reached(by: dot.day) ?? 0) > dot.value)
+    }
+
+    /// This year by a day of it: as it was, or as it is heading.
+    private func reached(by day: Int) -> Double? {
+        if let dot = now.first(where: { $0.day >= day }) { return dot.value }
+        guard let today, let ahead else { return nil }
+        let share = Double(day - today.day) / Double(max(1, length - 1 - today.day))
+        return today.value + (ahead.value - today.value) * share
+    }
+
     /// How far through the year today is, 0 to 1.
     var across: Double { min(1, Double(today?.day ?? 0) / Double(max(1, length - 1))) }
 

@@ -168,7 +168,7 @@ struct SleepWeekStop: View {
             GridRow {
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                 ForEach(["Strap", "Watch", "Score"], id: \.self) {
-                    Text($0).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted).lineLimit(1).minimumScaleFactor(0.6).accessibilityHidden(true)
+                    Text($0).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted).lineLimit(1).fixedSize().accessibilityHidden(true)
                 }
             }
             ForEach(nights.reversed()) { night in
@@ -194,7 +194,9 @@ struct SleepWeekStop: View {
             .font(SRType.rounded(14, strong ? .bold : .medium, .subheadline).monospacedDigit())
             .foregroundStyle(text == "—" ? SR.inkGhost : strong ? SR.ink : SR.inkSecondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            // Every one the same size, whatever is beside it: the day is what
+            // gives way.
+            .fixedSize()
             // Said once, with its night.
             .accessibilityHidden(true)
     }
