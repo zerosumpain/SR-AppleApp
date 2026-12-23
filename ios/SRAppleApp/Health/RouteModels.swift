@@ -67,11 +67,6 @@ struct PlannedRouteSummary: Decodable, Identifiable, Hashable {
     let createdAt: String?
     let notes: String?
     let bounds: RouteBounds?
-
-    /// "10.0 km · 84 m up · 51 min"
-    var summaryLine: String {
-        RouteFormat.line(distanceM: distanceM, ascentM: ascentM, durationS: durationS)
-    }
 }
 
 struct RoutesPage: Decodable {
@@ -128,6 +123,7 @@ struct PlannedRouteDetail: Decodable, Hashable, Identifiable {
 
     var coordinates: [CLLocationCoordinate2D] { route.map(\.coordinate) }
 
+    /// "10.0 km · 84 m up · 51 min"
     var summaryLine: String {
         RouteFormat.line(distanceM: distanceM, ascentM: ascentM, durationS: durationS)
     }
@@ -210,10 +206,6 @@ struct RouteCandidate: Decodable, Identifiable, Hashable {
         descentM = try? c.decodeIfPresent(Double.self, forKey: .descentM)
         route = c.points(.route)
         breakdown = try? c.decodeIfPresent(AnyJSON.self, forKey: .breakdown)
-    }
-
-    var summaryLine: String {
-        RouteFormat.line(distanceM: distanceM, ascentM: ascentM, durationS: durationS)
     }
 }
 
@@ -331,7 +323,4 @@ enum RouteFormat {
         if let t = durationS, t > 0 { parts.append(TrailFormat.duration(t)) }
         return parts.joined(separator: " · ")
     }
-
-    /// Health's 0–1 loop-quality score as the web shows it.
-    static func score(_ value: Double) -> String { "\(Int((value * 100).rounded()))" }
 }

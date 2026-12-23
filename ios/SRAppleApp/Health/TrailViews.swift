@@ -1,9 +1,8 @@
 import SwiftUI
 import MapKit
-import Charts
 
 // What the pages about somewhere you went, or might go, share: the map of it,
-// the shape of its climb, and what is said when it does not load.
+// and what is said when it does not load.
 
 // MARK: - States
 
@@ -55,10 +54,13 @@ struct TrailStateView: View {
 struct RouteMap: View {
     let route: [CLLocationCoordinate2D]
     var height: CGFloat = 220
+    /// On the map that can be kept on the phone (`SRRouteMap`), so one that has
+    /// been is there with no signal.
+    var offline = false
     @State private var expanded = false
 
     var body: some View {
-        RouteMapCanvas(route: route, interactive: false)
+        canvas(interactive: false)
             .frame(height: height)
             .allowsHitTesting(false)
             .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -88,7 +90,7 @@ struct RouteMap: View {
             }
             .sheet(isPresented: $expanded) {
                 NavigationStack {
-                    RouteMapCanvas(route: route, interactive: true)
+                    canvas(interactive: true)
                         .ignoresSafeArea(edges: .bottom)
                         .navigationTitle("Route")
                         .navigationBarTitleDisplayMode(.inline)
@@ -99,6 +101,15 @@ struct RouteMap: View {
                         }
                 }
             }
+    }
+
+    @ViewBuilder
+    private func canvas(interactive: Bool) -> some View {
+        if offline {
+            SRRouteMap(route: route, interactive: interactive).accessibilityHidden(!interactive)
+        } else {
+            RouteMapCanvas(route: route, interactive: interactive)
+        }
     }
 }
 
@@ -135,64 +146,5 @@ private struct RouteDot: View {
             .fill(fill)
             .frame(width: 12, height: 12)
             .overlay(Circle().stroke(SR.paper, lineWidth: 2))
-    }
-}
-
-// MARK: - Charts
-
-/// Axis furniture in the app's register: hairline grid, mono labels.
-private struct SRAxis: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-                    AxisGridLine().foregroundStyle(SR.divider)
-                    AxisValueLabel().font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine().foregroundStyle(SR.divider)
-                    AxisValueLabel().font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
-                }
-            }
-    }
-}
-
-/// Elevation against distance. x in km, y in metres.
-struct ElevationChart: View {
-    let points: [ElevationPoint]
-
-    var body: some View {
-        let low = points.map(\.e).min() ?? 0
-        let high = points.map(\.e).max() ?? 1
-        // Pad the floor so a flat route is not drawn as a mountain range: the
-        // domain is at least 40 m tall however little the ground moved.
-        let span = max(high - low, 40)
-        let floor = low - span * 0.1
-        let ceiling = low + span * 1.1
-
-        Chart {
-            ForEach(Array(points.enumerated()), id: \.offset) { _, point in
-                AreaMark(
-                    x: .value("km", point.d / 1000),
-                    yStart: .value("Floor", floor),
-                    yEnd: .value("Elevation", point.e)
-                )
-                .foregroundStyle(SR.accent.opacity(0.14))
-                .interpolationMethod(.monotone)
-                LineMark(
-                    x: .value("km", point.d / 1000),
-                    y: .value("Elevation", point.e)
-                )
-                .foregroundStyle(SR.accent)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineJoin: .round))
-                .interpolationMethod(.monotone)
-            }
-        }
-        .chartYScale(domain: floor...ceiling)
-        .modifier(SRAxis())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Elevation profile, \(Int(low.rounded())) to \(Int(high.rounded())) metres")
     }
 }

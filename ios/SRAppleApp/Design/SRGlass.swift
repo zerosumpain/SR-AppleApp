@@ -32,8 +32,6 @@ extension SR {
         static let radius: CGFloat = 26
         /// Rows, chips and inner panels inside a card.
         static let innerRadius: CGFloat = 16
-        /// How far a hero slab sits in from the screen edge.
-        static let bandInset: CGFloat = SR.gutter
         /// A white tint on glass over the ground, so a panel reads as a sheet
         /// lifted off the page rather than a hole in it.
         static var paperTint: Color { SRPaint.current.lifted.color(alpha: 0.62) }

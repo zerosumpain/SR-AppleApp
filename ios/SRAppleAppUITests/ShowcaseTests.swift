@@ -1425,6 +1425,98 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
+    /// The demo's saved routes: a walk that was planned, and a published run.
+    private static let savedWalk = "saved-route-7d3c6a10-2b41-4c1e-9a52-5f0e8b1d2c3a"
+    private static let savedRun = "saved-route-0e9b8a71-6c5d-4e3f-8a21-b0c9d8e7f6a5"
+
+    /// One of the saved routes, from the list of them.
+    @MainActor private func openRoute(_ app: XCUIApplication, _ id: String) -> Bool {
+        let saved = byId(app, id)
+        guard scroll(app, to: saved) else {
+            soft(false, "no \(id) in the list")
+            return false
+        }
+        saved.tap()
+        // A map takes a moment to draw its tiles.
+        settle(app, on: byId(app, "route-sentence"), seconds: 4)
+        return true
+    }
+
+    /// Back up the Health tab's own stack.
+    @MainActor private func backOnHealth(_ app: XCUIApplication, to page: String) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle(app, on: byId(app, page))
+    }
+
+    /// The routes saved, a planned walk all the way down, and a published run.
+    @MainActor func testShowcaseHealthRoutes() {
+        let app = launch()
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        settle(app, on: byId(app, "routes-sentence"))
+        walk(app, "Routes", screens: 2)
+        guard openRoute(app, Self.savedWalk) else { return }
+        walk(app, "One route", screens: 6)
+        backOnHealth(app, to: "routes-plan")
+        guard openRoute(app, Self.savedRun) else { return }
+        walk(app, "One route, a run", screens: 4)
+    }
+
+    /// Further in: what is waymarked nearby, and the maps kept for no signal.
+    /// The map is really fetched, since the demo has none of its own, and goes
+    /// again at the end.
+    @MainActor func testShowcaseHealthRoutesFurther() {
+        let app = launch()
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        let nearby = byId(app, "routes-nearby")
+        if scroll(app, to: nearby) {
+            nearby.tap()
+            settle(app, on: byId(app, "nearby-1001"), seconds: 2)
+            walk(app, "Published routes nearby", screens: 2)
+            backOnHealth(app, to: "routes")
+        } else {
+            soft(false, "no way in to the published routes")
+        }
+
+        guard openRoute(app, Self.savedWalk) else { return }
+        let download = byId(app, "route-download")
+        guard scroll(app, to: download) else { return soft(false, "no offline map to download") }
+        download.tap()
+        soft(byId(app, "route-download-remove").waitForExistence(timeout: 60), "the map did not come in a minute")
+        attach(app, "Showcase — One route, with its map kept")
+        backOnHealth(app, to: "routes")
+        let maps = byId(app, "routes-offline")
+        guard scroll(app, to: maps) else { return soft(false, "no way in to the offline maps") }
+        maps.tap()
+        settle(app, on: byId(app, "offline-sentence"))
+        attach(app, "Showcase — Offline maps")
+        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "offline-remove-")).firstMatch
+        guard remove.waitForExistence(timeout: 5) else { return soft(false, "no map to remove") }
+        remove.tap()
+        settle(app)
+        attach(app, "Showcase — Offline maps, none left")
+    }
+
+    /// The same pages in the looks that treat them most differently.
+    @MainActor func testShowcaseHealthRoutesLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-routes", page: "routes") else { continue }
+            settle(app, on: byId(app, "routes-sentence"))
+            walk(app, "Routes, \(look), \(mode)", screens: 2)
+            let plan = byId(app, "routes-plan")
+            if scrollBack(app, to: plan) {
+                plan.tap()
+                settle(app, on: byId(app, "plan-sentence"), seconds: 3)
+                walk(app, "Plan a route, \(look), \(mode)", screens: 3)
+                backOnHealth(app, to: "routes")
+            } else {
+                soft(false, "no Plan a route on Routes")
+            }
+            guard openRoute(app, Self.savedWalk) else { continue }
+            walk(app, "One route, \(look), \(mode)", screens: 5)
+        }
+    }
+
     /// Routes: the saved list, the plan form, three candidates, a saved route.
     @MainActor func testShowcaseRoutePlanner() {
         let app = launch()
@@ -1442,11 +1534,24 @@ final class ShowcaseTests: XCTestCase {
         let plan = byId(app, "routes-plan")
         if plan.waitForExistence(timeout: 10) {
             plan.tap()
-            settle(app, seconds: 4)
-            attach(app, "Showcase — Plan a route")
+            settle(app, on: byId(app, "plan-sentence"), seconds: 4)
+            walk(app, "Plan a route", screens: 3)
         } else {
             soft(false, "no Plan a route row")
             return
+        }
+
+        // In so many words, which only fill the form in.
+        let words = byId(app, "plan-request")
+        if scroll(app, to: words) {
+            words.tap()
+            words.typeText("8 km rolling walk, climbing spread out")
+            let read = byId(app, "plan-read")
+            if scroll(app, to: read, swipes: 2) { read.tap() } else { soft(false, "no Read it over the keyboard") }
+            settle(app, seconds: 2)
+            attach(app, "Showcase — Plan a route, in words")
+        } else {
+            soft(false, "nowhere to say it in words")
         }
 
         let go = byId(app, "plan-go")
@@ -1455,7 +1560,7 @@ final class ShowcaseTests: XCTestCase {
             settle(app, on: byId(app, "plan-candidate-2"), seconds: 4)
             app.swipeDown()
             settle(app)
-            attach(app, "Showcase — Three candidates")
+            walk(app, "Three candidates", screens: 4)
         } else {
             soft(false, "no Plan button")
         }
@@ -1463,7 +1568,7 @@ final class ShowcaseTests: XCTestCase {
         let save = byId(app, "plan-save")
         if scroll(app, to: save) {
             save.tap()
-            settle(app, seconds: 4)
+            settle(app, on: byId(app, "route-sentence"), seconds: 4)
             attach(app, "Showcase — Saved route")
         } else {
             soft(false, "no Save button")
@@ -1481,14 +1586,10 @@ final class ShowcaseTests: XCTestCase {
             return
         }
         routes.tap()
-        let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Reservoir and the Ramble")).firstMatch
-        guard saved.waitForExistence(timeout: 10) else {
-            soft(false, "no saved route row")
-            return
-        }
-        saved.tap()
-        settle(app, on: byId(app, "route-follow"), seconds: 5)
-        attach(app, "Showcase — Saved route with offline row")
+        settle(app, on: byId(app, "routes-sentence"))
+        guard openRoute(app, Self.savedWalk) else { return }
+        soft(byId(app, "route-follow").waitForExistence(timeout: 5), "no Follow it on the route")
+        attach(app, "Showcase — Saved route, before setting off")
 
         byId(app, "route-follow").tap()
         let start = byId(app, "follow-start")

@@ -451,6 +451,8 @@ private extension Double {
 
 /// One thing along another: the height of the ground, or the heart rate
 /// through an outing. A finger reads it anywhere; the page writes what it says.
+/// `leaves`: this is the head of a page, and the page's line comes down off the
+/// end of it.
 struct ReadTraceView: View {
     let chart: ReadTrace
     let name: String
@@ -459,13 +461,16 @@ struct ReadTraceView: View {
     var level: (value: Double, name: String)? = nil
     /// Down to the foot, as ground is.
     var filled = false
+    var ramp: [Color] = []
+    var leaves = false
     let identifier: String
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
     @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
 
     var body: some View {
-        let ink = poster?.mark ?? colour, behind = poster?.ground ?? SR.paper, end = max(chart.dots.last?.x ?? 1, 0.001)
+        let ink = leaves ? SRThread.first(ramp, on: poster) : poster?.mark ?? colour
+        let behind = poster?.ground ?? SR.paper, end = max(chart.dots.last?.x ?? 1, 0.001)
         let dot = touched.flatMap { chart.nearest($0) }
         VStack(alignment: .leading, spacing: 3) {
             Chart {
@@ -480,9 +485,10 @@ struct ReadTraceView: View {
                 ForEach(chart.dots) { dot in
                     LineMark(x: .value("Along", dot.x), y: .value(name, dot.y))
                         .foregroundStyle(ink)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .lineStyle(StrokeStyle(lineWidth: leaves ? 2.5 : 2, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.monotone)
                 }
+                away(ink, behind: behind)
                 if let dot {
                     RuleMark(x: .value("Along", dot.x))
                         .foregroundStyle(SR.inkGhost)
@@ -491,15 +497,30 @@ struct ReadTraceView: View {
                         .symbol { ReadEnd(colour: ink, behind: behind, size: 12, open: true) }
                 }
             }
-            .modifier(ReadPlot(x: 0...end, scale: chart.y, lead: gutter, end: ReadDraw.end, tall: 132))
+            .modifier(ReadPlot(x: 0...end, scale: chart.y, lead: gutter, end: ReadDraw.end, tall: leaves ? ReadDraw.tall : 132))
             .chartXSelection(value: $touched)
-            ReadFoot(words: chart.x.ticks.filter { $0 / end < 0.96 }.enumerated().map { index, tick in
+            .overlay(alignment: .bottomTrailing) {
+                if leaves { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
+            }
+            ReadFoot(words: chart.x.ticks.filter { $0 / end < (leaves ? 0.88 : 0.96) }.enumerated().map { index, tick in
                 .init(id: index, text: ReadWords.tick(tick, chart.along) + (chart.along == .km ? " km" : ""), across: tick / end)
             }, lead: gutter)
         }
         .animation(nil, value: touched)
         .readAloud(name, dot.map { chart.spoken($0) } ?? range, identifier: identifier) { step in
             touched = min(end, max(0, (touched ?? 0) + Double(step) * end / 20))
+        }
+    }
+
+    /// The end of it, and the first of the page's line coming down from there.
+    @ChartContentBuilder
+    private func away(_ ink: Color, behind: Color) -> some ChartContent {
+        if leaves, let last = chart.dots.last {
+            RuleMark(x: .value("Along", last.x), yStart: .value("Foot", chart.y.floor), yEnd: .value(name, last.y))
+                .foregroundStyle(ink)
+                .lineStyle(StrokeStyle(lineWidth: SRThread.width))
+            PointMark(x: .value("Along", last.x), y: .value(name, last.y))
+                .symbol { ReadEnd(colour: ink, behind: behind) }
         }
     }
 

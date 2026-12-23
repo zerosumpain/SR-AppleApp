@@ -34,6 +34,10 @@ TESTS+=(WildmindOwnerTests.swift WildmindLineTests.swift WildmindThingsTests.swi
 PURE+=(Health/Reads/ReadModels.swift Health/Reads/ReadWords.swift Health/Reads/ReadCharts.swift Health/Reads/ReadDemo.swift Health/Reads/OutingLine.swift Health/Reads/InsightsWords.swift Health/Reads/SleepWords.swift)
 TESTS+=(ReadChartsTests.swift ReadDemoTests.swift OutingLineTests.swift InsightsWordsTests.swift SleepWordsTests.swift)
 
+# The pages about routes.
+PURE+=(Health/Reads/RouteLine.swift)
+TESTS+=(RouteLineTests.swift)
+
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 
