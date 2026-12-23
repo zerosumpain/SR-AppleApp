@@ -338,8 +338,10 @@ struct OutingLogScreen: View {
             .accessibilityLabel("Loading more")
             .srInkRow(poster: months.last?.poster ?? 0)
             .onAppear { more() }
-            // Still in sight after a page of other sports: on to the next.
+            // Still in sight after a page of other sports: on to the next. Or
+            // it came into sight while the top was being read again.
             .onChange(of: store.nextBefore) { more() }
+            .onChange(of: store.state) { more() }
         case .nothing(let words):
             SRStopRow(stop: SRStop(mark: .ring(SR.inkGhost), title: words), span: span, ramp: ramp).srInkRow(poster: 0)
         }

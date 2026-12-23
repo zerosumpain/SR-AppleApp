@@ -1476,9 +1476,19 @@ final class ShowcaseTests: XCTestCase {
         let nearby = byId(app, "routes-nearby")
         if scroll(app, to: nearby) {
             nearby.tap()
-            settle(app, on: byId(app, "nearby-1001"), seconds: 2)
+            let published = byId(app, "nearby-1001")
+            settle(app, on: published, seconds: 2)
             walk(app, "Published routes nearby", screens: 2)
-            backOnHealth(app, to: "routes")
+            // Saving one opens it, and coming back does not open it again.
+            if scrollBack(app, to: published) {
+                published.tap()
+                settle(app, on: byId(app, "route-sentence"), seconds: 4)
+                attach(app, "Showcase — A published route, saved")
+                backOnHealth(app, to: "nearby-sentence")
+            } else {
+                soft(false, "no published route to save")
+            }
+            backOnHealth(app, to: "routes-sentence")
         } else {
             soft(false, "no way in to the published routes")
         }
@@ -1500,6 +1510,19 @@ final class ShowcaseTests: XCTestCase {
         remove.tap()
         settle(app)
         attach(app, "Showcase — Offline maps, none left")
+
+        // Letting one go asks first, and then leaves its page.
+        backOnHealth(app, to: "routes")
+        guard openRoute(app, Self.savedRun) else { return }
+        let part = byId(app, "route-delete")
+        guard scroll(app, to: part, swipes: 12) else { return soft(false, "nothing to delete a route with") }
+        part.tap()
+        let sure = app.buttons["Delete it"].firstMatch
+        guard sure.waitForExistence(timeout: 5) else { return soft(false, "it did not ask before deleting") }
+        attach(app, "Showcase — Deleting a route")
+        sure.tap()
+        settle(app, on: byId(app, "routes-sentence"))
+        attach(app, "Showcase — Routes, after deleting one")
     }
 
     /// The same pages in the looks that treat them most differently.
@@ -1521,6 +1544,41 @@ final class ShowcaseTests: XCTestCase {
             guard openRoute(app, Self.savedWalk) else { continue }
             walk(app, "One route, \(look), \(mode)", screens: 5)
         }
+    }
+
+    /// The largest type, where words are the first thing to be cut.
+    @MainActor func testShowcaseHealthLargeText() {
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        for (stop, page, name, screens) in [("health-figure-recovery", "health-measure-recovery", "Recovery", 5), ("health-all-activities", "activities", "Activities", 5),
+                                            ("health-sleep", "sleep-analytics", "Sleep", 4), ("health-segments", "segments", "Segments", 4)] {
+            let app = launch(large)
+            guard openHealth(app, stop, page: page) else { continue }
+            walk(app, "\(name), large text", screens: screens)
+        }
+        let app = launch(large)
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        walk(app, "Routes, large text", screens: 2)
+        guard scrollBack(app, to: byId(app, "routes-plan")) else { return soft(false, "no Plan a route on Routes") }
+        byId(app, "routes-plan").tap()
+        settle(app, on: byId(app, "plan-sentence"), seconds: 3)
+        walk(app, "Plan a route, large text", screens: 5)
+        backOnHealth(app, to: "routes")
+        guard openRoute(app, Self.savedWalk) else { return }
+        walk(app, "One route, large text", screens: 7)
+    }
+
+    /// When to set off, which is said only where the phone's clock is the one a
+    /// route would be walked by: the demo's are all in New York.
+    @MainActor func testShowcaseHealthRoutesLight() {
+        let app = launch(zone: "America/New_York")
+        guard openHealth(app, "health-routes", page: "routes"), openRoute(app, Self.savedWalk) else { return }
+        guard scroll(app, to: byId(app, "read-light")) else {
+            soft(false, "nothing on a route about the light")
+            return
+        }
+        app.swipeUp(velocity: .slow)
+        settle(app)
+        attach(app, "Showcase — One route, before dark")
     }
 
     /// Routes: the saved list, the plan form, three candidates, a saved route.
@@ -3203,9 +3261,11 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
+    /// `zone` is where the phone is, for what goes by its own clock.
+    @MainActor private func launch(_ extra: [String] = [], zone: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-SRDemo"] + extra
+        if let zone { app.launchEnvironment["TZ"] = zone }
         app.launch()
         return app
     }

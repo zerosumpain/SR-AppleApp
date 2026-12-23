@@ -256,16 +256,22 @@ final class HealthHubStore: ObservableObject {
     @Published private(set) var stuck = false
 
     private let client = SiteClient.shared
+    /// Opening a page behind Health's front one ends the front one's own task,
+    /// and that page draws from the read it had begun.
+    private let reading = SharedRead()
 
-    /// "Tue 22 Dec at 22:14", when it is another day's.
-    var asOf: String? { SRDemo.isOn ? nil : hub.flatMap { ReadWords.asOf($0.generatedAt) } }
+    var asOf: String? { hub?.asOf }
 
     /// The hub, but not another day's while today's is on its way: that one's
     /// "last night" is not last night.
     var current: HubDigest? { asOf == nil || stuck ? hub : nil }
 
     func load(fresh: Bool = false) async {
-        guard AccessStore.ownerSite, !loading else { return }
+        guard AccessStore.ownerSite else { return }
+        await reading.join(again: fresh) { await self.read(fresh: fresh) }
+    }
+
+    private func read(fresh: Bool) async {
         loading = true
         defer { loading = false }
         do {
@@ -280,6 +286,12 @@ final class HealthHubStore: ObservableObject {
             if hub == nil { failed = true }
         }
     }
+}
+
+extension HubDigest {
+    /// "Tue 22 Dec at 22:14", when it is another day's. The demo's is always
+    /// today's.
+    var asOf: String? { SRDemo.isOn ? nil : ReadWords.asOf(generatedAt) }
 }
 
 // MARK: - Heart rate, today
@@ -351,7 +363,9 @@ final class HeartTimelineStore: ObservableObject {
             ])
             failed = false
         } catch {
-            if timeline == nil { failed = true }
+            // Left before it came is not an answer: it is asked for again on
+            // the way back.
+            if timeline == nil, !Task.isCancelled { failed = true }
         }
     }
 }

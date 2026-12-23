@@ -403,9 +403,16 @@ struct SRStopDetail: View {
         Text(text.heldTogether)
             .font(SR.Text.secondary(14))
             .foregroundStyle(SR.inkSecondary)
-            .lineLimit(typeSize.isAccessibilitySize ? max(3, lines) : lines)
+            .lineLimit(most)
             .multilineTextAlignment(.leading)
             .accessibilityLabel(text)
+    }
+
+    /// The largest type is for reading, and a stop with more to say than a line
+    /// says all of it there.
+    private var most: Int? {
+        guard typeSize.isAccessibilitySize else { return lines }
+        return lines > 1 ? nil : 3
     }
 }
 

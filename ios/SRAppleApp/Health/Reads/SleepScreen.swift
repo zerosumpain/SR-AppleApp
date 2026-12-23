@@ -18,7 +18,7 @@ struct SleepAnalyticsScreen: View {
     private let hue = SR.Hue.daydream
 
     var body: some View {
-        ReadPage(title: "Sleep", ramp: [hue.onPage], identifier: "sleep-analytics", asOf: store.value == nil ? hub.asOf : store.asOf, refresh: refresh) {
+        ReadPage(title: "Sleep", ramp: [hue.onPage], identifier: "sleep-analytics", asOf: store.asOf ?? (hub.current == nil ? nil : hub.asOf), refresh: refresh) {
             if let read = store.value {
                 MeasureLine(read: read) {
                     if let sleep = hub.current?.sleep { SleepNights(sleep: sleep) }

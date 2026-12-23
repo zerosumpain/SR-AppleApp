@@ -85,7 +85,6 @@ struct RouteSaid: View {
 
     private var drawn: SRStop {
         var drawn = stop.drawn(hue, symbol: symbol)
-        drawn.detailLines = 12
         // Under a figure they have the width of the page. A small chart is as
         // tall as they are, and under that they would be a gap away.
         drawn.long = stop.trend == nil
@@ -121,7 +120,7 @@ struct RouteForYou: View {
             if let climb { RouteSaid(stop: climb, hue: .wildmind, symbol: "mountain.2.fill") }
             if let week { RouteSaid(stop: week, hue: hue, symbol: "calendar") }
             if let light { RouteSaid(stop: light, hue: ReadMark.hue("daylight"), symbol: "sun.horizon.fill") }
-            if few { ReadSays(text: RouteLine.tooFew(route.sport), identifier: "route-few") }
+            if few { ReadSays(text: RouteLine.tooFew(route.sport, log), identifier: "route-few") }
             if let like, let row = beside.row(like.outing.id) {
                 SRLineHeading(text: like.heading)
                 OutingStop(row: row)
@@ -166,7 +165,7 @@ struct RouteClimbHead: View {
             ReadReading(reading: way.reading(dot, route, down: down))
                 .padding(.bottom, 6)
             ReadTraceView(chart: trace, name: "Height", colour: SR.Hue.wildmind.onPage, filled: true, ramp: ramp, leaves: true,
-                          identifier: "route-climb", touched: $touched)
+                          said: way.aloud(route, down: down), identifier: "route-climb", touched: $touched)
                 .srLampHere()
             Color.clear.frame(height: ReadDraw.sweep)
         }

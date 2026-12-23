@@ -104,21 +104,27 @@ final class ActivitiesStore: ObservableObject {
     /// The next page back. Call it from a `Task` of its own: a row's `.task`
     /// ends when the row is scrolled away, and the page with it.
     func loadMore() async {
-        guard let cursor = nextBefore, !loadingMore, state == .loaded else { return }
+        guard !loadingMore, state == .loaded else { return }
         loadingMore = true
         stuck = false
         defer { loadingMore = false }
-        do {
-            let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize, before: cursor))
-            // The cursor is exclusive, but a row that shares its start second
-            // with the cursor must still not appear twice.
-            let seen = Set(rows.map(\.id))
-            rows.append(contentsOf: page.activities.filter { !seen.contains($0.id) })
-            nextBefore = page.activities.isEmpty ? nil : page.nextBefore
-        } catch {
-            // It waits to be asked again, and the cursor stays: a log that
-            // forgot it would end here and look as though it were all there.
-            stuck = true
+        while let cursor = nextBefore {
+            do {
+                let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize, before: cursor))
+                // Read again from the top meanwhile, it ends somewhere else, and
+                // this would go in with a hole above it. Ask for what is next now.
+                guard nextBefore == cursor else { continue }
+                // The cursor is exclusive, but a row that shares its start second
+                // with the cursor must still not appear twice.
+                let seen = Set(rows.map(\.id))
+                rows.append(contentsOf: page.activities.filter { !seen.contains($0.id) })
+                nextBefore = page.activities.isEmpty ? nil : page.nextBefore
+            } catch {
+                // It waits to be asked again, and the cursor stays: a log that
+                // forgot it would end here and look as though it were all there.
+                stuck = true
+            }
+            return
         }
     }
 }

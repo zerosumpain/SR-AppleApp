@@ -99,7 +99,7 @@ extension ReadStop {
     func drawn(_ hue: SR.Hue, symbol: String, later: Bool = false) -> SRStop {
         let ahead = SR.Hue.trips.onPage, colour = tone == .plain ? hue.onPage : tone.tone.colour
         return SRStop(mark: later ? .ring(ahead) : .symbol(ReadMark.stop(key) ?? symbol, hue), title: title, detail: detail, figure: figure,
-                      figureColour: tone == .plain ? SR.ink : colour, trend: line, trendColour: colour, titleLines: 2, detailLines: 4,
+                      figureColour: tone == .plain ? SR.ink : colour, trend: line, trendColour: colour, titleLines: 2, detailLines: 12,
                       later: later, tint: later ? ahead : hue.onPage)
     }
 }
@@ -153,7 +153,7 @@ struct ReadPicture<Content: View>: View {
         SRLineRow(mark: later ? .ring(ahead) : .symbol(symbol, hue), later: later, tint: later ? ahead : hue.onPage, alignment: .top) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 13) {
-                    SRStopWords(title: title, detail: detail, titleLines: 2, detailLines: 4)
+                    SRStopWords(title: title, detail: detail, titleLines: 2, detailLines: 12)
                     Spacer(minLength: 0)
                     if let figure {
                         Text(figure)
@@ -207,7 +207,7 @@ struct ReadLinkStop: View {
             router.push(ReadLinkRef(subject: subject, link: link), on: .health)
         } label: {
             SRStopRow(stop: SRStop(mark: .symbol(ReadMark.symbol(link.key), hue), title: link.title, detail: link.detail, figure: link.figure,
-                                   trend: .days(link.thirds.map(\.value)), trendColour: hue.onPage, titleLines: 2, detailLines: 5, tint: hue.onPage))
+                                   trend: .days(link.thirds.map(\.value)), trendColour: hue.onPage, titleLines: 2, detailLines: 12, tint: hue.onPage))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -352,29 +352,36 @@ struct ReadTop: View {
 
 /// Where the page goes until it has been answered: its shape while it is being
 /// asked, and what went wrong if it was refused.
-struct ReadWaiting: View {
+struct ReadWaiting<Answers: View>: View {
     let state: TrailLoad
     /// "This segment": what did not come.
     let what: String
     let retry: () -> Void
+    /// What can be done before any of it has come, under the sentence.
+    @ViewBuilder let answers: Answers
 
     var body: some View {
         switch state {
         case .idle, .loading, .loaded:
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: LineSentence(runs: [.init("Recovery has averaged 53% this week, level with the month before.")]), identifier: "read-waiting")
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(SR.line)
-                    .frame(height: ReadDraw.tall)
-                    .padding(.horizontal, SRLine.trailing)
-                    .padding(.bottom, 40)
-                ForEach(0..<3, id: \.self) { _ in
-                    SRStopRow(stop: SRStop(mark: .ring(SR.inkGhost), title: "This morning", detail: "9 below your normal", figure: "45%"))
+                    .redacted(reason: .placeholder)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Loading")
+                answers
+                VStack(alignment: .leading, spacing: 0) {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(SR.line)
+                        .frame(height: ReadDraw.tall)
+                        .padding(.horizontal, SRLine.trailing)
+                        .padding(.bottom, 40)
+                    ForEach(0..<3, id: \.self) { _ in
+                        SRStopRow(stop: SRStop(mark: .ring(SR.inkGhost), title: "This morning", detail: "9 below your normal", figure: "45%"))
+                    }
                 }
+                .redacted(reason: .placeholder)
+                .accessibilityHidden(true)
             }
-            .redacted(reason: .placeholder)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading")
         case .unavailable:
             refused([.init("Health is not answering.", .bad), .init(" Nothing is lost. Try again in a moment.")], again: true)
         case .missing:
@@ -394,5 +401,43 @@ struct ReadWaiting: View {
                     .accessibilityIdentifier("read-retry")
             }
         }
+    }
+}
+
+extension ReadWaiting where Answers == EmptyView {
+    init(state: TrailLoad, what: String, retry: @escaping () -> Void) {
+        self.init(state: state, what: what, retry: retry) { EmptyView() }
+    }
+}
+
+/// What a page does once something it asked for is done: goes back, or on. Only
+/// while it is in front. An answer can take a while, and somebody who has gone
+/// on to another page by then must not be moved off that one: it waits for them
+/// to come back to this.
+struct ReadThen<Value: Equatable>: ViewModifier {
+    @Binding var done: Value?
+    let go: (Value) -> Void
+    @State private var showing = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                showing = true
+                act()
+            }
+            .onDisappear { showing = false }
+            .onChange(of: done) { if showing { act() } }
+    }
+
+    private func act() {
+        guard let value = done else { return }
+        done = nil
+        go(value)
+    }
+}
+
+extension View {
+    func readThen<Value: Equatable>(_ done: Binding<Value?>, go: @escaping (Value) -> Void) -> some View {
+        modifier(ReadThen(done: done, go: go))
     }
 }

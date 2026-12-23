@@ -21,14 +21,18 @@ struct PlannedRouteScreen: View {
     @State private var sending = false
     /// Asking whether it should really go.
     @State private var parting = false
+    /// The site has been asked to let it go.
+    @State private var leaving = false
+    /// It has gone, and there is nothing here to stay for.
+    @State private var gone: RouteRef?
     /// It was to go, and the site did not take it.
     @State private var stayed = false
 
     var body: some View {
         ReadPage(title: ref.name, ramp: [Sport.hue(store.detail?.sport ?? "walk").onPage], identifier: "route", refresh: { await load() }) {
             if let detail = store.detail, past.settled || waited {
-                PlannedRouteBody(detail: detail, beside: RouteBeside(past.value), kept: store.fromCache && store.state == .loaded,
-                                 shares: !gifts.recipients.isEmpty, follow: { following = true }, send: { sending = true }, part: { parting = true })
+                PlannedRouteBody(detail: detail, name: ref.name, beside: RouteBeside(past.value), copy: store.copy, shares: !gifts.recipients.isEmpty, leaving: leaving,
+                                 follow: { following = true }, send: { sending = true }, part: { parting = true })
             } else {
                 ReadWaiting(state: store.detail == nil ? store.state : .loading, what: "This route", retry: again)
             }
@@ -68,6 +72,7 @@ struct PlannedRouteScreen: View {
             async let patience: Void = wait()
             _ = await (own, others, people, patience)
         }
+        .readThen($gone) { _ in router.pop(on: .health) }
     }
 
     private func load() async {
@@ -76,8 +81,9 @@ struct PlannedRouteScreen: View {
         _ = await (own, others)
     }
 
+    /// This iPhone's own copy is only for while the site has none to give.
     private func loadOwn() async {
-        if store.detail == nil { await store.load(ref.id) }
+        if store.detail == nil || store.fromCache { await store.load(ref.id) }
     }
 
     private func loadPeople() async {
@@ -98,8 +104,10 @@ struct PlannedRouteScreen: View {
     }
 
     private func delete() {
+        leaving = true
         Task {
-            if await store.delete(ref.id) { router.pop(on: .health) } else { stayed = true }
+            if await RouteEnd.delete(ref.id) { gone = ref } else { stayed = true }
+            leaving = false
         }
     }
 }
@@ -107,11 +115,15 @@ struct PlannedRouteScreen: View {
 /// The page itself, apart from its loading.
 struct PlannedRouteBody: View {
     let detail: PlannedRouteDetail
+    /// As the page was opened by.
+    let name: String
     let beside: RouteBeside
-    /// The site did not answer, and this is the copy on this iPhone.
-    let kept: Bool
+    /// Why this is the copy on this iPhone; nil when it is the site's.
+    let copy: RouteLine.Copy?
     /// There is somebody in the family to send it to.
     let shares: Bool
+    /// It is being deleted.
+    let leaving: Bool
     let follow: () -> Void
     let send: () -> Void
     let part: () -> Void
@@ -212,8 +224,9 @@ struct PlannedRouteBody: View {
     private func about(_ way: RouteWay) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SRLineHeading(text: "About it")
-            RouteSaid(stop: RouteLine.source(detail.source, saved: detail.createdAt, asked: detail.targetDistanceM, kept: kept), hue: hue,
-                      symbol: detail.source == "imported" ? "signpost.right.and.left" : "pencil")
+            // One place to another is as long as the ground between them.
+            RouteSaid(stop: RouteLine.source(detail.source, name: name, saved: detail.createdAt, planned: way.loops ? detail.targetDistanceM : nil, copy: copy),
+                      hue: hue, symbol: detail.source == "imported" ? "signpost.right.and.left" : "pencil")
             if let score = RouteLine.score(detail.score, loops: way.loops) { RouteSaid(stop: score, hue: hue, symbol: "star.fill") }
             if let notes = detail.notes, !notes.isEmpty {
                 ReadPicture(symbol: "note.text", hue: hue, title: "Notes") {
@@ -226,10 +239,11 @@ struct PlannedRouteBody: View {
             }
             SRLineRow(mark: nil) {
                 Button {
+                    guard !leaving else { return }
                     SRHaptic.tap()
                     part()
                 } label: {
-                    SRAnswer(title: "Delete this route", icon: "trash", ink: SR.error)
+                    SRAnswer(title: "Delete this route", icon: "trash", ink: SR.error, busy: leaving)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("route-delete")

@@ -64,11 +64,10 @@ struct SegmentStop: View {
 // MARK: - All of them
 
 /// `GET api/native/health/segments`, and `…/overview` for what the whole of
-/// them say, which may fail on its own.
+/// them say, which may fail on its own. The bests that could go next are the
+/// hub's, which the Health page already holds.
 struct SegmentsScreen: View {
-    /// The bests that could go next, as the site judged them. Told apart by
-    /// name, so one the list does not hold still shows, and opens nothing.
-    var gettable: [HubDigest.Segments.Gettable] = []
+    @ObservedObject var hub: HealthHubStore
     @StateObject private var store = SegmentsStore()
     @StateObject private var overview = ReadStore<SegmentsRead>(ReadPath.segments)
     @EnvironmentObject private var router: Router
@@ -94,12 +93,7 @@ struct SegmentsScreen: View {
     }
 
     var body: some View {
-        ReadPage(title: "Segments", ramp: [hue.onPage], identifier: "segments", asOf: overview.asOf,
-                 refresh: {
-                     async let rows: Void = store.load()
-                     async let all: Void = overview.load(fresh: true)
-                     _ = await (rows, all)
-                 }) {
+        ReadPage(title: "Segments", ramp: [hue.onPage], identifier: "segments", asOf: overview.asOf, refresh: refresh) {
             if store.rows.isEmpty, store.state != .loaded || !overview.settled {
                 ReadWaiting(state: store.state, what: "Your segments", retry: again)
             } else {
@@ -116,12 +110,22 @@ struct SegmentsScreen: View {
         .task {
             async let rows: Void = loadRows()
             async let all: Void = overview.load()
-            _ = await (rows, all)
+            async let near: Void = hub.load()
+            _ = await (rows, all, near)
         }
     }
 
     private func loadRows() async {
         if store.rows.isEmpty { await store.load() }
+    }
+
+    private func refresh() async {
+        // Not awaited: it is all of Health, and the pull ends when the segments
+        // are back.
+        Task { await hub.load(fresh: true) }
+        async let rows: Void = store.load()
+        async let all: Void = overview.load(fresh: true)
+        _ = await (rows, all)
     }
 
     private func again() {
@@ -153,6 +157,10 @@ struct SegmentsScreen: View {
     }
 
     // MARK: Within reach
+
+    /// As the site judged them. Told apart by name, so one the list does not
+    /// hold still shows, and opens nothing.
+    private var gettable: [HubDigest.Segments.Gettable] { hub.hub?.segments?.gettable ?? [] }
 
     @ViewBuilder
     private var reach: some View {

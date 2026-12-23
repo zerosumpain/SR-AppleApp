@@ -501,6 +501,8 @@ struct ReadTraceView: View {
     var filled = false
     var ramp: [Color] = []
     var leaves = false
+    /// What a page says over it (`ReadReading`, which VoiceOver is not told of).
+    var said: String? = nil
     let identifier: String
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
@@ -547,7 +549,7 @@ struct ReadTraceView: View {
             }, lead: gutter)
         }
         .animation(nil, value: touched)
-        .readAloud(name, dot.map { chart.spoken($0) } ?? range, identifier: identifier) { step in
+        .readAloud(name, dot.map { chart.spoken($0) } ?? [said, range].compactMap { $0 }.joined(separator: ". "), identifier: identifier) { step in
             touched = min(end, max(0, (touched ?? 0) + Double(step) * end / 20))
         }
     }

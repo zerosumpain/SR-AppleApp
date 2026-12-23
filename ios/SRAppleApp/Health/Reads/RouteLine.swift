@@ -90,14 +90,15 @@ enum RouteLine {
     static func hours(_ seconds: Double) -> String { ReadWords.figure(seconds / 3600, .hours) }
 
     static func time(_ route: Route, _ log: Log) -> ReadStop? {
-        let some = plural(route.sport)
+        let some = plural(route.sport), all = log.covers(lately)
         guard let pace = pace(route.sport, log) else {
             guard let seconds = route.seconds, seconds > 0 else { return nil }
-            let short = ". There are too few \(some) in the last three months to go by your own \(going(route.sport))"
+            let short = ". There are too few \(some) \(all ? "in the last three months" : among(log)) to go by your own \(going(route.sport))"
             return ReadStop(key: "time", title: "How long", detail: "What the site allows for it" + (log.known ? short : ""), figure: hours(seconds))
         }
         let own = hours(pace.seconds(over: route.metres))
-        var detail = "At \(rate(pace.perKm, route.sport)), your \(going(route.sport)) over \(pace.outings) \(some) in the last three months"
+        let which = all ? "\(pace.outings) \(some) in the last three months" : "your last \(pace.outings) \(some)"
+        var detail = "At \(rate(pace.perKm, route.sport)), your \(going(route.sport)) over \(which)"
         if let half = pace.half {
             let low = hours(half.lowerBound * route.metres / 1000), high = hours(half.upperBound * route.metres / 1000)
             if low != high { detail += ". Half of them would put it between \(low) and \(high)" }
@@ -239,7 +240,8 @@ enum RouteLine {
         detail += ". Your \(some) have averaged \(total(each)) a week lately"
         let oldest = own.map { log.ago($0) }.max() ?? 0
         if let end = (7...max(7, oldest)).first(where: { metres($0..<($0 + 7)) >= with }) {
-            detail += ", and you last did as much in the week to \(ReadWords.dayMonth(.init(number: log.today.number - end)))"
+            let last = ReadWords.Day(number: log.today.number - end)
+            detail += ", and you last did as much in the week to \(ReadWords.dayMonth(last))\(last.year == log.today.year ? "" : " \(last.year)")"
         } else if log.whole {
             detail += ", so this would be your biggest yet"
         } else {
@@ -449,14 +451,21 @@ enum RouteLine {
 
     // MARK: - Published nearby
 
+    /// As many as the site gives at once (`searchSharedRoutes`): there may be
+    /// more.
+    static let mostNearby = 30
+
     /// `kms` is how far each of them is, where the map says.
     static func near(_ kms: [Double?], sport: String) -> LineSentence {
         let noun = OutingLine.noun(sport), what = "for \(article(noun).lowercased()) \(noun) within 15 km"
         guard !kms.isEmpty else {
             return LineSentence(runs: [.init("No waymarked routes", .strong), .init(" \(what). They come from OpenStreetMap, and there are none on it here.")])
         }
-        var runs: [LineSentence.Run] = [.init(OutingLine.count(kms.count, "waymarked route"), .strong), .init(" \(what)")]
-        if let longest = kms.compactMap({ $0 }).max(), kms.count > 1 {
+        let many = kms.count >= mostNearby, known = kms.compactMap { $0 }
+        var runs: [LineSentence.Run] = [.init(many ? "\(kms.count) or more waymarked routes" : OutingLine.count(kms.count, "waymarked route"), .strong),
+                                        .init(" \(what)")]
+        // One that is not here, or does not say how far it is, could be longer.
+        if !many, known.count > 1, known.count == kms.count, let longest = known.max() {
             runs.append(.init(", the longest "))
             runs.append(.init(ReadWords.figure(longest, .km), .strong))
         }
@@ -467,6 +476,10 @@ enum RouteLine {
         let noun = OutingLine.noun(sport)
         return LineSentence(runs: [.init("Looking for "), .init("waymarked routes", .strong), .init(" for \(article(noun).lowercased()) \(noun) within 15 km.")])
     }
+
+    /// Why they did not come, in the site's words: Overpass is what
+    /// OpenStreetMap is searched with, and nobody's name for it.
+    static func refused(_ why: String) -> String { theirs(why).replacingOccurrences(of: "Overpass", with: "OpenStreetMap") }
 
     static let lost = LineSentence(runs: [.init("This iPhone could not say where it is.", .strong),
                                           .init(" Try again with a clear view of the sky, or look at Location in Settings.")])
@@ -482,11 +495,13 @@ enum RouteLine {
 
     // MARK: - Maps kept on the phone
 
-    /// `unfinished`: started, and not all here.
-    static func offline(_ maps: Int, unfinished: Int = 0, size: String) -> LineSentence {
-        let rest = unfinished == 0 ? "" : unfinished == 1 ? " One\(maps > 0 ? " more" : "") did not finish." : " \(number(unfinished))\(maps > 0 ? " more" : "") did not finish."
+    /// `coming`: still on their way. `unfinished`: started, and not all here.
+    static func offline(_ maps: Int, coming: Int = 0, unfinished: Int = 0, size: String) -> LineSentence {
+        var rest = ""
+        if coming > 0 { rest += " \(number(coming))\(maps > 0 ? " more" : "") \(coming == 1 ? "is on its way" : "are on their way")." }
+        if unfinished > 0 { rest += " \(number(unfinished))\(maps + coming > 0 ? " more" : "") did not finish." }
         guard maps > 0 else {
-            guard unfinished == 0 else { return LineSentence(runs: [.init("No whole maps on this iPhone.", .strong), .init(rest)]) }
+            guard rest.isEmpty else { return LineSentence(runs: [.init("No whole maps on this iPhone\(coming > 0 ? " yet" : "").", .strong), .init(rest)]) }
             return LineSentence(runs: [.init("No maps on this iPhone yet.", .strong),
                                        .init(" Open a saved route and download its map, and it can be followed with no signal.")])
         }
@@ -511,9 +526,11 @@ enum RouteLine {
         }
     }
 
-    /// Under one in the list of them: "4.2 MB. Not all of it came".
-    static func kept(size: String, complete: Bool, trip: Bool) -> String {
-        [size, trip ? "A day of a trip" : "", complete ? "" : "Not all of it came"].filter { !$0.isEmpty }.joined(separator: ". ")
+    /// Under one in the list of them: "4.2 MB. Not all of it came". `coming` is
+    /// how much is here of one still on its way.
+    static func kept(size: String, complete: Bool, coming: Double? = nil, trip: Bool) -> String {
+        let part = complete ? "" : coming.map { "\(whole($0 * 100))% of it so far" } ?? "Not all of it came"
+        return [size, trip ? "A day of a trip" : "", part].filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     /// Outings recorded along a route that the site has not had yet, or would
@@ -529,25 +546,30 @@ enum RouteLine {
 
     // MARK: - About one
 
-    static func source(_ source: String, saved: String?, asked: Double?, kept: Bool) -> ReadStop {
-        let title = source == "imported" ? "A published route" : source == "planned" ? "A route you planned" : "A saved route"
-        return ReadStop(key: "source", title: title, detail: about(saved: saved, asked: asked, kept: kept))
+    /// Why the page is this iPhone's own copy of a route and not the site's.
+    enum Copy { case silent, gone }
+
+    /// "Ridge and reservoir loop": all of its name, which the bar may have cut;
+    /// and "A route you planned, for about 8 km. Saved on 28 September 2026".
+    /// `planned` is that distance in metres. It is not said to have been asked
+    /// for: the site fills in a usual one where nobody has.
+    static func source(_ source: String, name: String, saved: String?, planned: Double?, copy: Copy? = nil) -> ReadStop {
+        var what = source == "imported" ? "A published route" : source == "planned" ? "A route you planned" : "A saved route"
+        if source == "planned", let planned, planned > 0 { what += ", for about \(short(planned / 1000))" }
+        let ours: String? = copy.map { copy in
+            copy == .gone ? "It is no longer on the website, and this is the copy kept on this iPhone"
+                : "This is the copy kept on this iPhone, because the site is not answering"
+        }
+        let all = [what, saved.flatMap { OutingLine.day($0) }.map { "Saved on \($0)" }, ours].compactMap { $0 }
+        return ReadStop(key: "source", title: name, detail: all.joined(separator: ". "))
     }
 
     /// What the planner made of it. Nought is one it never scored.
     static func score(_ score: Double?, loops: Bool) -> ReadStop? {
         guard let score, score > 0 else { return nil }
         return ReadStop(key: "score", title: "How good a way \(loops ? "round" : "there")",
-                        detail: "Out of 100 from the planner. Not doubling back counts for most, then how near it is to what you asked for",
+                        detail: "Out of 100 from the planner, which goes by how much it doubles back, how long it is, the ground and the climb",
                         figure: whole(score * 100))
-    }
-
-    /// "Saved on 28 September 2026. You asked for 8 km". `kept`: the site did
-    /// not answer, and this is the phone's own copy.
-    static func about(saved: String?, asked: Double?, kept: Bool) -> String? {
-        let all = [saved.flatMap { OutingLine.day($0) }.map { "Saved on \($0)" }, asked.map { "You asked for \(short($0 / 1000))" },
-                   kept ? "This is the copy kept on this iPhone, because the site is not answering" : nil].compactMap { $0 }
-        return all.isEmpty ? nil : all.joined(separator: ". ")
     }
 
     /// Under a place on the way: "1.2 km in. Works all year".
@@ -556,7 +578,12 @@ enum RouteLine {
         return all.isEmpty ? nil : all.joined(separator: ". ")
     }
 
-    static func tooFew(_ sport: String) -> String { "There are too few \(plural(sport)) in your log yet to say how this would go for you." }
+    static func tooFew(_ sport: String, _ log: Log) -> String { "There are too few \(plural(sport)) \(among(log)) to say how this would go for you." }
+
+    /// Where there are too few: in all of the log, or as much of it as is here.
+    private static func among(_ log: Log) -> String {
+        log.whole || log.outings.count < 2 ? "in your log yet" : "in your last \(HomeBriefing.grouped(log.outings.count)) outings"
+    }
 
     // MARK: - Small words
 
@@ -743,7 +770,9 @@ struct RouteWay: Equatable {
             let top = Double(km)
             return (km, up(by: top) - up(by: top - 1))
         }
-        return each.max { $0.up < $1.up }.flatMap { $0.up >= 10 ? $0 : nil }
+        // The end of it is not a whole one, and may be steeper than any.
+        let left = climb - up(by: Double(each.count))
+        return each.max { $0.up < $1.up }.flatMap { $0.up >= max(10, left) ? $0 : nil }
     }
 
     var hardest: ReadStop? {
@@ -770,6 +799,13 @@ struct RouteWay: Equatable {
             when += ", \(Int((up / far).rounded())) m to the kilometre"
         }
         return .init(figure: ReadWords.figure(up, .metres), when: when, note: half)
+    }
+
+    /// The first of those as it is said aloud, for a picture whose own words are
+    /// only how low and how high the ground is.
+    func aloud(_ route: RouteLine.Route, down: Double? = nil) -> String {
+        let rest = reading(nil, route, down: down)
+        return "\(rest.figure) \(rest.when)" + (rest.note.map { ". \($0)" } ?? "")
     }
 
     /// Whether it finishes where it started, near enough to be a loop.

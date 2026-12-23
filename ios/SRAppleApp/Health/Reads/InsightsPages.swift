@@ -14,7 +14,7 @@ struct InstrumentsScreen: View {
     var body: some View {
         let watch = hub.instruments.filter { $0.tone == .watch || $0.tone == .bad }, good = hub.instruments.filter { $0.tone == .good }
         let rest = hub.instruments.filter { $0.tone == .none }
-        ReadPage(title: "Instruments", ramp: [SR.Hue.health.onPage], identifier: "instruments") {
+        ReadPage(title: "Instruments", ramp: [SR.Hue.health.onPage], identifier: "instruments", asOf: hub.asOf) {
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: InsightsWords.instruments(watch: watch.count, good: good.count, of: hub.instruments.count), identifier: "instruments-sentence")
                 if !hub.instruments.isEmpty {
@@ -107,7 +107,7 @@ struct TripwiresScreen: View {
         let tripped = wires.filter(\.tripped), close = wires.filter(\.close)
         let clear = wires.filter { $0.state == "clear" }, unread = wires.filter { !$0.live && $0.state != "clear" }
         let none = tripped.isEmpty && close.isEmpty && good.isEmpty
-        ReadPage(title: "Tripwires", ramp: [SR.Hue.health.onPage], identifier: "tripwires") {
+        ReadPage(title: "Tripwires", ramp: [SR.Hue.health.onPage], identifier: "tripwires", asOf: hub.asOf) {
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: InsightsWords.tripwires(tripped: tripped.count, close: close.count, clear: clear.count, unread: unread.count),
                         identifier: "tripwires-sentence")
@@ -153,7 +153,7 @@ struct MovesScreen: View {
     let hub: HubDigest
 
     var body: some View {
-        ReadPage(title: "Moves", ramp: [SR.Hue.flows.onPage], identifier: "moves") {
+        ReadPage(title: "Moves", ramp: [SR.Hue.flows.onPage], identifier: "moves", asOf: hub.asOf) {
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: InsightsWords.moves(hub.moves.first?.title), identifier: "moves-sentence")
                 ForEach(hub.moves.prefix(1)) { MoveStop(move: $0, whole: true).accessibilityIdentifier("move-\($0.rank)") }
@@ -176,7 +176,7 @@ struct ExperimentsScreen: View {
 
     var body: some View {
         let live = hub.experiments.filter(\.live), queued = hub.experiments.filter { !$0.live }
-        ReadPage(title: "Experiments", ramp: [SR.Hue.wildmind.onPage], identifier: "experiments") {
+        ReadPage(title: "Experiments", ramp: [SR.Hue.wildmind.onPage], identifier: "experiments", asOf: hub.asOf) {
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: InsightsWords.experiments(live: live.first.map { InsightsWords.counter($0.counter)?.words ?? "" }, queued: queued.count), identifier: "experiments-sentence")
                 ForEach(live) { ExperimentStop(experiment: $0) }
@@ -229,10 +229,11 @@ struct ExperimentStop: View {
 /// The site's last word on it all.
 struct VerdictScreen: View {
     let verdict: HubDigest.Verdict
+    let asOf: String?
 
     var body: some View {
         let hue = SR.Hue.daydream
-        ReadPage(title: "The verdict", ramp: [hue.onPage], identifier: "verdict") {
+        ReadPage(title: "The verdict", ramp: [hue.onPage], identifier: "verdict", asOf: asOf) {
             VStack(alignment: .leading, spacing: 0) {
                 ReadTop(sentence: LineSentence(runs: [.init(InsightsWords.eased(verdict.headline.joined(separator: " ")), .strong)]), identifier: "verdict-sentence")
                 ForEach(Array(verdict.body.enumerated()), id: \.offset) { _, paragraph in

@@ -38,9 +38,12 @@ final class RouteLineTests: XCTestCase {
 
     func testTheMiddleHalfOfThemSaysHowFarOutItCouldBe() throws {
         let some = (0..<9).map { walk($0 + 1, 4, 40 + Double($0) * 2) }
-        let stop = try XCTUnwrap(RouteLine.time(.init(metres: 8000), log(some)))
+        let stop = try XCTUnwrap(RouteLine.time(.init(metres: 8000), log(some, whole: true)))
         XCTAssertEqual(stop.figure, "1h 36m")
         XCTAssertEqual(stop.detail, "At 12:00 /km, your pace over 9 walks in the last three months. Half of them would put it between 1h 28m and 1h 44m")
+        XCTAssertEqual(RouteLine.time(.init(metres: 8000), log(some))?.detail,
+                       "At 12:00 /km, your pace over your last 9 walks. Half of them would put it between 1h 28m and 1h 44m",
+                       "there may have been more in those three months than are here")
     }
 
     func testTooFewLatelyIsTheSitesTimeAndSaysSo() throws {
@@ -54,13 +57,16 @@ final class RouteLineTests: XCTestCase {
         lost.known = false
         XCTAssertEqual(RouteLine.time(loop, lost)?.detail, "What the site allows for it", "the log never came, so it says nothing of how many there are")
         XCTAssertNil(RouteLine.time(.init(metres: 8040), few), "nothing to go on is nothing said")
+        let newest = log([walk(1, 4, 48), walk(4, 5, 25, sport: "run"), walk(6, 5, 25, sport: "run")])
+        XCTAssertEqual(RouteLine.time(loop, newest)?.detail, "What the site allows for it. There are too few walks in your last 3 outings to go by your own pace",
+                       "it cannot speak for three months it has not got")
     }
 
     func testARideGoesBySpeed() throws {
         let rides = log((1...5).map { walk($0, 20, 60, sport: "ride") })
         let stop = try XCTUnwrap(RouteLine.time(.init(sport: "ride", metres: 30_000), rides))
         XCTAssertEqual(stop.figure, "1h 30m")
-        XCTAssertEqual(stop.detail, "At 20.0 km/h, your speed over 5 rides in the last three months")
+        XCTAssertEqual(stop.detail, "At 20.0 km/h, your speed over your last 5 rides")
     }
 
     func testAPaceLatelyBesideThePaceBefore() throws {
@@ -167,6 +173,9 @@ final class RouteLineTests: XCTestCase {
         let once = log(weeks + [walk(80, 9, 110)])
         XCTAssertEqual(RouteLine.week(loop, once)?.detail,
                        "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, and you last did as much in the week to 10 Oct")
+        let long = log(weeks + [walk(400, 20, 240)])
+        XCTAssertEqual(RouteLine.week(loop, long)?.detail,
+                       "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, and you last did as much in the week to 24 Nov 2025")
         XCTAssertEqual(RouteLine.week(loop, log(weeks, whole: true))?.detail,
                        "On top of 8.0 km of walks in the last seven days. Your walks have averaged 9.0 km a week lately, so this would be your biggest yet")
     }
@@ -376,6 +385,12 @@ final class RouteLineTests: XCTestCase {
         XCTAssertEqual(RouteLine.near([9.8, 2.5], sport: "walk").spoken, "Two waymarked routes for a walk within 15 km, the longest 9.8 km.")
         XCTAssertEqual(RouteLine.near([nil], sport: "mtb").spoken, "One waymarked route for a mountain bike ride within 15 km.")
         XCTAssertEqual(RouteLine.near([], sport: "hike").spoken, "No waymarked routes for a hike within 15 km. They come from OpenStreetMap, and there are none on it here.")
+        XCTAssertEqual(RouteLine.near([9.8, nil], sport: "walk").spoken, "Two waymarked routes for a walk within 15 km.", "the other could be longer")
+        XCTAssertEqual(RouteLine.near(Array(repeating: 4, count: 30), sport: "walk").spoken, "30 or more waymarked routes for a walk within 15 km.",
+                       "the site stops at thirty")
+        XCTAssertEqual(RouteLine.near(Array(repeating: 4, count: 29), sport: "walk").spoken, "29 waymarked routes for a walk within 15 km, the longest 4.0 km.")
+        XCTAssertEqual(RouteLine.refused("Overpass did not answer \u{2014} shared routes are unavailable right now."),
+                       "OpenStreetMap did not answer, shared routes are unavailable right now.")
         XCTAssertEqual(RouteLine.published(km: 9.8, sport: "walk", ref: "RT", by: "Parks", steady), "About 1h 58m at your pace. Waymarked RT, looked after by Parks")
         XCTAssertEqual(RouteLine.published(km: 9.8, sport: "run", ref: nil, by: nil, steady), "Waymarked route")
         XCTAssertEqual(RouteLine.published(km: nil, sport: "walk", ref: nil, by: "Parks", steady), "Looked after by Parks")
@@ -384,12 +399,6 @@ final class RouteLineTests: XCTestCase {
     func testLookingForThem() {
         XCTAssertEqual(RouteLine.looking("walk").spoken, "Looking for waymarked routes for a walk within 15 km.")
         XCTAssertTrue(RouteLine.lost.spoken.hasPrefix("This iPhone could not say where it is."))
-    }
-
-    func testWhereOneCameFrom() {
-        XCTAssertEqual(RouteLine.about(saved: "2026-09-28T07:10:00.000Z", asked: 8000, kept: false), "Saved on 28 September 2026. You asked for 8 km")
-        XCTAssertEqual(RouteLine.about(saved: nil, asked: nil, kept: true), "This is the copy kept on this iPhone, because the site is not answering")
-        XCTAssertNil(RouteLine.about(saved: nil, asked: nil, kept: false))
     }
 
     func testHowFarSaysWhyAndWhereThatSits() {
@@ -428,23 +437,32 @@ final class RouteLineTests: XCTestCase {
         XCTAssertEqual(RouteLine.kept(size: "4.2 MB", complete: true, trip: false), "4.2 MB")
         XCTAssertEqual(RouteLine.kept(size: "4.2 MB", complete: false, trip: false), "4.2 MB. Not all of it came")
         XCTAssertEqual(RouteLine.kept(size: "4.2 MB", complete: true, trip: true), "4.2 MB. A day of a trip")
+        XCTAssertEqual(RouteLine.kept(size: "1.7 MB", complete: false, coming: 0.404, trip: false), "1.7 MB. 40% of it so far", "it has not failed while it is coming")
     }
 
     func testWhatThePlannerMadeOfIt() throws {
         let score = try XCTUnwrap(RouteLine.score(0.84, loops: true))
         XCTAssertEqual(score.title, "How good a way round")
         XCTAssertEqual(score.figure, "84")
+        XCTAssertEqual(score.detail, "Out of 100 from the planner, which goes by how much it doubles back, how long it is, the ground and the climb")
         XCTAssertEqual(RouteLine.score(0.84, loops: false)?.title, "How good a way there")
         XCTAssertNil(RouteLine.score(nil, loops: true))
         XCTAssertNil(RouteLine.score(0, loops: true), "nought is one that was never scored")
     }
 
     func testWhereItCameFrom() {
-        XCTAssertEqual(RouteLine.source("imported", saved: "2026-09-28T09:00:00Z", asked: nil, kept: false).title, "A published route")
-        XCTAssertEqual(RouteLine.source("imported", saved: "2026-09-28T09:00:00Z", asked: nil, kept: false).detail, "Saved on 28 September 2026")
-        XCTAssertEqual(RouteLine.source("planned", saved: nil, asked: 8000, kept: false).title, "A route you planned")
-        XCTAssertEqual(RouteLine.source("something new", saved: nil, asked: nil, kept: false).title, "A saved route")
-        XCTAssertNil(RouteLine.source("planned", saved: nil, asked: nil, kept: false).detail)
+        let day = "2026-09-28T09:00:00Z"
+        XCTAssertEqual(RouteLine.source("planned", name: "Ridge and reservoir loop", saved: day, planned: 8000).title, "Ridge and reservoir loop",
+                       "all of it, which the bar may have cut")
+        XCTAssertEqual(RouteLine.source("planned", name: "", saved: day, planned: 8000).detail, "A route you planned, for about 8 km. Saved on 28 September 2026")
+        XCTAssertEqual(RouteLine.source("planned", name: "", saved: nil, planned: 4783).detail, "A route you planned, for about 4.8 km")
+        XCTAssertEqual(RouteLine.source("planned", name: "", saved: nil, planned: nil).detail, "A route you planned", "one place to another has no distance of its own")
+        XCTAssertEqual(RouteLine.source("imported", name: "", saved: day, planned: nil).detail, "A published route. Saved on 28 September 2026")
+        XCTAssertEqual(RouteLine.source("something new", name: "", saved: nil, planned: nil).detail, "A saved route")
+        XCTAssertEqual(RouteLine.source("planned", name: "", saved: nil, planned: nil, copy: .silent).detail,
+                       "A route you planned. This is the copy kept on this iPhone, because the site is not answering")
+        XCTAssertEqual(RouteLine.source("planned", name: "", saved: nil, planned: nil, copy: .gone).detail,
+                       "A route you planned. It is no longer on the website, and this is the copy kept on this iPhone")
     }
 
     func testAPlaceOnTheWay() {
@@ -454,12 +472,17 @@ final class RouteLineTests: XCTestCase {
     }
 
     func testTooFewToSayAnything() {
-        XCTAssertEqual(RouteLine.tooFew("hike"), "There are too few hikes in your log yet to say how this would go for you.")
+        XCTAssertEqual(RouteLine.tooFew("hike", log([walk(1, 4, 48)], whole: true)), "There are too few hikes in your log yet to say how this would go for you.")
+        XCTAssertEqual(RouteLine.tooFew("hike", steady), "There are too few hikes in your last 24 outings to say how this would go for you.")
     }
 
     func testMapsThatDidNotFinish() {
         XCTAssertEqual(RouteLine.offline(2, unfinished: 1, size: "12 MB").spoken, "Two maps on this iPhone, taking 12 MB. They work with no signal. One more did not finish.")
         XCTAssertEqual(RouteLine.offline(0, unfinished: 1, size: "2 MB").spoken, "No whole maps on this iPhone. One did not finish.")
+        XCTAssertEqual(RouteLine.offline(0, coming: 1, size: "2 MB").spoken, "No whole maps on this iPhone yet. One is on its way.")
+        XCTAssertEqual(RouteLine.offline(2, coming: 1, size: "12 MB").spoken, "Two maps on this iPhone, taking 12 MB. They work with no signal. One more is on its way.")
+        XCTAssertEqual(RouteLine.offline(1, coming: 2, unfinished: 1, size: "4 MB").spoken,
+                       "One map on this iPhone, taking 4 MB. It works with no signal. Two more are on their way. One more did not finish.")
     }
 
     func testMapsKeptOnThePhone() {
@@ -544,6 +567,9 @@ final class RouteLineTests: XCTestCase {
         XCTAssertEqual(way.hardest?.detail, "The 4th, from 3 km in")
         XCTAssertEqual(way.hardest?.figure, "27 m up")
         XCTAssertNil(RouteWay(hill(12) { i in Double(i) * 5 }).hardest, "one kilometre is not the steepest of anything")
+        // Two and a half kilometres, level until the last half of one.
+        let end = hill(24) { i in 10 + Double(max(0, i - 18)) * 9 }
+        XCTAssertNil(RouteWay(end).hardest, "the steepest of it is not in a whole kilometre, so none of them is")
     }
 
     func testWhatThePictureOfItsClimbReads() throws {
@@ -552,6 +578,9 @@ final class RouteLineTests: XCTestCase {
         let route = RouteLine.Route(metres: 4448, climb: 61)
         XCTAssertEqual(way.reading(nil, route), .init(figure: "61 m", when: "of climb, 14 m to the kilometre", note: "Most of it in the second half"))
         XCTAssertEqual(way.reading(nil, route, down: 20), .init(figure: "61 m", when: "of climb, and 20 m down", note: "Most of it in the second half"))
+        XCTAssertEqual(way.aloud(route), "61 m of climb, 14 m to the kilometre. Most of it in the second half")
+        XCTAssertEqual(way.aloud(route, down: 20), "61 m of climb, and 20 m down. Most of it in the second half")
+        XCTAssertEqual(RouteWay(flat(40, at: 10)).aloud(.init(metres: 4448, climb: 4)), "4 m of climb, 1 m to the kilometre")
         let dot = try XCTUnwrap(way.trace.nearest(3.34))
         XCTAssertEqual(way.reading(dot, route), .init(figure: "40 m", when: "above the sea, 3.3 km in", note: "50% of the climb done"))
         // Round and back, what comes down is what went up.

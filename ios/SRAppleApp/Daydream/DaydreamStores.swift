@@ -131,14 +131,17 @@ final class NoticedFeedback: ObservableObject {
 @MainActor
 final class HealthNoticedStore: ObservableObject {
     @Published private(set) var notes: [DaydreamNote] = []
-    private var loading = false
 
     private let client = SiteClient.shared
+    /// Insights draws what Health's front page asked for: see `HealthHubStore`.
+    private let reading = SharedRead()
 
     func load() async {
-        guard AccessStore.ownerSite, !loading else { return }
-        loading = true
-        defer { loading = false }
+        guard AccessStore.ownerSite else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
         do {
             let feed: DaydreamFeed = try await client.send("api/native/daydream?scope=health&limit=5")
             notes = Array(feed.notes.prefix(5))

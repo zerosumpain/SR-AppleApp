@@ -32,7 +32,11 @@ struct RoutesScreen: View {
                 saved(RouteBeside(past.value).log)
                 further.srPoster(2, foot: 8)
             } else {
-                ReadWaiting(state: .loading, what: "Your routes", retry: again)
+                // With hardly any signal this is a long wait, and it is when the
+                // maps on this iPhone are wanted.
+                ReadWaiting(state: .loading, what: "Your routes", retry: again) { RouteAnswers { plan(first: true) } }
+                    .srPoster(0, foot: 8)
+                further.srPoster(2, foot: 8)
             }
         }
         .task {
@@ -225,6 +229,8 @@ struct NearbyRoutesScreen: View {
     @State private var here: CLLocationCoordinate2D?
     /// This iPhone was asked where it is, and could not say.
     @State private var lost = false
+    /// One of them, once it is among your own.
+    @State private var saved: RouteRef?
 
     /// Asked again whenever any of it changes, and the last one is given up.
     private struct Search: Equatable {
@@ -263,9 +269,13 @@ struct NearbyRoutesScreen: View {
         }
         .task(id: search) { if found != search { await look() } }
         .task { await past.load() }
+        .readThen($saved) { router.push($0, on: .health) }
     }
 
     private func look() async {
+        // Nothing is, until this has an answer: going back to the sport before
+        // must ask for that one again.
+        found = nil
         if here == nil {
             lost = false
             let fix = await OneFix.current()
@@ -277,11 +287,19 @@ struct NearbyRoutesScreen: View {
             return
         }
         let asked = search
-        await store.load(near: here, sport: asked.sport)
-        if store.state == .loaded, !Task.isCancelled { found = asked }
+        if await store.load(near: here, sport: asked.sport) { found = asked }
     }
 
     private func again() { search.tries += 1 }
+
+    /// Why they did not come. It is OpenStreetMap that is not answering as a
+    /// rule, and not Health, and the site says which.
+    private var refusal: TrailLoad {
+        switch store.state {
+        case .unavailable(let why), .failed(let why): return .failed(RouteLine.refused(why))
+        default: return store.state
+        }
+    }
 
     @ViewBuilder
     private var answer: some View {
@@ -305,7 +323,7 @@ struct NearbyRoutesScreen: View {
             ReadTop(sentence: RouteLine.looking(sport), identifier: "nearby-sentence")
             RouteAnswers { ProgressView().tint(SR.inkMuted).frame(minHeight: SR.tapTarget) }
         } else {
-            ReadWaiting(state: store.state, what: "Published routes", retry: again)
+            ReadWaiting(state: refusal, what: "Published routes", retry: again)
         }
     }
 
@@ -335,9 +353,7 @@ struct NearbyRoutesScreen: View {
 
     private func save(_ route: DiscoveredRoute) {
         let sport = search.sport
-        Task {
-            if let ref = await store.save(route, sport: sport) { router.push(ref, on: .health) }
-        }
+        Task { saved = await store.save(route, sport: sport) }
     }
 }
 
@@ -347,13 +363,14 @@ struct NearbyRoutesScreen: View {
 struct OfflineMapsScreen: View {
     @ObservedObject private var maps = OfflineMaps.shared
     @EnvironmentObject private var router: Router
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private let hue = SR.Hue.trips
 
     var body: some View {
-        let whole = maps.saved.filter { $0.complete }
+        let whole = maps.saved.filter { $0.complete }, coming = maps.saved.filter { self.coming($0) != nil }.count
         ReadPage(title: "Offline maps", ramp: [hue.onPage], identifier: "offline-maps") {
-            ReadTop(sentence: RouteLine.offline(whole.count, unfinished: maps.saved.count - whole.count,
+            ReadTop(sentence: RouteLine.offline(whole.count, coming: coming, unfinished: maps.saved.count - whole.count - coming,
                                                 size: RouteSize.words(whole.reduce(UInt64(0)) { $0 + $1.bytes })),
                     identifier: "offline-sentence")
                 .srPoster(0)
@@ -368,12 +385,20 @@ struct OfflineMapsScreen: View {
         }
     }
 
-    /// Its words open the route, and the answer beside them lets the map go.
+    /// How much of one still on its way is here.
+    private func coming(_ map: OfflineMaps.Saved) -> Double? {
+        guard !map.complete, case .downloading(let share) = maps.state(for: map.routeId) else { return nil }
+        return share
+    }
+
+    /// Its words open the route, and the answer beside them lets the map go. In
+    /// the largest type there is no beside: it is under them.
     private func stop(_ map: OfflineMaps.Saved) -> some View {
         let trip = RouteLine.isTripDay(map.routeId)
-        let detail = RouteLine.kept(size: RouteSize.words(map.bytes), complete: map.complete, trip: trip)
+        let detail = RouteLine.kept(size: RouteSize.words(map.bytes), complete: map.complete, coming: coming(map), trip: trip)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 13))
         return SRLineRow(mark: .symbol(map.complete ? "map.fill" : "arrow.down.circle", hue), tint: hue.onPage) {
-            HStack(spacing: 13) {
+            layout {
                 ReadTap(open: trip ? nil : { router.push(RouteRef(id: map.routeId, name: map.name), on: .health) }) {
                     SRStopWords(title: map.name, detail: detail, titleLines: 2, detailLines: 3)
                         .frame(maxWidth: .infinity, alignment: .leading)

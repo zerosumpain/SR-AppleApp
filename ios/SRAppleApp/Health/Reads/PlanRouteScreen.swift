@@ -19,6 +19,8 @@ struct PlanRouteScreen: View {
     /// Coming back to this page asks nothing again: the distance would go back
     /// to the suggested one.
     @State private var opened = false
+    /// The one picked, once it is among your own.
+    @State private var saved: RouteRef?
     @FocusState private var typing: Field?
 
     /// What a tap on the map places.
@@ -65,11 +67,16 @@ struct PlanRouteScreen: View {
         .onChange(of: planner.shape) { _, shape in placing = shape == .toPlace && planner.finish == nil ? .finish : .start }
         .task {
             guard !opened else { return }
-            opened = true
             async let others: Void = past.load()
             await planner.locate()
             await planner.suggest()
             await others
+            // Left half way through, it has not been asked.
+            if !Task.isCancelled { opened = true }
+        }
+        .readThen($saved) { ref in
+            router.pop(on: .health)
+            router.push(ref, on: .health)
         }
     }
 
@@ -155,7 +162,7 @@ struct PlanRouteScreen: View {
                         .background(SR.paper)
                     }
                 }
-                .navigationTitle(planner.plan == nil ? "Where from" : "The way round")
+                .navigationTitle(planner.plan == nil ? "Where from" : ask.loop ? "The way round" : "The way there")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -232,7 +239,7 @@ struct PlanRouteScreen: View {
             SRLineRow(mark: .symbol("arrow.uturn.backward", hue), tint: hue.onPage) {
                 Toggle(isOn: $planner.allowOutAndBack) {
                     SRStopWords(title: "Out and back", detail: "Let it come back the way it went where that is the better way",
-                                titleLines: 2, detailLines: 3)
+                                titleLines: 2, detailLines: 12)
                 }
                 .tint(SR.accent)
                 .accessibilityIdentifier("plan-back")
@@ -309,7 +316,8 @@ struct PlanRouteScreen: View {
     private func options(_ plan: RoutePlan, _ log: RouteLine.Log) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(plan.candidates) { option($0, log) }
-            if let why = plan.rationale.first { ReadSays(text: RouteLine.theirs(why), identifier: "plan-why") }
+            // What it says of one place to another is about a loop.
+            if ask.loop, let why = plan.rationale.first { ReadSays(text: RouteLine.theirs(why), identifier: "plan-why") }
             SRLineRow(mark: nil) {
                 Button {
                     SRHaptic.tap()
@@ -369,12 +377,7 @@ struct PlanRouteScreen: View {
     private func save() {
         SRHaptic.tap()
         typing = nil
-        Task {
-            if let ref = await planner.save(name: name) {
-                router.pop(on: .health)
-                router.push(ref, on: .health)
-            }
-        }
+        Task { saved = await planner.save(name: name) }
     }
 
     /// The ground on the one picked, and what it would be for you.

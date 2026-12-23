@@ -116,7 +116,7 @@ struct HealthScreen: View {
             switch route {
             case .activities: ActivitiesScreen(week: store.summary?.week, records: store.summary?.records ?? [])
             case .log: OutingLogScreen()
-            case .segments: SegmentsScreen(gettable: hub.hub?.segments?.gettable ?? [])
+            case .segments: SegmentsScreen(hub: hub)
             case .routes: RoutesScreen()
             case .planRoute: PlanRouteScreen()
             case .nearbyRoutes: NearbyRoutesScreen()
@@ -129,7 +129,7 @@ struct HealthScreen: View {
             case .tripwires: if let h = hub.hub { TripwiresScreen(hub: h) }
             case .moves: if let h = hub.hub { MovesScreen(hub: h) }
             case .experiments: if let h = hub.hub { ExperimentsScreen(hub: h) }
-            case .verdict: if let v = hub.hub?.verdict { VerdictScreen(verdict: v) }
+            case .verdict: if let h = hub.hub, let v = h.verdict { VerdictScreen(verdict: v, asOf: h.asOf) }
             }
         }
         // A note rated here stays put while the tab is read; it goes once left.
@@ -276,13 +276,13 @@ struct HealthScreen: View {
 
     /// "SpO₂ apart", when the Watch and the strap read last night differently.
     private var apart: String? {
-        guard let vitals = hub.hub?.vitals, vitals.rows.contains(where: { $0.disagree != nil }) else { return nil }
+        guard let vitals = hub.current?.vitals, vitals.rows.contains(where: { $0.disagree != nil }) else { return nil }
         return vitals.headline
     }
 
     private var behind: HealthLine.Behind {
         var b = HealthLine.Behind(noticed: noticed.notes.filter(feedback.isShowing).count)
-        guard let hub = hub.hub else { return b }
+        guard let hub = hub.current else { return b }
         b.tripped = hub.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.map(\.signal)
         b.close = hub.tripwires.filter(\.close).map(\.signal)
         b.watching = !hub.tripwires.isEmpty

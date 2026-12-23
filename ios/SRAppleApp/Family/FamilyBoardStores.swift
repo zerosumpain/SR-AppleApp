@@ -22,9 +22,12 @@ final class FamilyStepsStore: ObservableObject {
     @Published private(set) var board: FamilyStepsBoard?
     /// This iPhone's steps today, from Apple Health; nil when unreadable.
     @Published private(set) var live: Int?
-    @Published private(set) var loading = false
     @Published private(set) var loaded = false
     @Published var message: String?
+
+    /// Steps opened while Home is reading the board waits for that read, rather
+    /// than saying nobody is on it.
+    private let reading = SharedRead()
 
     /// What every screen draws: the board, with this phone's count in.
     var shown: FamilyStepsBoard? {
@@ -37,9 +40,12 @@ final class FamilyStepsStore: ObservableObject {
     }
 
     func load() async {
-        guard SiteClient.shared.isPaired, !loading else { return }
-        loading = true
-        defer { loading = false; loaded = true }
+        guard SiteClient.shared.isPaired else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
+        defer { loaded = true }
         do {
             let fetched: FamilyStepsBoard = try await SiteClient.shared.send("api/native/family/steps")
             board = fetched
