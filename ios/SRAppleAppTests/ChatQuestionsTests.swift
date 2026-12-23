@@ -488,6 +488,221 @@ final class ChatQuestionsTests: XCTestCase {
         await up("a")
         XCTAssertEqual(store.messages.map(\.content), ["Put these in my calendar", "Right then."])
     }
+
+    // MARK: A turn that fails, is stopped, or is lost
+
+    private var page: [String] { store.messages.map(\.content) }
+
+    /// The thread is opened on a turn at work.
+    private func openAtWork(line: UInt = #line) async {
+        site.busy = true
+        await open()
+        await until("its words", line: line) { page.last == "Right then." }
+    }
+
+    /// The site saves nothing of a turn that failed. What it had said, and why
+    /// it stopped, stay on the page though the channel says that it is over.
+    func testAFailedTurnKeepsItsWordsAndTheReason() async {
+        // An older turn of the phone's own, which the desk has since replaced.
+        ActiveTurns().record("an-older-job", for: StandInSite.thread)
+        await openAtWork()
+        site.fail("The model stopped answering.")
+        await until("the reason") { store.message != nil }
+        await store.serverTurnEnded(jobId: StandInSite.job)
+        await store.rejoin()
+        XCTAssertEqual(store.message, "The model stopped answering.")
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then."])
+        XCTAssertFalse(store.sending)
+    }
+
+    func testAFailedTurnThatHadSaidNothingLeavesNoRow() async {
+        site.say(nothing: true)
+        await open()
+        XCTAssertTrue(store.sending)
+        site.fail("The model stopped answering.")
+        await until("the reason") { store.message != nil }
+        XCTAssertEqual(page, ["Put these in my calendar"])
+    }
+
+    func testTheNextTurnIsFollowedAfterStop() async {
+        await openAtWork()
+        await store.cancel()
+        XCTAssertEqual(store.message, "Stopped.")
+        site.next()
+        await store.rejoin()
+        XCTAssertTrue(store.sending)
+        site.finish()
+        await finished()
+    }
+
+    /// Replaced from the desk so long ago that the site has let the job go.
+    func testATurnTheSiteHasForgottenGivesWayToTheNext() async {
+        await openAtWork()
+        store.stop()
+        site.forgets = true
+        site.next()
+        store.resume()
+        await until("the next turn") { store.sending && page.last == "Right then." && page.contains("And another thing") }
+        site.finish()
+        await finished()
+    }
+
+    /// It was replaced from the desk, and that turn is over too, before the
+    /// phone is back. The thread says so, and not the words for it.
+    func testAThreadThatWentOnWithoutThePhoneIsReadAgain() async {
+        await openAtWork()
+        store.stop()
+        site.next()
+        site.finish()
+        store.resume()
+        await finished()
+        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "All done."])
+    }
+
+    /// Asked whilst it ran; it is over before the answer is in.
+    func testALateReplyDoesNotPlayATurnThatIsOverAgain() async {
+        site.busy = true
+        await store.load()
+        site.late = [1]
+        async let slow: Void = store.rejoin()
+        await until("the site to be asked") { site.late.isEmpty }
+        site.finish()
+        await store.serverTurnEnded(jobId: StandInSite.job)
+        XCTAssertEqual(page, ["Put these in my calendar", "All done."])
+        await slow
+        XCTAssertFalse(store.sending)
+        XCTAssertEqual(page, ["Put these in my calendar", "All done."])
+    }
+
+    // MARK: The thread read again
+
+    /// A turn is joined whilst the thread is on its way. Its words go into a
+    /// bubble the thread knows nothing of.
+    func testATurnJoinedWhilstTheThreadIsReadIsSeen() async {
+        site.busy = true
+        await store.load()
+        site.slow = [1]
+        async let read: Void = store.load()
+        await until("the thread to be asked for") { site.slow.isEmpty }
+        await store.rejoin()
+        await until("its words") { page.last == "Right then." }
+        await read
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then."])
+        site.say("Nearly there.")
+        await until("the rest of them") { page.last == "Right then.Nearly there." }
+    }
+
+    /// A message sent whilst the thread is on its way stays, and only once.
+    func testAMessageSentWhilstTheThreadIsReadStays() async {
+        site.slow = [1]
+        async let read: Void = store.load()
+        await until("the thread to be asked for") { site.slow.isEmpty }
+        await store.send("And another thing")
+        await read
+        await until("the answer to start") { page.last == "Right then." }
+        XCTAssertEqual(page.filter { $0 == "And another thing" }.count, 1)
+        site.finish()
+        await finished()
+    }
+
+    /// What jkai said before it asked is saved only once the turn is over.
+    func testWhatWasSaidBeforeACardStaysWhenTheThreadIsReadAgain() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        await store.load()
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then."])
+        await refuse("a")
+        await finished()
+        XCTAssertEqual(page, ["Put these in my calendar", "All done."])
+    }
+
+    /// Opened with no signal, and then there is some.
+    func testAThreadThatCouldNotBeReadIsReadOnceItCan() async {
+        site.finish()
+        site.offline = true
+        await open()
+        XCTAssertNotNil(store.message)
+        site.offline = false
+        await store.rejoin()
+        XCTAssertEqual(page, ["Put these in my calendar", "All done."])
+        XCTAssertNil(store.message)
+    }
+
+    // MARK: A message that does not go
+
+    /// Nothing has changed for the turn it was sent over, so its card is back,
+    /// and the message still says that it was not sent.
+    func testAMessageThatDoesNotGoPutsTheCardBack() async {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        site.offline = true
+        await store.send("Never mind")
+        XCTAssertEqual(store.approval?.confirmId, id("a"))
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertNotNil(store.message)
+        XCTAssertFalse(store.sending)
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then.", "Never mind"])
+
+        // Back in range, and back in the app.
+        site.offline = false
+        await store.load()
+        await store.rejoin()
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then.", "Never mind"])
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertNotNil(store.message)
+
+        // Both can still be answered, and the message can still be sent.
+        await refuse("a")
+        await refuse("b")
+        await until("the turn to end") { !store.sending && page.contains("All done.") }
+        XCTAssertEqual(site.answered, [id("a"), id("b")])
+        XCTAssertNotNil(store.failedSend)
+        await store.retryFailedSend()
+        XCTAssertNil(store.failedSend)
+        XCTAssertEqual(page.filter { $0 == "Never mind" }.count, 1)
+        site.finish()
+        await finished()
+    }
+
+    /// The message got there, and only the site's reply to it was lost.
+    func testAMessageThatWentAfterAllIsNotShownTwice() async {
+        site.finish()
+        await open()
+        site.deaf = true
+        await store.send("And another thing")
+        XCTAssertNotNil(store.failedSend)
+        site.deaf = false
+        await store.load()
+        XCTAssertEqual(page.filter { $0 == "And another thing" }.count, 1)
+        await store.rejoin()
+        XCTAssertNil(store.failedSend)
+        XCTAssertNil(store.message)
+        await until("the answer to start") { page.last == "Right then." }
+        XCTAssertEqual(page.filter { $0 == "And another thing" }.count, 1)
+        site.finish()
+        await finished()
+    }
+
+    /// The site turns the message away, which it does before it stops anything.
+    func testAMessageTurnedAwayPutsTheCardBack() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.refuses = "Two conversations are already working."
+        await store.send("Never mind")
+        XCTAssertEqual(store.approval?.confirmId, id("a"))
+        XCTAssertEqual(store.message, "Two conversations are already working.")
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then.", "Never mind"])
+        // Something else instead: the first was never sent.
+        site.refuses = nil
+        await store.send("Leave it, then")
+        XCTAssertFalse(page.contains("Never mind"))
+        site.finish()
+        await finished()
+    }
 }
 
 /// strangeramblings.com, as far as one thread with one turn on it goes. What
@@ -516,6 +731,12 @@ final class StandInSite: @unchecked Sendable {
     private var _turns = 1
     private var _takes = 0.0
     private var _unread = false
+    private var failed = false
+    private var _offline = false
+    private var _slow: [Double] = []
+    private var _forgets = false
+    private var _refuses: String?
+    private var _deaf = false
 
     private func locked<T>(_ work: () -> T) -> T {
         lock.lock()
@@ -544,6 +765,16 @@ final class StandInSite: @unchecked Sendable {
     var takes: Double { get { locked { _takes } } set { locked { _takes = newValue } } }
     /// The thread cannot be read just now.
     var unread: Bool { get { locked { _unread } } set { locked { _unread = newValue } } }
+    /// Nothing gets there.
+    var offline: Bool { get { locked { _offline } } set { locked { _offline = newValue } } }
+    /// The thread as it is now, and these many seconds late.
+    var slow: [Double] { get { locked { _slow } } set { locked { _slow = newValue } } }
+    /// A turn that is over is no longer known by its job.
+    var forgets: Bool { get { locked { _forgets } } set { locked { _forgets = newValue } } }
+    /// Messages get there, once, and the reply to them is lost.
+    var deaf: Bool { get { locked { _deaf } } set { locked { _deaf = newValue } } }
+    /// Messages are turned away, with this said.
+    var refuses: String? { get { locked { _refuses } } set { locked { _refuses = newValue } } }
 
     func reset() {
         locked {
@@ -560,6 +791,12 @@ final class StandInSite: @unchecked Sendable {
             _turns = 1
             _takes = 0
             _unread = false
+            failed = false
+            _offline = false
+            _slow = []
+            _forgets = false
+            _refuses = nil
+            _deaf = false
         }
     }
 
@@ -571,6 +808,7 @@ final class StandInSite: @unchecked Sendable {
             _turns += 1
             frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": "Right then."]]
             over = false
+            failed = false
         }
     }
 
@@ -590,6 +828,9 @@ final class StandInSite: @unchecked Sendable {
     }
 
     func say(_ text: String) { ask(["type": "token", "delta": text]) }
+
+    /// It has not said a word yet.
+    func say(nothing: Bool) { locked { frames.removeAll { $0["type"] as? String == "token" } } }
 
     /// Another tool, finishing beside whatever is being asked.
     func result(_ tool: String) { ask(["type": "tool_result", "tool": tool, "status": "ok"]) }
@@ -632,12 +873,22 @@ final class StandInSite: @unchecked Sendable {
         }
     }
 
+    /// It stops short, and nothing of it is saved.
+    func fail(_ why: String) {
+        locked {
+            frames.append(["type": "error", "message": why])
+            over = true
+            failed = true
+        }
+    }
+
     // MARK: What the site says
 
     /// How late the answer to this is.
     fileprivate func delay(_ request: URLRequest) -> Double {
         locked {
             if request.httpMethod == "POST", request.url?.path.hasSuffix("/chat") == true { return _takes }
+            if request.url?.path.hasSuffix("/messages") == true, !_slow.isEmpty { return _slow.removeFirst() }
             return request.url?.path.hasSuffix("/chat/active") == true && !_late.isEmpty ? _late.removeFirst() : 0
         }
     }
@@ -649,7 +900,8 @@ final class StandInSite: @unchecked Sendable {
             case ("GET", "/api/workflows/orchestrator/chat/active"):
                 return json(active)
             case ("GET", "/api/workflows/orchestrator/chat/stream") where request.url?.query?.contains("jobId=\(job)") != true:
-                return (200, "text/event-stream", Data("data: {\"type\":\"error\",\"message\":\"Superseded by new request\"}\n\n".utf8))
+                let why = _forgets ? "job not found" : "Superseded by new request"
+                return (200, "text/event-stream", Data("data: {\"type\":\"error\",\"message\":\"\(why)\"}\n\n".utf8))
             case ("GET", "/api/workflows/orchestrator/chat/stream"):
                 let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
                 let text = frames.enumerated().filter { $0.offset > after && $0.offset < _streamsTo }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
@@ -663,6 +915,11 @@ final class StandInSite: @unchecked Sendable {
                 let id = sent["requestId"] as? String ?? ""
                 return answer(id) ? json(["text": "Turned down."]) : json(["error": "Nobody is waiting for that."], 404)
             case ("POST", "/api/workflows/orchestrator/chat"):
+                if let _refuses { return json(["error": _refuses], 429) }
+                if _deaf {
+                    if _turns == 1 { next() }
+                    return json(["error": "Bad gateway"], 502)
+                }
                 next()
                 return json(["jobId": job])
             case ("GET", "/api/native/chat/conversations/\(Self.thread)/messages") where !_unread:
@@ -684,7 +941,7 @@ final class StandInSite: @unchecked Sendable {
         let latest: Any = _tells == .nothing ? NSNull() : waiting.last.map { gate($0) as Any } ?? NSNull()
         var out: [String: Any] = [
             "jobId": running ? job : NSNull(),
-            "turn": ["jobId": job, "status": running ? (waiting.isEmpty ? "running" : "gated") : "done", "phase": "tool",
+            "turn": ["jobId": job, "status": running ? (waiting.isEmpty ? "running" : "gated") : failed ? "error" : "done", "phase": "tool",
                      "lastSeq": frames.count - 1, "partialText": spoken, "held": running] as [String: Any],
             "openGate": latest,
             "features": ["presence": _presence, "events": false, "durable": true],
@@ -700,7 +957,7 @@ final class StandInSite: @unchecked Sendable {
         return (1..._turns).flatMap { turn -> [[String: Any]] in
             let n = turn == 1 ? "" : "-\(turn)"
             return [row("question" + n, "user", turn == 1 ? "Put these in my calendar" : "And another thing")]
-                + (over || turn < _turns ? [row("answer" + n, "assistant", "All done.")] : [])
+                + ((over && !failed) || turn < _turns ? [row("answer" + n, "assistant", "All done.")] : [])
         }
     }
 
@@ -718,6 +975,10 @@ final class StandInSite: @unchecked Sendable {
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
         override func startLoading() {
+            guard !StandInSite.shared.offline else {
+                client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+                return
+            }
             let reply = StandInSite.shared.reply(request, body: Self.body(of: request))
             guard let url = request.url, let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": reply.type]

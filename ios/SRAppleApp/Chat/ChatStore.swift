@@ -228,21 +228,48 @@ final class ChatStore: ObservableObject {
         guard !loading, liveBubbleId == nil else { return }
         loading = true
         defer { loading = false }
+        let had = Set(messages.map(\.id)), said = message
         do {
             let page: MessagePage = try await client.send(
                 "api/native/chat/conversations/\(conversationId)/messages?limit=60"
             )
-            messages = page.messages
+            messages = page.messages + unsaved(since: had, on: page.messages)
             title = page.conversation.title
             hasOlder = page.hasOlder
             cursor = page.cursor
-            message = nil
+            // Not what has been said since, nor why a message did not go.
+            if message == said, !notGone { message = nil }
+            unread = false
         } catch SiteError.expired {
             message = "This iPhone needs pairing again."
         } catch {
             message = error.localizedDescription
+            unread = true
         }
     }
+
+    /// The thread could not be read when it was last asked for.
+    private var unread = false
+
+    /// What the thread is still without as the site sent it: anything put here
+    /// since it was asked for, which the stream may be writing into; what a
+    /// turn stopped at a card has said, saved only once it ends; and a message
+    /// that never went.
+    private func unsaved(since had: Set<String>, on page: [ChatMessage]) -> [ChatMessage] {
+        var ours = messages.filter {
+            !had.contains($0.id) || (jobId != nil && turnOf[$0.id] == jobId) || (notGone && $0.id == failedSend?.bubbleId)
+        }
+        // It has the message after all: sent while this was on its way, or
+        // only the reply to it was lost.
+        if let first = ours.first, first.isUser, let last = page.last, last.isUser, last.content == first.content {
+            ours.removeFirst()
+        }
+        return ours
+    }
+
+    /// The last message did not go, for certain. (With `pendingSince`, the
+    /// site has it and has not said what became of it.)
+    private var notGone: Bool { failedSend != nil && failedSend?.pendingSince == nil }
 
     func loadOlder() async {
         guard hasOlder, let cursor, !loading else { return }
@@ -395,7 +422,6 @@ final class ChatStore: ObservableObject {
     func retryFailedSend() async {
         guard let failed = failedSend, !sending else { return }
         guard let since = failed.pendingSince else {
-            messages.removeAll { $0.id == failed.bubbleId }
             await start(failed.request, attachments: failed.attachments)
             return
         }
@@ -422,13 +448,17 @@ final class ChatStore: ObservableObject {
         // Whatever turn was waiting here is over once this is taken. Coming
         // back to the app while it is still on its way must not pick up that
         // one again.
+        let before = stopped
         letGo()
         jobId = nil
         behind = []
+        attachedPartial = nil
         dropHeld()
         sending = true
         clearCards()
         moves += 1
+        // One that did not go before this gives way to it.
+        if let failedSend { messages.removeAll { $0.id == failedSend.bubbleId } }
         failedSend = nil
         message = nil
         activity = TurnActivity()
@@ -444,17 +474,21 @@ final class ChatStore: ObservableObject {
             body = try request.body()
         } catch {
             finish(with: error.localizedDescription)
+            putBack(before)
             return
         }
         switch await post(body) {
         case .started(let job):
             begin(job)
         case .refused(let reason):
-            finish(with: reason)
+            notSent(request, attachments: attachments, bubbleId: userBubble.id, reason: reason)
+            putBack(before)
         case .expired:
             finish(with: "This iPhone needs pairing again.")
+            putBack(before)
         case .notSent(let reason):
             notSent(request, attachments: attachments, bubbleId: userBubble.id, reason: reason)
+            putBack(before)
         case .stillPending:
             // The server holds this send and has not finished accepting it —
             // it may have started a turn. Re-read the thread rather than guess;
@@ -474,7 +508,40 @@ final class ChatStore: ObservableObject {
             } else {
                 message = reason
             }
+            putBack(before)
         }
+    }
+
+    /// A turn stopped at a card.
+    private struct Stopped {
+        let job: String
+        let plan: PlanGate?, clarify: ClarifyGate?, approval: ApprovalGate?, keyAsk: KeyAsk?, blocked: BlockedTurn?
+        let behind: [ActiveTurnProbe.OpenGate]
+        let resume: TurnStreamResume
+    }
+
+    private var stopped: Stopped? {
+        guard let jobId, cardShown else { return nil }
+        return Stopped(job: jobId, plan: plan, clarify: clarify, approval: approval, keyAsk: keyAsk, blocked: blocked,
+                       behind: behind, resume: streamResume)
+    }
+
+    /// The message was not taken, so the turn it was sent over is waiting
+    /// still: its card goes back up. Then ask, in case it has been answered
+    /// meanwhile, or the message got there and only the reply was lost.
+    private func putBack(_ before: Stopped?) {
+        guard let before else { return }
+        jobId = before.job
+        plan = before.plan
+        clarify = before.clarify
+        approval = before.approval
+        keyAsk = before.keyAsk
+        blocked = before.blocked
+        behind = before.behind
+        streamResume = before.resume
+        moves += 1
+        streamTick &+= 1
+        Task { await rejoin() }
     }
 
     private enum PostOutcome: Equatable {
@@ -551,6 +618,11 @@ final class ChatStore: ObservableObject {
     /// Turns that were running when the app last went away. Not in a demo:
     /// its jobs live in memory and are gone with the app.
     private let activeTurns = ActiveTurns()
+    /// Turns whose own stream said they were over. What a failed one had said,
+    /// and why it failed, are on this page and nowhere else.
+    private var seenOut: Set<String> = []
+    /// Turns the channel has said are over, in the order it said so.
+    private var ended: [String] = []
     /// Where the stream got to, and how often in a row it has had to reconnect.
     private var streamResume = TurnStreamResume()
     /// Which turn said what is in a bubble made here. The site's own rows take
@@ -612,10 +684,12 @@ final class ChatStore: ObservableObject {
     /// After the thread loads, on returning to the foreground, and when the
     /// phone's channel says a turn started or a gate moved. Nothing happens
     /// over a send or a stream already in flight.
-    func rejoin() async {
+    ///
+    /// `gone`: a turn that has just ended, or whose stream the site has not got.
+    func rejoin(besides gone: String? = nil) async {
         // Not in a demo: its jobs live in memory and are gone with the app.
         guard !SRDemo.isOn, !sending, streamTask == nil else { return }
-        let up = cardId, at = moves
+        let up = cardId, at = moves, over = ended.count
         let answer = await probeActive()
         if let answer {
             JkaiLive.shared.note(answer.features)
@@ -632,6 +706,12 @@ final class ChatStore: ObservableObject {
             rejoinIfRunning()
             return
         }
+        // Over since it was asked about, or not there to be followed.
+        if let job = probe.liveJob, job == gone || ended.dropFirst(over).contains(job) { return }
+        if unread {
+            await load()
+            guard moves == at else { return }
+        }
         JkaiLive.shared.setRunning(conversationId, probe.isRunning)
         // The card that is up has been answered: from the lock screen, from
         // the list of what is waiting, or at the desk.
@@ -643,7 +723,7 @@ final class ChatStore: ObservableObject {
         let local = TurnRejoin.Local(
             busy: sending || streamTask != nil,
             jobId: jobId,
-            gateShown: plan != nil || clarify != nil || approval != nil || keyAsk != nil || blocked != nil,
+            gateShown: cardShown,
             hint: activeTurns.entry(for: conversationId)?.jobId,
             elsewhere: elsewhere != nil
         )
@@ -662,6 +742,9 @@ final class ChatStore: ObservableObject {
                 gateOnStream = true
                 listen(to: job)
             }
+            // It was replaced, and what took its place is over as well: the
+            // thread has gone on without this phone.
+            if let gone, let latest = probe.turn?.jobId, latest != gone { await load() }
         case .attach(let job, _, let partial):
             attach(job, open: probe.openGates.filter { !answered($0.card) }, turn: probe.turn, partialText: partial)
         case .carryOn(let job):
@@ -724,6 +807,8 @@ final class ChatStore: ObservableObject {
         moves += 1
         message = nil
         failedSend = nil
+        // A thread has one turn at a time, so any other it was following is over.
+        if let hint = activeTurns.entry(for: conversationId)?.jobId, hint != job { activeTurns.clear(conversationId) }
         jobId = job
         livePage = nil
         gateOnStream = false
@@ -763,9 +848,11 @@ final class ChatStore: ObservableObject {
     }
 
     /// The channel says a thread's turn ended. The stream that was following
-    /// it already knows; otherwise re-read the thread for what it saved.
+    /// it already knows; otherwise re-read the thread for what it saved. For a
+    /// turn that failed that is nothing, so its words and the reason stay.
     func serverTurnEnded(jobId job: String) async {
-        guard !sending, streamTask == nil || gateOnStream else { return }
+        ended.append(job)
+        guard !seenOut.contains(job), !sending, streamTask == nil || gateOnStream else { return }
         clearElsewhere()
         if jobId == job {
             stop()
@@ -1048,6 +1135,7 @@ final class ChatStore: ObservableObject {
             heldGates = GateHold.waiting(heldGates, after: frame.json)
             if heldGates.isEmpty { dropHeld() }
         }
+        if type == "done" || type == "error", let job = jobId { seenOut.insert(job) }
 
         switch type {
         case "connected":
@@ -1116,11 +1204,12 @@ final class ChatStore: ObservableObject {
             return .finished
 
         case "error":
+            let job = jobId
             finish(with: frame.json["message"] as? String ?? "That turn failed.")
             // Another message may have taken its place, sent at the desk or
             // from another phone. Nothing else will say so: that turn began,
             // and asked what it asks, while this one was still up.
-            Task { await rejoin() }
+            Task { await rejoin(besides: job) }
             return .finished
 
         default:
@@ -1135,6 +1224,8 @@ final class ChatStore: ObservableObject {
         }
         return nil
     }
+
+    private var cardShown: Bool { plan != nil || clarify != nil || approval != nil || keyAsk != nil || blocked != nil }
 
     /// Which card is up, as its answer names it.
     var cardId: String? { plan?.planId ?? clarify?.clarifyId ?? approval?.confirmId ?? keyAsk?.requestId }
@@ -1249,6 +1340,8 @@ final class ChatStore: ObservableObject {
             addBubble(for: job, saying: partial)
             streamTick &+= 1
         }
+        // A message from the desk may have taken its place meanwhile.
+        await rejoin(besides: job)
     }
 
     /// Deltas not yet in the bubble. Each one used to publish `messages`,
@@ -1325,8 +1418,12 @@ final class ChatStore: ObservableObject {
         // the status line do not, because they described a turn that is over.
         if let id = liveBubbleId, let index = messages.firstIndex(where: { $0.id == id }) {
             messages[index].toolSteps = activity.steps
-            if messages[index].content.isEmpty && error == nil {
-                messages[index].content = "*(no reply)*"
+            if messages[index].content.isEmpty {
+                if error != nil, activity.steps.isEmpty, messages[index].panel == nil {
+                    messages.remove(at: index)
+                } else {
+                    messages[index].content = "*(no reply)*"
+                }
             }
         }
         activity = TurnActivity()
@@ -1637,7 +1734,7 @@ final class ChatStore: ObservableObject {
 
     func cancel() async {
         guard let job = jobId else { return }
-        streamTask?.cancel()
+        stop()
         let _: EmptyReply? = try? await client.send(
             "api/workflows/orchestrator/chat?jobId=\(job)",
             method: "DELETE"
