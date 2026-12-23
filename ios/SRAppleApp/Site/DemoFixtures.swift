@@ -415,6 +415,14 @@ enum SRDemoFixtures {
 
         func iso(minutesAgo: Double) -> String { iso(date(minutesAgo: minutesAgo)) }
 
+        /// So many days back, at an hour of that day: 7.5 is half past seven.
+        /// Never later than now, for something done today.
+        func date(daysAgo: Int, hour: Double) -> Date {
+            let calendar = Calendar.current
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: now)) ?? now
+            return min(calendar.date(byAdding: .minute, value: Int(hour * 60), to: day) ?? day, now)
+        }
+
         func iso(_ date: Date) -> String {
             let format = ISO8601DateFormatter()
             format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -538,12 +546,12 @@ enum SRDemoFixtures {
           "strap": "Recovered and ready.",
           "readiness": \(readiness),
           "figures": \(list(([recoveryFigure] + figures).map { figureJSON($0, withSeries: true) })),
-          "week": {"activities": 5, "distanceKm": 42.1, "durationMinutes": 268, "elevationM": 412, "avgRecovery": 68, "avgSleep": 82},
+          "week": {"activities": 6, "distanceKm": 83.2, "durationMinutes": 316, "elevationM": 634, "avgRecovery": 68, "avgSleep": 82},
           "records": [
-            {"label": "Longest run", "display": "21.1 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 142).prefix(10))))},
-            {"label": "Fastest 5K", "display": "22:48", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 37).prefix(10))))},
-            {"label": "Biggest week", "display": "58.4 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 64).prefix(10))))},
-            {"label": "Most climbing", "display": "612 m", "date": null}
+            {"label": "Longest run", "display": "21.1 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 642).prefix(10))))},
+            {"label": "Fastest 5K", "display": "25:31", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 37).prefix(10))))},
+            {"label": "Biggest week", "display": "84.5 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 54).prefix(10))))},
+            {"label": "Most climbing", "display": "740 m", "date": null}
           ],
           "fingerprint": "demo"
         }
@@ -603,6 +611,13 @@ enum SRDemoFixtures {
         let highlightDetail: String?
         /// Origins whose copy of this outing the server folded into this row.
         var alsoFrom: [String] = []
+        /// When it began, for one from before the list: a day and an hour,
+        /// where the rest are counted back from now.
+        var began: (daysAgo: Int, hour: Double)? = nil
+
+        func start(_ clock: DemoClock) -> Date {
+            began.map { clock.date(daysAgo: $0.daysAgo, hour: $0.hour) } ?? clock.date(minutesAgo: minutesAgo)
+        }
 
         /// `apple`, `imported`, `companion` — the id's own prefix.
         var source: String { String(id.split(separator: ":").first ?? "apple") }
@@ -652,8 +667,21 @@ enum SRDemoFixtures {
                      highlightLabel: "3rd best", highlightDetail: "kestrel.moss.rise, 2:58"),
     ]
 
+    /// The list, and the year or so before it that the health pages draw.
+    static let allActivities: [DemoActivity] = demoActivities + ReadDemo.outings.map { o in
+        DemoActivity(id: o.id, name: o.name, type: o.type, minutesAgo: Double(o.daysAgo) * 1440, distanceM: (o.km * 1000).rounded(),
+                     durationS: (o.seconds * 1.03).rounded(), movingS: o.seconds, gainM: o.climb, avgHR: o.bpm, pace: (o.seconds / o.km * 10).rounded() / 10,
+                     kcal: (o.km * (o.type == "ride" ? 25 : 68)).rounded(), hasTrack: true, segmentCount: demoSegments.filter { go(at: $0, on: o.id) != nil }.count,
+                     highlightLabel: nil, highlightDetail: nil, began: (o.daysAgo, o.hour))
+    }
+
+    /// The go there was at a segment on one outing.
+    static func go(at segment: DemoSegment, on outing: String) -> ReadDemo.Goes.Go? {
+        ReadDemo.goes(segment.id)?.goes.first { $0.outing == outing }
+    }
+
     static func rowFields(_ a: DemoActivity, _ clock: DemoClock) -> String {
-        let start = clock.date(minutesAgo: a.minutesAgo)
+        let start = a.start(clock)
         var highlight = "null"
         if let label = a.highlightLabel, let detail = a.highlightDetail {
             highlight = "{\"label\": \(s(label)), \"detail\": \(s(detail))}"
@@ -670,10 +698,11 @@ enum SRDemoFixtures {
     }
 
     static func activitiesPage(limit: Int, before: String?, clock: DemoClock) -> String {
-        // One page is the whole history: there is no older page to fetch.
-        let rows = before == nil ? Array(demoActivities.prefix(max(1, limit))) : []
+        // The cursor is the demo's own: how many have been given already.
+        let from = before.flatMap(Int.init) ?? 0, to = min(allActivities.count, from + max(1, limit))
+        let rows = from < to ? Array(allActivities[from..<to]) : []
         let objects = rows.map { "{" + rowFields($0, clock) + "}" }
-        return "{\"activities\": \(list(objects)), \"nextBefore\": null}"
+        return "{\"activities\": \(list(objects)), \"nextBefore\": \(to < allActivities.count ? s(String(to)) : "null")}"
     }
 
     /// A made-up loop inside Central Park: an ellipse along the park's long
@@ -706,7 +735,7 @@ enum SRDemoFixtures {
     }
 
     static func activityDetail(id: String, clock: DemoClock) -> String? {
-        guard let a = demoActivities.first(where: { $0.id == id }) else { return nil }
+        guard let a = allActivities.first(where: { $0.id == id }) else { return nil }
         let distance = a.distanceM ?? 0
         let time = a.movingS ?? a.durationS
         // A captured walk covers only part of the loop — it is 2.4 km, not 6.
@@ -757,13 +786,12 @@ enum SRDemoFixtures {
             }
         }
 
-        let efforts = demoSegments.prefix(a.segmentCount).enumerated().map { pair -> String in
-            let index = pair.offset
-            let seg = pair.element
-            let duration = (seg.best * (1.02 + 0.03 * Double(index))).rounded()
-            let rank = index == 0 && a.highlightLabel == "PB" ? 1 : index + 2
+        let efforts = demoSegments.compactMap { seg -> String? in
+            guard let all = ReadDemo.goes(seg.id)?.goes, let go = go(at: seg, on: a.id) else { return nil }
+            // Where it stands among the ones there had been by then.
+            let by = all.filter { $0.daysAgo >= go.daysAgo }, rank = by.filter { $0.seconds < go.seconds }.count + 1
             return """
-            {"segmentId": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "distanceM": \(n(seg.distance)), "durationS": \(n(duration)), "paceSPerKm": \(n((duration / seg.distance * 1000).rounded())), "avgHeartrate": \(n((a.avgHR ?? 150) + 9)), "rankByTime": \(rank), "rankedByTimeOf": \(seg.efforts), "effortCount": \(seg.efforts)}
+            {"segmentId": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "distanceM": \(n(seg.distance)), "durationS": \(n(go.seconds)), "paceSPerKm": \(n((go.seconds / seg.distance * 1000).rounded())), "avgHeartrate": \(n(go.bpm)), "rankByTime": \(rank), "rankedByTimeOf": \(by.count), "effortCount": \(all.count)}
             """
         }
 
@@ -776,7 +804,7 @@ enum SRDemoFixtures {
         }
 
         let physio = a.avgHR == nil ? "null" : """
-        {"trimp": 96.4, "efficiencyFactor": 1.37, "decouplingPct": 4.2, "hrr60": 31,
+        {"trimp": \(n(((time / 60) * 2.34 * pow(max(0, (a.avgHR ?? 60) - 60) / 88.6, 1.5) * 10).rounded() / 10)), "efficiencyFactor": \(n(time > 0 ? (distance / (time / 60) / (a.avgHR ?? 150) * 100).rounded() / 100 : nil)), "decouplingPct": 4.2, "hrr60": 31,
          "zones": [{"zone": 1, "seconds": \(n((time * 0.12).rounded()))}, {"zone": 2, "seconds": \(n((time * 0.34).rounded()))}, {"zone": 3, "seconds": \(n((time * 0.33).rounded()))}, {"zone": 4, "seconds": \(n((time * 0.17).rounded()))}, {"zone": 5, "seconds": \(n((time * 0.04).rounded()))}]}
         """
 
@@ -811,44 +839,42 @@ enum SRDemoFixtures {
         let gain: Double
         let gradient: Double
         let terrain: String
-        let efforts: Int
-        let best: Double
-        let direction: String
-        let deltaPct: Double?
-        let daysSincePb: Int?
-        let spark: [Double]
         /// Which stretch of the loop it covers.
         let from: Int
         let to: Int
     }
 
+    /// The ground each of them covers. How the goes at it went is
+    /// `ReadDemo.goes`, which the pages about it draw from too.
     static let demoSegments: [DemoSegment] = [
         DemoSegment(id: 41, name: "heron.slate.ridge", descriptor: "0.9 km at 4.1%", type: "run", distance: 910,
-                    gain: 37.4, gradient: 4.1, terrain: "climb", efforts: 7, best: 246, direction: "improving",
-                    deltaPct: -3.2, daysSincePb: 41, spark: [270, 266, 259, 262, 255, 252, 249], from: 4, to: 14),
+                    gain: 37.4, gradient: 4.1, terrain: "climb", from: 4, to: 14),
         DemoSegment(id: 57, name: "wren.amber.causeway", descriptor: "0.4 km, flat", type: "run", distance: 402,
-                    gain: 0.5, gradient: 0.1, terrain: "flat", efforts: 12, best: 81, direction: "holding",
-                    deltaPct: 0.4, daysSincePb: 2, spark: [86, 84, 85, 83, 84, 82, 81], from: 20, to: 25),
+                    gain: 0.5, gradient: 0.1, terrain: "flat", from: 20, to: 25),
         DemoSegment(id: 63, name: "otter.linen.bend", descriptor: "1.2 km, rolling", type: "run", distance: 1210,
-                    gain: 14, gradient: 0.6, terrain: "rolling", efforts: 9, best: 318, direction: "slipping",
-                    deltaPct: 2.8, daysSincePb: 96, spark: [318, 322, 325, 329, 331, 334], from: 30, to: 44),
+                    gain: 14, gradient: 0.6, terrain: "rolling", from: 30, to: 44),
         DemoSegment(id: 72, name: "kestrel.moss.rise", descriptor: "0.6 km at 6.3%", type: "run", distance: 610,
-                    gain: 38.4, gradient: 6.3, terrain: "climb", efforts: 15, best: 172, direction: "improving",
-                    deltaPct: -1.9, daysSincePb: 10, spark: [190, 186, 181, 183, 178, 175, 172, 178], from: 48, to: 55),
+                    gain: 38.4, gradient: 6.3, terrain: "climb", from: 48, to: 55),
         DemoSegment(id: 88, name: "finch.cobalt.straight", descriptor: "0.8 km at -3.0%", type: "run", distance: 800,
-                    gain: 2, gradient: -3.0, terrain: "descent", efforts: 4, best: 199, direction: "unknown",
-                    deltaPct: nil, daysSincePb: nil, spark: [], from: 58, to: 66),
+                    gain: 2, gradient: -3.0, terrain: "descent", from: 58, to: 66),
     ]
 
+    /// When a go was made: some way into its outing.
+    static func start(_ go: ReadDemo.Goes.Go, _ clock: DemoClock) -> Date {
+        let outing = allActivities.first { $0.id == go.outing }
+        return (outing?.start(clock) ?? clock.date(daysAgo: go.daysAgo, hour: go.hour)).addingTimeInterval(18 * 60)
+    }
+
     static func segmentFields(_ seg: DemoSegment, _ clock: DemoClock) -> String {
-        let form = seg.spark.isEmpty ? "null" : """
-        {"direction": \(s(seg.direction)), "deltaPct": \(n(seg.deltaPct)), "daysSincePb": \(seg.daysSincePb.map { String($0) } ?? "null"), "spark": \(list(seg.spark.map { n($0) }))}
-        """
+        let of = ReadDemo.goes(seg.id), best = of?.goes.map(\.seconds).min()
+        let form = of.map { """
+        {"direction": \(s($0.direction)), "deltaPct": \(n($0.deltaPct)), "daysSincePb": \($0.daysSincePb.map(String.init) ?? "null"), "spark": \(list($0.spark.map { n($0) }))}
+        """ } ?? "null"
         return """
         "id": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "activityType": \(s(seg.type)),
         "distanceM": \(n(seg.distance)), "elevationGainM": \(n(seg.gain)), "gradientPct": \(n(seg.gradient)), "terrain": \(s(seg.terrain)),
-        "effortCount": \(seg.efforts), "lastEffortAt": \(s(clock.iso(minutesAgo: 60 * 5 - 18))),
-        "bestDurationS": \(n(seg.best)), "bestPaceSPerKm": \(n((seg.best / seg.distance * 1000).rounded())),
+        "effortCount": \(of?.goes.count ?? 0), "lastEffortAt": \(s(of?.goes.first.map { clock.iso(start($0, clock)) })),
+        "bestDurationS": \(n(best)), "bestPaceSPerKm": \(n(best.map { ($0 / seg.distance * 1000).rounded() })),
         "form": \(form)
         """
     }
@@ -861,15 +887,11 @@ enum SRDemoFixtures {
         guard let seg = demoSegments.first(where: { $0.id == id }) else { return nil }
         let points = loop()
         let route = Array(points[max(0, seg.from)...min(points.count - 1, seg.to)])
-        let runs = demoActivities.filter { $0.type == "run" }
-        var efforts: [String] = []
-        for i in 0..<min(seg.efforts, 6) {
-            let run = runs[i % runs.count]
-            let isBest = i == 2
-            let duration = isBest ? seg.best : (seg.best * (1.015 + 0.02 * Double(i))).rounded()
-            efforts.append("""
-            {"id": \(900 - i), "activityId": \(s(run.id)), "activityName": \(s(run.name)), "activityType": "run", "startedAt": \(s(clock.iso(minutesAgo: run.minutesAgo + Double(i) * 60 * 24 * 9 - 18))), "durationS": \(n(duration)), "paceSPerKm": \(n((duration / seg.distance * 1000).rounded())), "avgHeartrate": \(n(Double(158 + i))), "efficiencyFactor": \(i == 3 ? "null" : "1.4"), "isBest": \(b(isBest))}
-            """)
+        let goes = ReadDemo.goes(id)?.goes ?? [], best = goes.map(\.seconds).min()
+        let efforts = goes.enumerated().map { index, go in
+            """
+            {"id": \(id * 1000 - index), "activityId": \(s(go.outing)), "activityName": \(s(go.name)), "activityType": "run", "startedAt": \(s(clock.iso(start(go, clock)))), "durationS": \(n(go.seconds)), "paceSPerKm": \(n((go.seconds / seg.distance * 1000).rounded())), "avgHeartrate": \(n(go.bpm)), "efficiencyFactor": null, "isBest": \(b(go.seconds == best))}
+            """
         }
         return """
         {
@@ -879,7 +901,7 @@ enum SRDemoFixtures {
             "elevationLossM": 1.2,
             "conditions": {"meanC": 11.4, "quickestC": 9.0, "slowestC": 17.5}
           },
-          "efforts": \(list(efforts))
+          "efforts": \(list(Array(efforts)))
         }
         """
     }

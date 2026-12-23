@@ -498,10 +498,13 @@ struct ReadScatter: Equatable {
     let steps: [Step]
     let x: ReadScale
     let y: ReadScale
-    /// Days too far out to be drawn without squashing the rest.
+    /// Too far out to be drawn without squashing the rest.
     let outside: Int
+    /// What a dot is: "days", "walks".
+    let each: String
 
     init(_ link: ReadLink) {
+        each = link.each
         let points = link.points.filter { $0.count == 2 && $0[0].isFinite && $0[1].isFinite }
         // One strange day should not squash three hundred others.
         let across = Self.kept(points.map { $0[0] }), up = Self.kept(points.map { $0[1] })
@@ -532,7 +535,7 @@ struct ReadScatter: Equatable {
 
     /// "4 days fall outside the picture." Nil when none do.
     var note: String? {
-        outside == 0 ? nil : "\(outside) day\(outside == 1 ? " falls" : "s fall") outside the picture."
+        outside == 0 ? nil : outside == 1 ? "One of the \(each) falls outside the picture." : "\(outside) \(each) fall outside the picture."
     }
 }
 

@@ -160,9 +160,11 @@ struct ReadLink: Decodable, Hashable, Identifiable {
     let rises: Bool
     /// The measure about the other half, where it has a page.
     let opens: String?
+    /// How many it was tried on, and what each of them was: "days", "walks".
     let days: Int
+    let each: String
     let thirds: [Third]
-    /// A dot a day: the other measure, then this one against your normal then.
+    /// A dot for each: the other measure, then this one against your normal then.
     let points: [[Double]]
     let x: Axis
     let y: Axis
@@ -172,7 +174,7 @@ struct ReadLink: Decodable, Hashable, Identifiable {
     var spoken: String { ReadWords.spoken(title, figure, detail) }
 
     private enum CodingKeys: String, CodingKey {
-        case key, title, detail, figure, tone, strength, rises, opens, days, thirds, points, x, y, words
+        case key, title, detail, figure, tone, strength, rises, opens, days, each, thirds, points, x, y, words
     }
 
     init(from decoder: Decoder) throws {
@@ -186,11 +188,22 @@ struct ReadLink: Decodable, Hashable, Identifiable {
         rises = c.maybe(.rises) ?? true
         opens = c.maybe(.opens)
         days = c.count(.days)
+        each = c.maybe(.each) ?? "days"
         thirds = c.list(.thirds)
         points = (c.list(.points) as [[Double]]).filter { $0.count == 2 }
         x = c.maybe(.x) ?? Axis(label: "", format: .number)
         y = c.maybe(.y) ?? Axis(label: "", format: .number)
         words = c.list(.words)
+    }
+}
+
+extension ReadLink {
+    /// What the figures of its thirds are held against. A day is held against
+    /// the days around it; an outing says its own way ("your normal for the
+    /// distance").
+    var against: String {
+        each == "days" || y.label.isEmpty ? "Each figure is against your own normal around that day, so a good season and a poor one do not hide it."
+            : "Each figure is \(y.label.lowercasedFirst)."
     }
 }
 

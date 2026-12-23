@@ -41,13 +41,13 @@ struct ReadLinkScreen: View {
             .srPoster(0)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(link.thirds.enumerated()), id: \.offset) { index, third in
-                    SRStopRow(stop: SRStop(mark: .dot(hue.onPage), title: third.label.uppercasedFirst,
-                                           detail: "The average of \(third.days) days", figure: third.figure, titleLines: 3, tint: hue.onPage))
+                    let of = "The average of \(third.days) \(link.each)"
+                    SRStopRow(stop: SRStop(mark: .dot(hue.onPage), title: third.label.uppercasedFirst, detail: of, figure: third.figure, titleLines: 3, tint: hue.onPage))
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(ReadWords.spoken(third.label.uppercasedFirst, third.figure, "The average of \(third.days) days"))
+                        .accessibilityLabel(ReadWords.spoken(third.label.uppercasedFirst, third.figure, of))
                         .accessibilityIdentifier("health-link-third-\(index)")
                 }
-                ReadSays(text: "Each figure is against your own normal around that day, so a good season and a poor one do not hide it.")
+                ReadSays(text: link.against)
             }
             .srPoster(1, room: 10, foot: 8)
             VStack(alignment: .leading, spacing: 0) {

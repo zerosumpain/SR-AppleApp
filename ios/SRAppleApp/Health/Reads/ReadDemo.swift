@@ -13,6 +13,64 @@ enum ReadDemo {
         return all(data)
     }()
 
+    // MARK: - What the demo's own lists are drawn from
+
+    /// An outing from before the nine on the demo's list.
+    struct Outing {
+        let id: String
+        let name: String
+        let type: String
+        let daysAgo: Int
+        let hour: Double
+        let km: Double
+        let seconds: Double
+        let climb: Double?
+        let bpm: Double?
+    }
+
+    /// Every go there has been at one segment, newest first.
+    struct Goes {
+        struct Go {
+            let outing: String
+            let name: String
+            let daysAgo: Int
+            let hour: Double
+            let seconds: Double
+            let bpm: Double?
+        }
+
+        let direction: String
+        let deltaPct: Double?
+        let daysSincePb: Int?
+        let spark: [Double]
+        let goes: [Go]
+    }
+
+    static let outings: [Outing] = outings(in: answers)
+
+    static func outings(in answers: [String: Any]) -> [Outing] {
+        ((answers["demo/outings"] as? [[Any]]) ?? []).compactMap { row in
+            guard row.count == 9, let id = row[0] as? String, let name = row[1] as? String, let type = row[2] as? String,
+                  let ago = row[3] as? Int, let km = row[5] as? Double, let seconds = row[6] as? Double else { return nil }
+            return Outing(id: id, name: name, type: type, daysAgo: ago, hour: (row[4] as? Double) ?? 8, km: km, seconds: seconds,
+                          climb: row[7] as? Double, bpm: row[8] as? Double)
+        }
+    }
+
+    static func goes(_ segment: Int) -> Goes? { goes(segment, in: answers) }
+
+    static func goes(_ segment: Int, in answers: [String: Any]) -> Goes? {
+        guard let of = (answers["demo/goes"] as? [String: Any])?[String(segment)] as? [String: Any] else { return nil }
+        let goes = ((of["goes"] as? [[Any]]) ?? []).compactMap { row -> Goes.Go? in
+            guard row.count == 6, let outing = row[0] as? String, let name = row[1] as? String, let ago = row[2] as? Int, let seconds = row[4] as? Double else { return nil }
+            return .init(outing: outing, name: name, daysAgo: ago, hour: (row[3] as? Double) ?? 8, seconds: seconds, bpm: row[5] as? Double)
+        }
+        return Goes(direction: (of["direction"] as? String) ?? "unknown", deltaPct: of["deltaPct"] as? Double, daysSincePb: of["daysSincePb"] as? Int,
+                    spark: (of["spark"] as? [Double]) ?? [], goes: goes)
+    }
+
+    // MARK: - An answer
+
     static func all(_ data: Data) -> [String: Any] {
         ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
     }
@@ -49,7 +107,10 @@ enum ReadDemo {
         case "iso": return String(format: "%04d-%02d-%02d", day.year, day.month, day.day)
         case "ym": return String(format: "%04d-%02d", months / 12, months % 12 + 1)
         case "mn": return ReadWords.months[months % 12]
+        case "my": return "\(ReadWords.months[months % 12]) \(months / 12)"
+        case "y": return String(today.year + by)
         case "dm": return "\(day.day) \(ReadWords.months[day.month - 1])"
+        case "dmy": return "\(day.day) \(ReadWords.months[day.month - 1]) \(day.year)"
         case "wd": return ReadWords.weekdays[day.weekday]
         case "now": return String(format: "%04d-%02d-%02dT08:00:00.000Z", day.year, day.month, day.day)
         default: return ""

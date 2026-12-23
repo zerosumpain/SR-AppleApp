@@ -221,7 +221,7 @@ final class ReadChartsTests: XCTestCase {
         """)
         let chart = ReadScatter(link)
         XCTAssertEqual(chart.outside, 1)
-        XCTAssertEqual(chart.note, "1 day falls outside the picture.")
+        XCTAssertEqual(chart.note, "One of the days falls outside the picture.")
         XCTAssertLessThan(chart.x.top, 10)
         XCTAssertTrue(chart.y.ticks.contains(0), "\(chart.y.ticks)")
         XCTAssertEqual(chart.steps.count, 3)
