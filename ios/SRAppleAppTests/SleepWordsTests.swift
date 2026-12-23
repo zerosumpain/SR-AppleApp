@@ -50,4 +50,12 @@ final class SleepWordsTests: XCTestCase {
         XCTAssertEqual(SleepWords.vital("Resting HR", strap: "52 bpm, vs 52 baseline", watch: nil, words: "Usually level"),
                        "Resting HR. Strap, 52 bpm, vs 52 baseline. Watch, no reading. Usually level")
     }
+
+    /// At the largest text a night's hours are never left on one line with
+    /// their minutes on the next.
+    func testANightKeepsItsHoursWithTheirMinutes() {
+        XCTAssertEqual(SleepWords.had(strap: 7.4, watch: 7.25, score: 86).heldTogether,
+                       "Strap 7h\u{00A0}24m, Watch 7h\u{00A0}15m, scored 86%")
+        XCTAssertEqual(SleepWords.had(strap: 7, watch: nil, score: nil).heldTogether, "Strap 7h, Watch nothing")
+    }
 }

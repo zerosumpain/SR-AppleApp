@@ -218,7 +218,7 @@ struct ExperimentStop: View {
         if !text.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
                 Text(label).font(SR.Text.label(13)).foregroundStyle(SR.inkMuted)
-                Text(SleepWords.spaced(text)).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(SleepWords.spaced(text).heldTogether).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -238,7 +238,7 @@ struct VerdictScreen: View {
                 ReadTop(sentence: LineSentence(runs: [.init(InsightsWords.eased(verdict.headline.joined(separator: " ")), .strong)]), identifier: "verdict-sentence")
                 ForEach(Array(verdict.body.enumerated()), id: \.offset) { _, paragraph in
                     row(.dot(hue.onPage), hue.onPage) {
-                        Text(SleepWords.spaced(paragraph)).font(SR.Text.body(17)).foregroundStyle(SR.ink).lineSpacing(4)
+                        Text(SleepWords.spaced(paragraph).heldTogether).font(SR.Text.body(17)).foregroundStyle(SR.ink).lineSpacing(4)
                     }
                 }
             }
@@ -246,7 +246,7 @@ struct VerdictScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let quote = verdict.quote {
                     row(.symbol("quote.opening", hue), hue.onPage) {
-                        Text(SleepWords.spaced(quote)).font(SRType.rounded(20, .bold, .title3)).foregroundStyle(SR.ink).lineSpacing(3)
+                        Text(SleepWords.spaced(quote).heldTogether).font(SRType.rounded(20, .bold, .title3)).foregroundStyle(SR.ink).lineSpacing(3)
                     }
                     .accessibilityIdentifier("verdict-quote")
                 }

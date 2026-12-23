@@ -207,7 +207,7 @@ struct RouteSpreadHead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(words)
+                Text(words.heldTogether)
                     .font(SR.Text.secondary(14))
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)

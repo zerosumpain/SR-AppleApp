@@ -514,8 +514,8 @@ struct OutingPlaceStop: View {
                     if typeSize.isAccessibilitySize {
                         // No room for the three of them side by side.
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("From \(place.low) to \(place.high)")
-                            Text("\(place.middle) in the middle")
+                            Text("From \(place.low) to \(place.high)".heldTogether)
+                            Text("\(place.middle) in the middle".heldTogether)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     } else {

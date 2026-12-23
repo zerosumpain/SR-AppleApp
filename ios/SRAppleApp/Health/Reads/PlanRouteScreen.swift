@@ -150,7 +150,7 @@ struct PlanRouteScreen: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if planner.plan == nil {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(RouteLine.pins(ask, finish: placing == .finish))
+                            Text(RouteLine.pins(ask, finish: placing == .finish).heldTogether)
                                 .font(SR.Text.secondary(14))
                                 .foregroundStyle(SR.inkSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -215,7 +215,7 @@ struct PlanRouteScreen: View {
             .opacity(off && !reading ? 0.45 : 1)
             .accessibilityIdentifier("plan-read")
             ForEach(planner.reading, id: \.self) { line in
-                Text(RouteLine.theirs(line))
+                Text(RouteLine.theirs(line).heldTogether)
                     .font(SR.Text.secondary(14))
                     .foregroundStyle(SR.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)

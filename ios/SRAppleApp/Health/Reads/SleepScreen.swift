@@ -95,7 +95,7 @@ struct SleepNightStop: View {
                     }
                 }
                 if !night.detail.isEmpty {
-                    Text(night.detail.joined(separator: ", ")).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted)
+                    Text(night.detail.joined(separator: ", ").heldTogether).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -144,7 +144,7 @@ struct SleepWeekStop: View {
             VStack(alignment: .leading, spacing: 0) {
                 if typeSize.isAccessibilitySize { listed } else { table }
                 if !note.isEmpty {
-                    Text(note).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    Text(note.heldTogether).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
             }
         }
@@ -158,7 +158,7 @@ struct SleepWeekStop: View {
             ForEach(nights.reversed()) { night in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(SleepWords.day(night.date)).foregroundStyle(SR.ink)
-                    Text(SleepWords.had(strap: night.whoop, watch: night.watch, score: night.score)).foregroundStyle(SR.inkSecondary)
+                    Text(SleepWords.had(strap: night.whoop, watch: night.watch, score: night.score).heldTogether).foregroundStyle(SR.inkSecondary)
                 }
                 .font(SR.Text.secondary(14))
                 .accessibilityElement(children: .combine)
@@ -280,7 +280,7 @@ struct VitalStop: View {
                     VStack(alignment: .leading, spacing: 12) { both }
                 }
                 if let words = row.disagree ?? row.agreement {
-                    Text(words).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    Text(words.heldTogether).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.top, 4)
@@ -306,6 +306,13 @@ private struct VitalReading: View {
     let reading: HubDigest.Vitals.Reading?
     let colour: Color
 
+    /// "vs 53 baseline", and which night it was where that was not the last.
+    private var against: String {
+        guard let reading else { return "No reading" }
+        guard let night = reading.asOf else { return reading.baseline }
+        return "\(reading.baseline), as of \(SleepWords.day(night))"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(device).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted)
@@ -315,7 +322,7 @@ private struct VitalReading: View {
                 .foregroundStyle(reading == nil ? SR.inkGhost : SR.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(reading.map { r in r.asOf.map { "\(r.baseline), as of \(SleepWords.day($0))" } ?? r.baseline } ?? "No reading")
+            Text(against.heldTogether)
                 .font(SR.Text.mono(12))
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

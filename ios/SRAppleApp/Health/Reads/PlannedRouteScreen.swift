@@ -230,7 +230,7 @@ struct PlannedRouteBody: View {
             if let score = RouteLine.score(detail.score, loops: way.loops) { RouteSaid(stop: score, hue: hue, symbol: "star.fill") }
             if let notes = detail.notes, !notes.isEmpty {
                 ReadPicture(symbol: "note.text", hue: hue, title: "Notes") {
-                    Text(notes)
+                    Text(notes.heldTogether)
                         .font(SR.Text.secondary(14))
                         .foregroundStyle(SR.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
