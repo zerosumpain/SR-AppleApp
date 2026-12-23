@@ -658,6 +658,10 @@ struct ChatScreen: View {
                 if draft.isEmpty { composerFocused = false }
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled, atBottom else { return }
+                // A key's card is short, and the private form closes over it.
+                // On iOS 26.4 that left the thread laying itself out for ever,
+                // one time in three, if this had scrolled to the card itself.
+                if asking == .key { return follow(proxy, animated: true) }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(asking, anchor: .top) }
             }
             .task {
