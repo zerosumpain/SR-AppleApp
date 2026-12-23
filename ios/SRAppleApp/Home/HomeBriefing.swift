@@ -697,7 +697,7 @@ enum HomeBriefing {
     }
 }
 
-private extension String {
+extension String {
     /// "Starts 14:00" → "starts 14:00".
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

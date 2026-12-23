@@ -411,11 +411,11 @@ struct ReadColumnsView: View {
             BarMark(x: .value("When", column.id), y: .value("Value", value), width: .ratio(0.72))
                 .cornerRadius(4)
                 .foregroundStyle(loud ? ink : ink.opacity(0.42))
-                .annotation(position: .top, spacing: 2) { if named { number(value) } }
+                .annotation(position: .top, spacing: 2) { if named { number(column) } }
         } else {
             PointMark(x: .value("When", column.id), y: .value("Value", value))
                 .symbol { ReadEnd(colour: ink, behind: behind, size: loud ? 11 : 8, open: !loud && !named) }
-                .annotation(position: isLow(column) ? .bottom : .top, spacing: 2) { if named { number(value) } }
+                .annotation(position: isLow(column) ? .bottom : .top, spacing: 2) { if named { number(column) } }
         }
     }
 
@@ -423,8 +423,11 @@ struct ReadColumnsView: View {
         column.value == columns.columns.compactMap(\.value).min()
     }
 
-    private func number(_ value: Double) -> some View {
-        Text(ReadWords.tick(value.rounded(to: columns.format), columns.format))
+    /// Over a column, where the page has said what it is: no unit.
+    private func number(_ column: ReadColumns.Column) -> some View {
+        let units = columns.format == .pace || columns.format == .speed
+        let said = column.said.map { said in units ? String(said.prefix { $0 != " " }) : said }
+        return Text(column.short ?? said ?? ReadWords.tick((column.value ?? 0).rounded(to: columns.format), columns.format))
             .font(SR.mono(11))
             .foregroundStyle(SR.inkSecondary)
             .fixedSize()
@@ -439,6 +442,143 @@ private extension Double {
         case .strain, .breaths, .vo2, .speed, .number: return (self * 10).rounded() / 10
         case .steps: return abs(self) >= 1000 ? (self / 100).rounded() * 100 : rounded()
         default: return rounded()
+        }
+    }
+}
+
+// MARK: - Along the way
+
+/// One thing along another: the height of the ground, or the heart rate
+/// through an outing. A finger reads it anywhere; the page writes what it says.
+struct ReadTraceView: View {
+    let chart: ReadTrace
+    let name: String
+    let colour: Color
+    /// "Average"
+    var level: (value: Double, name: String)? = nil
+    /// Down to the foot, as ground is.
+    var filled = false
+    let identifier: String
+    @Binding var touched: Double?
+    @Environment(\.srPoster) private var poster
+    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+
+    var body: some View {
+        let ink = poster?.mark ?? colour, behind = poster?.ground ?? SR.paper, end = max(chart.dots.last?.x ?? 1, 0.001)
+        let dot = touched.flatMap { chart.nearest($0) }
+        VStack(alignment: .leading, spacing: 3) {
+            Chart {
+                ReadGrid(scale: chart.y, format: chart.up, level: level)
+                if filled {
+                    ForEach(chart.dots) { dot in
+                        AreaMark(x: .value("Along", dot.x), yStart: .value("Foot", chart.y.floor), yEnd: .value(name, dot.y))
+                            .foregroundStyle(ink.opacity(ReadDraw.shade(poster)))
+                            .interpolationMethod(.monotone)
+                    }
+                }
+                ForEach(chart.dots) { dot in
+                    LineMark(x: .value("Along", dot.x), y: .value(name, dot.y))
+                        .foregroundStyle(ink)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.monotone)
+                }
+                if let dot {
+                    RuleMark(x: .value("Along", dot.x))
+                        .foregroundStyle(SR.inkGhost)
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                    PointMark(x: .value("Along", dot.x), y: .value(name, dot.y))
+                        .symbol { ReadEnd(colour: ink, behind: behind, size: 12, open: true) }
+                }
+            }
+            .modifier(ReadPlot(x: 0...end, scale: chart.y, lead: gutter, end: ReadDraw.end, tall: 132))
+            .chartXSelection(value: $touched)
+            ReadFoot(words: chart.x.ticks.filter { $0 / end < 0.96 }.enumerated().map { index, tick in
+                .init(id: index, text: ReadWords.tick(tick, chart.along) + (chart.along == .km ? " km" : ""), across: tick / end)
+            }, lead: gutter)
+        }
+        .animation(nil, value: touched)
+        .readAloud(name, dot.map { chart.spoken($0) } ?? range, identifier: identifier) { step in
+            touched = min(end, max(0, (touched ?? 0) + Double(step) * end / 20))
+        }
+    }
+
+    private var range: String {
+        guard let low = chart.dots.min(by: { $0.y < $1.y }), let high = chart.dots.max(by: { $0.y < $1.y }) else { return "" }
+        return "From \(ReadWords.figure(low.y, chart.up)) to \(ReadWords.figure(high.y, chart.up))"
+    }
+}
+
+// MARK: - Every go at a segment
+
+/// Each go as a dot, quicker upwards, and the best there had been by then as
+/// the line: it only ever climbs, and comes down off the last of them as the
+/// page's.
+struct EffortsPictureView: View {
+    let picture: EffortsPicture
+    let colour: Color
+    var ramp: [Color] = []
+    @Binding var touched: Double?
+    @Environment(\.srPoster) private var poster
+    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+
+    var body: some View {
+        let ink = SRThread.first(ramp, on: poster), behind = poster?.ground ?? SR.paper, dots = poster?.mark ?? colour
+        let on = touched.flatMap { picture.nearest($0) }
+        VStack(alignment: .leading, spacing: 3) {
+            Chart {
+                grid
+                ForEach(picture.goes) { go in
+                    PointMark(x: .value("Day", Double(go.day)), y: .value("Time", go.up))
+                        .symbolSize(go.record ? 40 : 18)
+                        .foregroundStyle(dots.opacity(go.record ? 1 : 0.42))
+                }
+                ForEach(picture.goes) { go in
+                    LineMark(x: .value("Day", Double(go.day)), y: .value("Best by then", -go.best))
+                        .foregroundStyle(ink)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.stepEnd)
+                }
+                if let last = picture.last {
+                    RuleMark(x: .value("Day", Double(picture.to)), yStart: .value("Foot", picture.scale.floor), yEnd: .value("Best", -last.best))
+                        .foregroundStyle(ink)
+                        .lineStyle(StrokeStyle(lineWidth: SRThread.width))
+                    PointMark(x: .value("Day", Double(last.day)), y: .value("Time", last.up))
+                        .symbol { ReadEnd(colour: ink, behind: behind) }
+                }
+                if let on {
+                    RuleMark(x: .value("Day", Double(on.day)))
+                        .foregroundStyle(SR.inkGhost)
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                    PointMark(x: .value("Day", Double(on.day)), y: .value("Time", on.up))
+                        .symbol { ReadEnd(colour: ink, behind: behind, size: 12, open: true) }
+                }
+            }
+            .modifier(ReadPlot(x: Double(picture.from)...Double(picture.to), scale: picture.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
+            .chartXSelection(value: $touched)
+            .overlay(alignment: .bottomTrailing) { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
+            ReadFoot(words: picture.years.map { .init(id: $0.day, text: $0.text, across: picture.across($0.day)) }, lead: gutter)
+            if let note = picture.note {
+                Text(note).font(SR.mono(11)).foregroundStyle(SR.inkMuted).padding(.leading, gutter)
+            }
+        }
+        .animation(nil, value: touched)
+        .readAloud("Every go, quicker is higher", (on ?? picture.last).map { picture.reading($0).spoken } ?? "", identifier: "segment-goes") { step in
+            guard let now = on ?? picture.last, let at = picture.goes.firstIndex(of: now) else { return }
+            touched = Double(picture.goes[min(picture.goes.count - 1, max(0, at + step))].day)
+        }
+    }
+
+    /// Times, written the right way up on a scale that is not.
+    private var grid: some ChartContent {
+        ForEach(picture.scale.ticks, id: \.self) { tick in
+            RuleMark(y: .value("Time", tick))
+                .foregroundStyle(SR.line)
+                .lineStyle(StrokeStyle(lineWidth: 1))
+                .annotation(position: .top, alignment: .leading, spacing: 1) {
+                    Text(ReadWords.duration(-tick))
+                        .font(SR.mono(11))
+                        .foregroundStyle(SR.inkMuted)
+                }
         }
     }
 }

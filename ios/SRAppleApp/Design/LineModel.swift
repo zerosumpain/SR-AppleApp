@@ -97,3 +97,32 @@ struct LineSpan: Equatable {
         }
     }
 }
+
+/// A page's line, cut into lengths to be drawn. One drawing the height of a
+/// long page is more than a phone will hold, and nearly all of it is empty:
+/// once it is over at the edge, the line is a strip.
+enum LineCut {
+    /// The curve from where it starts to the first stop, then the strip down
+    /// the rest of them, no length over `tall`. Each laps the one above by a
+    /// point, so there is no hairline between two. PURE.
+    static func pieces(from start: CGPoint?, stops: [CGPoint], margin: CGFloat = 8, tall: CGFloat = 1_200) -> [CGRect] {
+        guard let first = stops.first, let last = stops.last else { return [] }
+        let left = ((stops.map(\.x).min() ?? first.x) - margin).rounded(.down)
+        let right = ((stops.map(\.x).max() ?? first.x) + margin).rounded(.up)
+        let foot = (max(last.y, first.y) + margin).rounded(.up)
+        var pieces: [CGRect] = []
+        var y = (first.y - margin).rounded(.down)
+        if let start {
+            let top = (min(start.y, first.y) - margin).rounded(.down), turn = max(top + 1, first.y.rounded(.down))
+            let a = min(left, (start.x - margin).rounded(.down)), b = max(right, (start.x + margin).rounded(.up))
+            pieces.append(CGRect(x: a, y: top, width: b - a, height: turn - top))
+            y = turn
+        }
+        while y < foot {
+            let next = min(foot, y + tall), lap: CGFloat = pieces.isEmpty ? 0 : 1
+            pieces.append(CGRect(x: left, y: y - lap, width: right - left, height: next - y + lap))
+            y = next
+        }
+        return pieces
+    }
+}

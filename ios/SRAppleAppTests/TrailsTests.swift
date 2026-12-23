@@ -347,11 +347,12 @@ final class TrailFormatTests: XCTestCase {
         XCTAssertEqual(page.activities[1].summaryLine, "32.2 km · 1:10:10 · 27.5 km/h · ↑310 m")
     }
 
-    func testTheHeroLightsOneFigure() throws {
+    /// How far comes first, because it is what an outing is remembered by.
+    @MainActor func testTheHeadHasItsFiguresBesideIt() throws {
         let detail: ActivityDetailResponse = try TrailSamples.decode(TrailSamples.activity)
-        let figures = ActivityHero.figures(detail.activity.row)
-        XCTAssertEqual(figures.map(\.label), ["Distance", "Moving", "Pace", "Climb", "Avg HR", "Energy"])
-        XCTAssertEqual(figures.filter(\.lit).count, 1)
+        let figures = OutingHead.figures(detail.activity.row)
+        XCTAssertEqual(figures.map(\.label), ["kilometres", "moving", "/km", "m up", "bpm", "kcal"])
+        XCTAssertEqual(figures.first?.value, "7.42")
     }
 }
 
@@ -440,12 +441,12 @@ final class ActivityOriginTests: XCTestCase {
 
     func testTheDetailExplainsACapturedOutingAndAFoldedOne() throws {
         let captured: ActivityDetailResponse = try TrailSamples.decode(TrailSamples.capturedActivity)
-        XCTAssertEqual(ActivityOriginNote.sentences(captured.activity.row), [
+        XCTAssertEqual(ActivityDetailBody.origin(captured.activity.row), [
             "Captured in the background by the SR app's movement tracking — no workout was started. The type is inferred from speed, there is no elevation, and the app keeps location until you delete it.",
         ])
 
         let page: ActivitiesPage = try TrailSamples.decode(TrailSamples.activities)
-        let folded = ActivityOriginNote.sentences(page.activities[0])
+        let folded = ActivityDetailBody.origin(page.activities[0])
         XCTAssertEqual(folded.count, 2)
         XCTAssertEqual(folded.last, "The SR app also captured this outing; the Apple Health workout is shown instead because the Watch measured it.")
         XCTAssertNil(ActivityOrigin.foldedNote("apple", alsoFrom: []))
@@ -558,10 +559,8 @@ final class TrailSnapshotTests: XCTestCase {
     @MainActor func testTheActivityDetail() throws {
         let detail: ActivityDetailResponse = try TrailSamples.decode(TrailSamples.activity)
         snapshot(
-            ActivityDetailBody(detail: detail)
-                .navigationTitle(detail.activity.row.name)
-                .navigationBarTitleDisplayMode(.inline),
-            name: "Activity — ink hero, map, charts, splits",
+            ReadPage(title: detail.activity.row.name, ramp: [SR.Hue.health.onPage], identifier: "activity-detail") { ActivityDetailBody(detail: detail) },
+            name: "Activity — its ring, map, effort and splits",
             height: 2600
         )
     }
@@ -569,9 +568,7 @@ final class TrailSnapshotTests: XCTestCase {
     @MainActor func testTheCapturedActivityDetail() throws {
         let detail: ActivityDetailResponse = try TrailSamples.decode(TrailSamples.capturedActivity)
         snapshot(
-            ActivityDetailBody(detail: detail)
-                .navigationTitle(detail.activity.row.name)
-                .navigationBarTitleDisplayMode(.inline),
+            ReadPage(title: detail.activity.row.name, ramp: [SR.Hue.steps.onPage], identifier: "activity-detail") { ActivityDetailBody(detail: detail) },
             name: "Activity — captured by the SR app",
             height: 1400
         )
@@ -580,10 +577,8 @@ final class TrailSnapshotTests: XCTestCase {
     @MainActor func testTheSegmentDetail() throws {
         let detail: SegmentDetailResponse = try TrailSamples.decode(TrailSamples.segment)
         snapshot(
-            SegmentDetailBody(detail: detail)
-                .navigationTitle(detail.segment.row.name)
-                .navigationBarTitleDisplayMode(.inline),
-            name: "Segment — ink hero, efforts",
+            ReadPage(title: detail.segment.row.name, ramp: [SR.Hue.steps.onPage], identifier: "segment-detail") { SegmentDetailBody(detail: detail) },
+            name: "Segment — every go, and its ground",
             height: 1700
         )
     }
@@ -592,28 +587,11 @@ final class TrailSnapshotTests: XCTestCase {
         let activities: ActivitiesPage = try TrailSamples.decode(TrailSamples.activities)
         let segments: SegmentsPage = try TrailSamples.decode(TrailSamples.segments)
         snapshot(
-            List {
-                Section {
-                    ForEach(activities.activities) { row in
-                        NavigationLink(value: ActivityRef(id: row.id, name: row.name)) { ActivityListRow(row: row) }
-                            .srPlainRow()
-                    }
-                } header: {
-                    SRSectionLabel(text: "Recent activities").srPlainRow().padding(.vertical, 6)
-                }
-                Section {
-                    ForEach(segments.segments) { row in
-                        NavigationLink(value: SegmentRef(id: row.id, name: row.name)) { SegmentListRow(row: row) }
-                            .srPlainRow()
-                    }
-                } header: {
-                    SRSectionLabel(text: "Segments").srPlainRow().padding(.vertical, 6)
-                }
-            }
-            .listStyle(.plain)
-            .srPaper()
-            .navigationTitle("Activities")
-            .navigationBarTitleDisplayMode(.inline),
+            ReadPage(title: "Activities", ramp: [SR.Hue.health.onPage], identifier: "rows") {
+                ForEach(activities.activities) { OutingStop(row: $0) }
+                SRLineHeading(text: "Segments")
+                ForEach(segments.segments) { SegmentStop(row: $0) }
+            },
             name: "Activities and segments — list rows",
             height: 900
         )

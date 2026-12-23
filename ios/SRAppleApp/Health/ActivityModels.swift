@@ -464,6 +464,8 @@ struct SegmentRef: Hashable {
 
 enum HealthRoute: Hashable {
     case activities
+    /// Every outing there has been, by the month.
+    case log
     case segments
     // Planned routes — /health/plan and /health/routes.
     case routes

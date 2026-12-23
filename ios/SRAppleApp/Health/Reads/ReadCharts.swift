@@ -304,6 +304,11 @@ struct ReadColumns: Equatable {
         let name: String
         let value: Double?
         var lit = false
+        /// What the value is written as, where its height is not the value: a
+        /// pace is drawn quicker upwards.
+        var said: String? = nil
+        /// And over the column, where that is too long for it.
+        var short: String? = nil
     }
 
     let columns: [Column]
@@ -330,7 +335,7 @@ struct ReadColumns: Equatable {
     }
 
     func spoken(_ column: Column) -> String {
-        "\(column.name), \(column.value.map { ReadWords.figure($0, format) } ?? "nothing measured")"
+        "\(column.name), \(column.said ?? column.value.map { ReadWords.figure($0, format) } ?? "nothing measured")"
     }
 
     /// Everything said in one breath, for a picture that is only looked at.
@@ -340,15 +345,135 @@ struct ReadColumns: Equatable {
     /// month is left as a gap: three days are not a month's average. A total's
     /// is a total however few days went into it.
     static func months(_ months: [ReadMonth], format: ReadFormat, fromZero: Bool, few: Int = 5) -> ReadColumns {
-        ReadColumns(months.enumerated().map { index, month in
-            Column(id: month.month, label: String(ReadWords.monthShort(month.month).prefix(1)), name: ReadWords.month(month.month),
-                   value: month.days >= few ? month.value : nil, lit: index == months.count - 1)
+        // Two years of letters run together: every third month by its name.
+        let sparse = months.count > 14
+        return ReadColumns(months.enumerated().map { index, month in
+            let name = ReadWords.monthShort(month.month), third = (Int(month.month.suffix(2)) ?? 0) % 3 == 1
+            return Column(id: month.month, label: sparse ? (third ? name : "") : String(name.prefix(1)), name: ReadWords.month(month.month),
+                          value: month.days >= few ? month.value : nil, lit: index == months.count - 1)
         }, format: format, fromZero: fromZero)
     }
 
     static func weekdays(_ days: [MeasureRead.Weekday], format: ReadFormat, fromZero: Bool) -> ReadColumns {
         ReadColumns(days.map { Column(id: $0.day, label: String($0.day.prefix(3)), name: "\($0.day)s", value: $0.value) },
                     format: format, fromZero: fromZero)
+    }
+}
+
+/// One thing along another: the height of a route, the heart rate through an
+/// outing.
+struct ReadTrace: Equatable {
+    struct Dot: Equatable, Identifiable {
+        let id: Int
+        let x: Double
+        let y: Double
+    }
+
+    let dots: [Dot]
+    let x: ReadScale
+    let y: ReadScale
+    let along: ReadFormat
+    let up: ReadFormat
+
+    /// `least` is the narrowest its scale goes, so a flat walk is not drawn as
+    /// a mountain range.
+    init(_ points: [(x: Double, y: Double)], along: ReadFormat, up: ReadFormat, least: Double = 0, level: Double? = nil, most: Int = 260) {
+        let known = points.filter { $0.x.isFinite && $0.y.isFinite }, step = max(1, known.count / most)
+        dots = known.enumerated().filter { $0.offset % step == 0 || $0.offset == known.count - 1 }
+            .map { Dot(id: $0.offset, x: $0.element.x, y: $0.element.y) }
+        var heights = dots.map(\.y)
+        if let low = heights.min(), let high = heights.max(), high - low < least { heights.append(low + least) }
+        self.along = along
+        self.up = up
+        x = ReadScale(dots.map(\.x), format: along, fromZero: true, count: 4)
+        y = ReadScale(heights, format: up, level: level)
+    }
+
+    var drawable: Bool { dots.count > 1 }
+
+    func nearest(_ at: Double) -> Dot? { dots.min { abs($0.x - at) < abs($1.x - at) } }
+
+    /// "148 bpm at 12:30"
+    func spoken(_ dot: Dot) -> String { "\(ReadWords.figure(dot.y, up)) at \(ReadWords.figure(dot.x, along))" }
+}
+
+/// Every go at a segment, by the day, quicker upwards; and the best there had
+/// been by then, which is the line.
+struct EffortsPicture: Equatable {
+    struct Go: Equatable, Identifiable {
+        let id: Int
+        /// Days since 1 January 1970.
+        let day: Int
+        let seconds: Double
+        /// The best there had been, this one counted.
+        let best: Double
+        var record: Bool { seconds <= best }
+        /// How far up it is drawn: a quicker one is higher.
+        var up: Double { -seconds }
+    }
+
+    let goes: [Go]
+    /// Seconds, upside down.
+    let scale: ReadScale
+    /// Off the picture for being so slow: stood about at the lights.
+    let outside: Int
+    let from: Int
+    let to: Int
+    let years: [MeasureChart.Label]
+
+    init(_ efforts: [(id: Int, day: ReadWords.Day, seconds: Double)]) {
+        var best = Double.infinity
+        let all = efforts.filter { $0.seconds > 0 }.sorted { $0.day < $1.day }.map { effort -> Go in
+            best = min(best, effort.seconds)
+            return Go(id: effort.id, day: effort.day.number, seconds: effort.seconds, best: best)
+        }
+        // A quick one is always shown; a very slow one squashes the rest.
+        let sorted = all.map(\.seconds).sorted()
+        let middle = sorted.isEmpty ? 0 : sorted[sorted.count / 2], quickest = sorted.first ?? 0
+        let slowest = max(middle + (middle - quickest) * 2.5, middle * 1.25)
+        goes = all.filter { $0.seconds <= slowest }
+        outside = all.count - goes.count
+        scale = ReadScale(goes.map(\.up), format: .duration)
+        let first = goes.first?.day ?? 0, last = max(goes.last?.day ?? 0, first + 1)
+        from = first
+        to = last
+        let start = ReadWords.Day(number: first), end = ReadWords.Day(number: last)
+        // The new years in it; or, for a segment new this year, its months.
+        var marks: [MeasureChart.Label] = []
+        if last - first > 540 {
+            let every = max(1, (end.year - start.year) / 5 + 1)
+            for year in stride(from: start.year + 1, through: end.year, by: every) {
+                marks.append(.init(day: ReadWords.Day(year: year, month: 1, day: 1).number, text: String(year)))
+            }
+        } else {
+            let every = max(1, (last - first) / 30 / 4)
+            var month = start.year * 12 + start.month
+            while month <= end.year * 12 + end.month - 1 {
+                marks.append(.init(day: ReadWords.Day(year: month / 12, month: month % 12 + 1, day: 1).number, text: String(ReadWords.months[month % 12].prefix(3))))
+                month += every
+            }
+        }
+        // The page's line comes down off the last of them.
+        years = marks.filter { Double($0.day - first) / Double(last - first) < 0.86 && $0.day > first + (last - first) / 25 }
+    }
+
+    var drawable: Bool { goes.count > 1 }
+    var last: Go? { goes.last }
+
+    func across(_ day: Int) -> Double { Double(day - from) / Double(max(1, to - from)) }
+
+    func nearest(_ at: Double) -> Go? { goes.min { abs(Double($0.day) - at) < abs(Double($1.day) - at) } }
+
+    /// "3:42 on 14 August 2025, your best then"
+    func reading(_ go: Go) -> MeasureChart.Reading {
+        let day = ReadWords.Day(number: go.day)
+        return .init(figure: ReadWords.duration(go.seconds), when: "\(ReadWords.dayMonth(day)) \(day.year)",
+                     note: go.record ? "The best there had been" : "The best by then was \(ReadWords.duration(go.best))")
+    }
+
+    /// "4 slower ones fall outside the picture."
+    var note: String? {
+        outside == 0 ? nil : "\(outside) slower one\(outside == 1 ? " falls" : "s fall") outside the picture."
     }
 }
 

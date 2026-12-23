@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// Two measures that go together, opened from either's page. `subject` is the
-/// one whose page it was.
+/// one whose page it was; or "Pace", of outings, where the link's own title
+/// says which ("Walks by temperature").
 struct ReadLinkRef: Hashable {
     let subject: String
     let link: ReadLink
+
+    var title: String { link.title.contains(" by ") ? link.title : "\(subject) and \(link.title.lowercasedFirst)" }
 
     static func == (a: ReadLinkRef, b: ReadLinkRef) -> Bool { a.subject == b.subject && a.link.key == b.link.key && a.link.days == b.link.days }
 
@@ -22,9 +25,9 @@ struct ReadLinkScreen: View {
 
     var body: some View {
         let link = ref.link, hue = ReadMark.hue(link.key), chart = ReadScatter(link)
-        ReadPage(title: "\(ref.subject) and \(link.title.lowercasedFirst)", ramp: [hue.onPage], identifier: "health-link") {
+        ReadPage(title: ref.title, ramp: [hue.onPage], identifier: "health-link") {
             VStack(alignment: .leading, spacing: 0) {
-                ReadTop(sentence: LineSentence(runs: [.init(ref.subject, .strong), .init(" is \(link.detail).")]), identifier: "health-link-sentence")
+                ReadTop(sentence: LineSentence(runs: [.init(ref.subject, .strong), .init(" is \(link.detail.lowercasedFirst).")]), identifier: "health-link-sentence")
                 ReadScatterView(chart: chart, link: link, colour: hue.onPage, ramp: [hue.onPage])
                     .srLampHere()
                     .padding(.horizontal, SRLine.trailing)

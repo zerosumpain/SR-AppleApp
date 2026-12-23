@@ -558,7 +558,7 @@ struct SRPosterWall: View {
 
 /// The line itself: out of where it starts, over to the edge, and down through
 /// every stop; dotted on the way to anything that is not today. Behind
-/// everything, still, and one drawing.
+/// everything, still, and one line, drawn in lengths (`LineCut`).
 struct SRThread: View {
     struct Point: Equatable {
         let at: CGPoint
@@ -587,39 +587,52 @@ struct SRThread: View {
 
     var body: some View {
         let stops = points.filter { !$0.start }
-        let from = points.first(where: \.start)?.at, later = SR.Hue.trips.onPage
-        Canvas { context, _ in
-            guard let first = stops.first, let last = stops.last else { return }
-            var path = Path()
-            if let from {
-                let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
-                                                 top: first.top ?? first.at.y - 30)
-                path.move(to: from)
-                path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
-                path.addLine(to: first.at)
-            } else {
-                path.move(to: first.at)
-            }
-            var dots = Path()
-            for (a, b) in zip(stops, stops.dropFirst()) {
-                if b.later {
-                    dots.move(to: CGPoint(x: a.at.x, y: a.at.y + 20))
-                    dots.addLine(to: CGPoint(x: b.at.x, y: b.at.y - 14))
-                } else {
-                    // On from something days away: pick the line up there.
-                    if a.later { path.move(to: a.at) }
-                    path.addLine(to: b.at)
+        let from = points.first(where: \.start)?.at
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(LineCut.pieces(from: from, stops: stops.map(\.at)).enumerated()), id: \.offset) { _, piece in
+                Canvas { context, _ in
+                    context.translateBy(x: -piece.minX, y: -piece.minY)
+                    draw(from, stops, in: context)
                 }
+                .frame(width: piece.width, height: piece.height)
+                .offset(x: piece.minX, y: piece.minY)
             }
-            let top = from ?? first.at
-            let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
-            let along = turns.isEmpty ? colours(stops, top: top.y, end: end.y) : turned(top: top.y, end: end.y)
-            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: along), startPoint: top, endPoint: end)
-            context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
-            context.stroke(dots, with: turns.isEmpty ? .color(later) : shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// The whole of it, in the page's own measure.
+    private func draw(_ from: CGPoint?, _ stops: [Point], in context: GraphicsContext) {
+        guard let first = stops.first, let last = stops.last else { return }
+        var path = Path()
+        if let from {
+            let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
+                                             top: first.top ?? first.at.y - 30)
+            path.move(to: from)
+            path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
+            path.addLine(to: first.at)
+        } else {
+            path.move(to: first.at)
+        }
+        var dots = Path()
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            if b.later {
+                dots.move(to: CGPoint(x: a.at.x, y: a.at.y + 20))
+                dots.addLine(to: CGPoint(x: b.at.x, y: b.at.y - 14))
+            } else {
+                // On from something days away: pick the line up there.
+                if a.later { path.move(to: a.at) }
+                path.addLine(to: b.at)
+            }
+        }
+        let top = from ?? first.at
+        let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
+        let along = turns.isEmpty ? colours(stops, top: top.y, end: end.y) : turned(top: top.y, end: end.y)
+        let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: along), startPoint: top, endPoint: end)
+        context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
+        context.stroke(dots, with: turns.isEmpty ? .color(SR.Hue.trips.onPage) : shading,
+                       style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
     }
 
     private func turned(top: CGFloat, end: CGFloat) -> [Gradient.Stop] {

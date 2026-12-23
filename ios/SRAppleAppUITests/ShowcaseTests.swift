@@ -1267,6 +1267,15 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
+    /// A stop already gone past.
+    @MainActor private func scrollBack(_ app: XCUIApplication, to element: XCUIElement) -> Bool {
+        for _ in 0..<10 {
+            if element.exists, element.isHittable { return true }
+            app.swipeDown()
+        }
+        return element.exists && element.isHittable
+    }
+
     /// Health's front page, then the page behind one of its stops.
     @MainActor private func openHealth(_ app: XCUIApplication, _ stop: String, page: String) -> Bool {
         openTab(app, "Health")
@@ -1325,43 +1334,52 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
+    /// The year at the top, then every outing there has been.
+    @MainActor func testShowcaseHealthActivities() {
+        let app = launch()
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        walk(app, "Activities", screens: 6)
+        let log = byId(app, "activities-log")
+        guard scroll(app, to: log) || scrollBack(app, to: log) else { return soft(false, "no way into the whole log") }
+        log.tap()
+        settle(app, on: byId(app, "log-sentence"), seconds: 2)
+        walk(app, "Every outing", screens: 2)
+    }
+
+    /// One outing, from its ring to what it was worth.
     @MainActor func testShowcaseActivityDetail() {
         let app = launch()
-        openTab(app, "Health")
-
-        let all = app.buttons["health-all-activities"]
-        if scroll(app, to: all) {
-            all.tap()
-            settle(app)
-            attach(app, "Showcase — All activities")
-        } else {
-            soft(false, "no route to the activities list; trying a recent row")
-        }
-
-        let run = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Morning park loop")
-        ).firstMatch
-        let runText = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Morning park loop")
-        ).firstMatch
-        if run.waitForExistence(timeout: 10) {
-            run.tap()
-        } else if runText.waitForExistence(timeout: 5) {
-            runText.tap()
-        } else {
-            soft(false, "no activity row to open")
-        }
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        let run = byId(app, "outing-apple:6F1C2A9E-1B2C-4D5E-8F90-ABCDEF012345")
+        guard scroll(app, to: run) else { return soft(false, "no Morning park loop to open") }
+        run.tap()
         // A map takes a moment to draw its tiles.
-        settle(app, seconds: 4)
-        attach(app, "Showcase — Activity detail")
+        settle(app, on: byId(app, "outing-sentence"), seconds: 4)
+        walk(app, "Activity detail", screens: 6)
+    }
 
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Activity detail, scrolled")
+    /// All the segments, then one of them.
+    @MainActor func testShowcaseHealthSegments() {
+        let app = launch()
+        guard openHealth(app, "health-segments", page: "segments") else { return }
+        walk(app, "Segments", screens: 4)
+        let one = byId(app, "segment-41")
+        guard scroll(app, to: one) || scrollBack(app, to: one) else { return soft(false, "no segment to open") }
+        one.tap()
+        settle(app, on: byId(app, "segment-sentence"), seconds: 4)
+        walk(app, "One segment", screens: 4)
+    }
 
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Activity detail, scrolled further")
+    /// The same pages in the looks that treat them most differently.
+    @MainActor func testShowcaseHealthOutingLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            var app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-all-activities", page: "activities") else { continue }
+            walk(app, "Activities, \(look), \(mode)", screens: 5)
+            app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-segments", page: "segments") else { continue }
+            walk(app, "Segments, \(look), \(mode)", screens: 3)
+        }
     }
 
     /// Routes: the saved list, the plan form, three candidates, a saved route.
@@ -1460,30 +1478,11 @@ final class ShowcaseTests: XCTestCase {
     /// the thing to look at.
     @MainActor func testShowcaseCapturedWalk() {
         let app = launch()
-        openTab(app, "Health")
-
-        let all = app.buttons["health-all-activities"]
-        if scroll(app, to: all) {
-            all.tap()
-            settle(app)
-        } else {
-            soft(false, "no route to the activities list; trying a recent row")
-        }
-
-        let walk = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")
-        ).firstMatch
-        let walkText = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")
-        ).firstMatch
-        if walk.waitForExistence(timeout: 10) {
-            walk.tap()
-        } else if walkText.waitForExistence(timeout: 5) {
-            walkText.tap()
-        } else {
-            soft(false, "no captured walk to open")
-        }
-        settle(app, seconds: 4)
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        let walk = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")).firstMatch
+        guard scroll(app, to: walk) else { return soft(false, "no captured walk to open") }
+        walk.tap()
+        settle(app, on: byId(app, "outing-sentence"), seconds: 4)
         attach(app, "Showcase — Captured walk")
     }
 

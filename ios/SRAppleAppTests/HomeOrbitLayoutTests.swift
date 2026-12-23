@@ -191,4 +191,20 @@ final class HomeOrbitLayoutTests: XCTestCase {
     func testNobodyIsNothing() {
         XCTAssertEqual(HomeOrbitLayout.place([], in: frame()), [])
     }
+
+    // MARK: - A long page's line
+
+    func testALongLineIsDrawnInLengthsThatMeet() {
+        let stops = stride(from: CGFloat(640), through: 5_200, by: 76).map { CGPoint(x: 38, y: $0) }
+        let pieces = LineCut.pieces(from: CGPoint(x: 370, y: 520), stops: stops)
+        XCTAssertEqual(pieces.first, CGRect(x: 30, y: 512, width: 348, height: 128), "the curve takes the width it crosses")
+        XCTAssertTrue(pieces.dropFirst().allSatisfy { $0.width == 16 && $0.height <= 1_201 }, "the rest is a strip")
+        for (a, b) in zip(pieces, pieces.dropFirst()) { XCTAssertEqual(b.minY, a.maxY - 1, "a gap or a lap between two lengths") }
+        XCTAssertGreaterThanOrEqual(pieces.last?.maxY ?? 0, (stops.last?.y ?? 0) + 8)
+    }
+
+    func testALineWithNowhereToStartFromStartsAtItsFirstStop() {
+        XCTAssertEqual(LineCut.pieces(from: nil, stops: [CGPoint(x: 38, y: 40), CGPoint(x: 38, y: 300)]), [CGRect(x: 30, y: 32, width: 16, height: 276)])
+        XCTAssertEqual(LineCut.pieces(from: CGPoint(x: 38, y: 0), stops: []), [])
+    }
 }

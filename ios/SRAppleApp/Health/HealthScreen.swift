@@ -115,6 +115,7 @@ struct HealthScreen: View {
         .navigationDestination(for: HealthRoute.self) { route in
             switch route {
             case .activities: ActivitiesScreen(week: store.summary?.week, records: store.summary?.records ?? [])
+            case .log: OutingLogScreen()
             case .segments: SegmentsScreen(gettable: hub.hub?.segments?.gettable ?? [])
             case .routes: RoutesScreen()
             case .planRoute: PlanRouteScreen()

@@ -42,6 +42,7 @@ enum ReadMark {
         case "temperature", "heat": return "thermometer.medium"
         case "climb": return "mountain.2.fill"
         case "gap": return "calendar"
+        case "pace": return "speedometer"
         default: return "circle.fill"
         }
     }
@@ -49,7 +50,7 @@ enum ReadMark {
     /// The kinds of stop every page has, whatever it is about; nil for one that
     /// is the page's own.
     static func stop(_ key: String) -> String? {
-        switch key {
+        switch key.prefix(while: { $0 != ":" }) {
         case "week", "lately": return "calendar"
         case "ends": return "arrow.up.arrow.down"
         case "run": return "flame.fill"
@@ -61,14 +62,18 @@ enum ReadMark {
         case "longest", "best", "standing": return "trophy.fill"
         case "climb", "climbing": return "mountain.2.fill"
         case "since": return "hourglass"
+        case "first": return "flag.fill"
+        case "form": return "arrow.up.right"
+        case "busiest": return "repeat"
         case "efforts", "most": return "repeat"
         default: return nil
         }
     }
 
-    /// Of "slept-before", "slept".
+    /// Of "slept-before", "slept"; of "walk-heart", a walk's own, "heart".
     private static func root(_ key: String) -> String {
-        key.hasSuffix("-before") ? String(key.dropLast("-before".count)) : key
+        let own = key.hasSuffix("-before") ? String(key.dropLast("-before".count)) : key
+        return own.split(separator: "-").last.map(String.init) ?? own
     }
 
     static func title(_ key: String) -> String {
