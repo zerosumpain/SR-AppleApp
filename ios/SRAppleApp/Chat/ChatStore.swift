@@ -1428,16 +1428,9 @@ final class ChatStore: ObservableObject {
         do {
             let _: EmptyReply = try await client.send(GateAck.path(jobId: job), method: "PATCH", body: try JSONEncoder().encode(ack))
         } catch SiteError.status(let code, _) where code == 404 {
-            // Answered at the desk already, or the turn gave up waiting.
-            plan = nil
-            clarify = nil
-            approval = nil
-            keyAsk = nil
-            blocked = nil
-            activeTurns.clear(conversationId, jobId: job)
-            jobId = nil
-            message = "That was already answered, or the turn stopped waiting."
-            await load()
+            // Answered at the desk or from the lock screen already, or the
+            // turn gave up waiting.
+            await moveOn(from: job, past: cardId)
             return
         } catch {
             // The site did not believe the yes: its words say why, and the key
@@ -1448,6 +1441,38 @@ final class ChatStore: ObservableObject {
             return
         }
         continueTurn(job)
+    }
+
+    /// The server was not waiting for that answer. The card goes; the turn it
+    /// belonged to may well be running still, so it is followed on from here,
+    /// and let go of only once the server says it is over.
+    private func moveOn(from job: String, past card: String?) async {
+        plan = nil
+        clarify = nil
+        approval = nil
+        keyAsk = nil
+        blocked = nil
+        let probe = await probeActive()
+        // Something else picked the thread up while that was asked.
+        guard jobId == job, !sending, streamTask == nil else { return }
+        message = "That was already answered, or the turn stopped waiting."
+        switch TurnRejoin.afterMoot(probe, jobId: job, card: card) {
+        case .carryOn:
+            continueTurn(job)
+        case .ask:
+            guard let probe, let gate = probe.openGate else { return }
+            streamResume = TurnStreamResume(lastEventId: probe.turn?.resumePoint)
+            showGate(gate.frame)
+            streamTick &+= 1
+            if keepsStreamAtGate {
+                gateOnStream = true
+                listen(to: job)
+            }
+        case .over:
+            activeTurns.clear(conversationId, jobId: job)
+            jobId = nil
+            await load()
+        }
     }
 
     /// A gate answered (here or elsewhere): the card goes, a fresh bubble

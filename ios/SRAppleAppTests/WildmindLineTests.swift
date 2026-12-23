@@ -109,6 +109,22 @@ final class WildmindLineTests: XCTestCase {
                        "Day 404, the longest life yet. Both are well: JKai is walking back to camp and Wren is weaving a second basket.")
     }
 
+    /// Both up before dawn is most nights: once is enough, and a comma of its
+    /// own does not run into the next name.
+    func testAtTheSameThing() throws {
+        let dark = "up in the dark, waiting for light"
+        let both = try digest { d in d.people[0].doing = dark; d.people[1].doing = dark }
+        XCTAssertEqual(WildmindLine.sentence(both).spoken, "Day 404, the longest life yet. Both are well: they are up in the dark, waiting for light.")
+        let one = try digest { d in d.people[0].doing = dark; d.people[1].doing = "asleep" }
+        XCTAssertEqual(WildmindLine.sentence(one).spoken,
+                       "Day 404, the longest life yet. Both are well: JKai is up in the dark, waiting for light, and Wren is asleep.")
+        let bare = try digest { d in
+            d.people[0].doing = dark; d.people[1].doing = dark
+            d.people[0].vitals = []; d.people[1].vitals = []
+        }
+        XCTAssertEqual(WildmindLine.sentence(bare).spoken, "Day 404, the longest life yet. Both are up in the dark, waiting for light.")
+    }
+
     func testOneInTrouble() throws {
         let d = try digest { d in
             self.set(&d.people[0], "satiety", 22)
@@ -213,6 +229,11 @@ final class WildmindLineTests: XCTestCase {
         XCTAssertEqual(none.figure, "None")
         XCTAssertEqual(none.detail, "JKai has 3.8 days and Wren none")
         XCTAssertEqual(none.tone, .bad)
+        // "JKai has none and Wren 6.2": of what?
+        let first = try XCTUnwrap(WildmindLine.store("food", try digest { d in d.people[0].stores[0].left = 0 }))
+        XCTAssertEqual(first.detail, "JKai has none and Wren 6.2 days")
+        let neither = try XCTUnwrap(WildmindLine.store("food", try digest { d in d.people[0].stores[0].left = 0; d.people[1].stores[0].left = 0 }))
+        XCTAssertEqual(neither.detail, "JKai has none and Wren none")
         let unknown = try XCTUnwrap(WildmindLine.store("fuel", try digest { d in
             d.people[0].stores[2].left = nil
             d.people[1].stores[2].left = nil
@@ -456,5 +477,10 @@ final class WildmindLineTests: XCTestCase {
         XCTAssertEqual("Uneasy".midSentence, "uneasy")
         XCTAssertEqual("JKai’s jar".midSentence, "JKai’s jar")
         XCTAssertEqual("".midSentence, "")
+        XCTAssertEqual("Woven reed fish trap".midSentence, "woven reed fish trap")
+        XCTAssertEqual("Steady, practical".midSentence, "steady, practical")
+        // Named as a title by whoever invented it, all of it or none.
+        XCTAssertEqual("Bass Rocks Widened Funnel Reed Fish Trap".midSentence, "Bass Rocks Widened Funnel Reed Fish Trap")
+        XCTAssertEqual("Jar of the Long Winter".midSentence, "Jar of the Long Winter")
     }
 }

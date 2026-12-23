@@ -400,10 +400,16 @@ final class ShowcaseTests: XCTestCase {
     @MainActor private func jump(_ app: XCUIApplication, to part: String) -> Bool {
         let chip = byId(app, "wildmind-stats-strip-\(part)")
         let strip = byId(app, "wildmind-stats-strip")
-        // The strip runs off the side of the page.
-        if chip.exists, !chip.isHittable, strip.exists { strip.swipeLeft() }
-        if chip.exists, !chip.isHittable, strip.exists { strip.swipeRight() }
-        guard chip.exists, chip.isHittable else {
+        // The strip runs off the side of the page. By where the chip is: asking
+        // whether one halfway off can be tapped fails the whole test.
+        func here() -> Bool {
+            guard chip.exists else { return false }
+            let frame = chip.frame
+            return !frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        if chip.exists, !here(), strip.exists { strip.swipeLeft() }
+        if chip.exists, !here(), strip.exists { strip.swipeRight() }
+        guard here() else {
             soft(false, "no \(part) on the Stats strip")
             return false
         }

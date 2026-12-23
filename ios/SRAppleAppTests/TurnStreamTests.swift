@@ -427,6 +427,34 @@ final class TurnStreamTests: XCTestCase {
         XCTAssertEqual(TurnRejoin.decide(other, local: .init(hint: "mine")), .attach(jobId: "theirs", gate: nil, partialText: ""))
     }
 
+    /// Approved from the lock screen, then again on the card: the server turns
+    /// the second one down, and the turn is still there to follow.
+    func testAnAnswerNobodyWasWaitingForKeepsTheTurn() throws {
+        let running = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"running","partialText":"","lastSeq":8}}"#))
+        XCTAssertEqual(TurnRejoin.afterMoot(running, jobId: "j", card: "b"), .carryOn)
+        // Something else is still being asked: that, and not the one just refused.
+        let other = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"gated","partialText":"","lastSeq":8},"openGate":{"kind":"confirm","id":"confirm:a","payload":{"type":"confirm","confirmId":"a"}}}"#))
+        XCTAssertEqual(TurnRejoin.afterMoot(other, jobId: "j", card: "b"), .ask)
+        XCTAssertEqual(TurnRejoin.afterMoot(other, jobId: "j", card: "a"), .carryOn, "the same card again would be refused again")
+        // Without a place in the stream to pick up from, from the phone's own.
+        let nowhere = try XCTUnwrap(probe(#"{"jobId":"j","openGate":{"kind":"confirm","id":"confirm:a","payload":{"confirmId":"a"}}}"#))
+        XCTAssertEqual(TurnRejoin.afterMoot(nowhere, jobId: "j", card: "b"), .carryOn)
+        // Over, another turn, or nobody to ask: what the thread saved.
+        let done = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"done","partialText":"","lastSeq":9}}"#))
+        XCTAssertEqual(TurnRejoin.afterMoot(done, jobId: "j", card: "b"), .over)
+        XCTAssertEqual(TurnRejoin.afterMoot(running, jobId: "k", card: "b"), .over)
+        XCTAssertEqual(TurnRejoin.afterMoot(nil, jobId: "j", card: "b"), .over)
+    }
+
+    func testAQuestionNamesItsCard() {
+        XCTAssertEqual(GateHold.card(["type": "plan", "planId": "p"]), "p")
+        XCTAssertEqual(GateHold.card(["type": "confirm", "confirmId": "c"]), "c")
+        XCTAssertEqual(GateHold.card(["type": "clarify", "clarifyId": "q"]), "q")
+        XCTAssertEqual(GateHold.card(["type": "secret_request", "requestId": "k"]), "k")
+        XCTAssertNil(GateHold.card(["type": "approval", "sessionKey": "s"]))
+        XCTAssertNil(GateHold.card(["type": "token", "delta": "p"]))
+    }
+
     func testAGateCardIsKeptOrMovedOnByTheServersAnswer() throws {
         let gated = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"gated","partialText":"","lastSeq":5},"openGate":{"kind":"plan","id":"plan:p","payload":{"type":"plan"}}}"#))
         let showing = TurnRejoin.Local(jobId: "j", gateShown: true)

@@ -71,6 +71,27 @@ final class WildmindThingsTests: XCTestCase {
         XCTAssertEqual(WildmindThings.lead(reply).spoken, "Nothing has been invented yet. The first idea is usually a tool.")
     }
 
+    /// What an earlier life left them is on the page, and is not theirs: the
+    /// count is the one the page before this gives.
+    func testWhatWasHandedDownIsNotCountedAsInvented() throws {
+        var reply = try list()
+        reply.inventions[0].handedDown = true
+        XCTAssertEqual(WildmindThings.lead(reply).spoken, "JKai and Wren have invented 18 things this life. The newest is smoked fish.")
+        for i in reply.inventions.indices { reply.inventions[i].handedDown = true }
+        XCTAssertEqual(WildmindThings.lead(reply).spoken, "Nothing new has been invented yet. 19 things were handed down from an earlier life.")
+        reply.inventions = [reply.inventions[0]]
+        reply.count = 1
+        XCTAssertEqual(WildmindThings.lead(reply).spoken, "Nothing new has been invented yet. One thing was handed down from an earlier life.")
+
+        var one = try list()
+        let at = try XCTUnwrap(one.inventions.firstIndex { $0.id == "fur_and_feather_wrap" })
+        one.inventions[at].handedDown = true
+        let warm = WildmindThings.groups(one)[0]
+        XCTAssertTrue(WildmindThings.lead(warm).spoken.hasPrefix("They have 4 things to keep warm and dry, one of them handed down."), WildmindThings.lead(warm).spoken)
+        for i in one.inventions.indices { one.inventions[i].handedDown = true }
+        XCTAssertTrue(WildmindThings.lead(WildmindThings.groups(one)[0]).spoken.hasPrefix("They have 4 things to keep warm and dry, handed down from an earlier life."))
+    }
+
     func testOneProblemsSentence() throws {
         let groups = WildmindThings.groups(try list())
         let warmth = try XCTUnwrap(groups.first { $0.id == "warmth" })

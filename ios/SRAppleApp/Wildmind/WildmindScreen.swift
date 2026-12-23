@@ -98,8 +98,10 @@ struct WildmindScreen: View {
                 row(stop)
                 if stop.kind == .person(WildmindWho.main), canWhisper { whisper }
             }
+            // Without the stops there is nothing for the doors to be further
+            // than, and the line from the rings would run through these words.
+            SRLineHeading(text: "Further in")
         }
-        SRLineHeading(text: "Further in")
         ForEach(doors) { door in
             NavigationLink(value: Self.page(door.kind)) {
                 SRStopRow(stop: Self.drawn(door))
