@@ -136,7 +136,8 @@ final class OutingLineTests: XCTestCase {
     // MARK: - Along a route
 
     func testAFlatWalkIsNotAMountainRange() {
-        let flat = ReadTrace((0..<600).map { (x: Double($0) / 100, y: 20 + Double($0 % 3)) }, along: .km, up: .metres, least: 40)
+        let level = (0..<600).map { (i: Int) -> (x: Double, y: Double) in (x: Double(i) / 100, y: 20 + Double(i % 3)) }
+        let flat = ReadTrace(level, along: .km, up: .metres, least: 40)
         XCTAssertGreaterThan(flat.y.top - flat.y.floor, 40)
         XCTAssertLessThanOrEqual(flat.dots.count, 302)
         XCTAssertEqual(flat.dots.last?.x, 5.99, "the end of the route is kept")

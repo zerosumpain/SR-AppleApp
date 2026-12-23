@@ -65,7 +65,8 @@ final class StepsLineTests: XCTestCase {
 
     /// Ninety days that go 9,000, 10,000, 11,000 and round again.
     private func quiet(_ last: [Double]) -> [Double?] {
-        StepsLine.days((0..<(90 - last.count)).map { 9_000 + Double($0 % 3) * 1_000 } + last)
+        let before = (0..<(90 - last.count)).map { (i: Int) -> Double in 9_000 + Double(i % 3) * 1_000 }
+        return StepsLine.days(before + last)
     }
 
     func testAWeekLikeTheOnesBeforeItIsLevel() throws {

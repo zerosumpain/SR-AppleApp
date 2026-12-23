@@ -455,7 +455,11 @@ ink band, component cards). The rules every screen follows:
   where it is heading, reached dotted. The parts are in `Health/Reads/`
   (`ReadPage`, `ReadStopRow`, the charts). **SR-Health decides every number and
   sentence** (`src/lib/health/reads/` there) and the app only draws them, so a
-  page can never say one thing here and another on the site. Two things that go
+  page can never say one thing here and another on the site. Two are worked out
+  on this iPhone instead: today's steps, and what a route would be for you,
+  which goes by the outings it has been sent (`RouteLine.swift`, pure). Every
+  answer says when it was made, so one kept from yesterday says so
+  (`ReadStore`) and is never passed off as this morning's. Two things that go
   together are described and never called a cause; too little to go on says so
   and is never a nought; an average is never drawn from zero and a total always
   is. `health-reads-demo.json` is that same code run on made-up days: change the

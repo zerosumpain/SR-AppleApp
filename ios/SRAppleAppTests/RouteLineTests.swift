@@ -471,7 +471,31 @@ final class RouteLineTests: XCTestCase {
     /// Straight up a line of longitude: a thousandth of a degree of latitude
     /// is 111 m.
     private func north(_ heights: [Double?], step: Double = 0.001) -> [(lat: Double, lng: Double, ele: Double?)] {
-        heights.enumerated().map { (lat: 54 + Double($0.offset) * step, lng: -1.5, ele: $0.element) }
+        var track: [(lat: Double, lng: Double, ele: Double?)] = []
+        for (i, height) in heights.enumerated() {
+            track.append((lat: 54 + Double(i) * step, lng: -1.5, ele: height))
+        }
+        return track
+    }
+
+    /// The same, `last` steps on, at a height worked out for each. Types spelled
+    /// out: as one expression these took the compiler too long to work out.
+    private func hill(_ last: Int, _ height: (Int) -> Double) -> [(lat: Double, lng: Double, ele: Double?)] {
+        var heights: [Double?] = []
+        for i in 0...last { heights.append(height(i)) }
+        return north(heights)
+    }
+
+    private func flat(_ last: Int, at height: Double) -> [(lat: Double, lng: Double, ele: Double?)] {
+        hill(last) { _ in height }
+    }
+
+    /// Level for the first half, then up three metres at every step.
+    private func late() -> [(lat: Double, lng: Double, ele: Double?)] {
+        hill(40) { i in
+            if i < 20 { return 10 }
+            return 10 + Double(i - 20) * 3
+        }
     }
 
     func testHowFarAlongAndHowMuchClimbedByThen() throws {
@@ -501,25 +525,26 @@ final class RouteLineTests: XCTestCase {
     }
 
     func testWhereTheClimbIs() {
-        let late = RouteWay(north((0...40).map { $0 < 20 ? 10 : 10 + Double($0 - 20) * 3 }))
-        XCTAssertEqual(late.half, "Most of it in the second half")
-        XCTAssertEqual(late.steepest?.number, 4)
-        XCTAssertEqual(RouteWay(north((0...40).map { min(60, 10 + Double($0) * 3) })).half, "Most of it in the first half")
-        XCTAssertEqual(RouteWay(north((0...40).map { 10 + Double($0) * 3 })).half, "Spread through the whole of it")
-        XCTAssertNil(RouteWay(north((0...40).map { _ in 10 })).half, "flat ground has no climb to be anywhere")
-        XCTAssertNil(RouteWay(north((0...40).map { _ in 10 })).steepest)
+        let way = RouteWay(late())
+        XCTAssertEqual(way.half, "Most of it in the second half")
+        XCTAssertEqual(way.steepest?.number, 4)
+        XCTAssertEqual(RouteWay(hill(40) { i in min(60, 10 + Double(i) * 3) }).half, "Most of it in the first half")
+        XCTAssertEqual(RouteWay(hill(40) { i in 10 + Double(i) * 3 }).half, "Spread through the whole of it")
+        XCTAssertNil(RouteWay(flat(40, at: 10)).half, "flat ground has no climb to be anywhere")
+        XCTAssertNil(RouteWay(flat(40, at: 10)).steepest)
     }
 
     func testTheHardestKilometreInWords() {
-        let late = RouteWay(north((0...40).map { $0 < 20 ? 10 : 10 + Double($0 - 20) * 3 }))
-        XCTAssertEqual(late.hardest?.title, "The steepest kilometre")
-        XCTAssertEqual(late.hardest?.detail, "The 4th, from 3 km in")
-        XCTAssertEqual(late.hardest?.figure, "27 m up")
-        XCTAssertNil(RouteWay(north((0...12).map { Double($0) * 5 })).hardest, "one kilometre is not the steepest of anything")
+        let way = RouteWay(late())
+        XCTAssertEqual(way.hardest?.title, "The steepest kilometre")
+        XCTAssertEqual(way.hardest?.detail, "The 4th, from 3 km in")
+        XCTAssertEqual(way.hardest?.figure, "27 m up")
+        XCTAssertNil(RouteWay(hill(12) { i in Double(i) * 5 }).hardest, "one kilometre is not the steepest of anything")
     }
 
     func testWhatThePictureOfItsClimbReads() throws {
-        let track = north((0...40).map { $0 < 20 ? 10 : 10 + Double($0 - 20) * 3 }), way = RouteWay(track)
+        let track = late()
+        let way = RouteWay(track)
         let route = RouteLine.Route(metres: 4448, climb: 61)
         XCTAssertEqual(way.reading(nil, route), .init(figure: "61 m", when: "of climb, 14 m to the kilometre", note: "Most of it in the second half"))
         XCTAssertEqual(way.reading(nil, route, down: 20), .init(figure: "61 m", when: "of climb, and 20 m down", note: "Most of it in the second half"))
@@ -530,17 +555,17 @@ final class RouteLineTests: XCTestCase {
         XCTAssertEqual(round.reading(nil, .init(metres: 8896, climb: 61), down: 61).when, "of climb, 7 m to the kilometre")
         // Its own heights where the site gave no climb; and a flat one has none.
         XCTAssertEqual(way.reading(nil, .init(metres: 4448)).figure, "60 m")
-        XCTAssertNil(RouteWay(north((0...40).map { _ in 10 })).reading(nil, .init(metres: 4448)).note)
+        XCTAssertNil(RouteWay(flat(40, at: 10)).reading(nil, .init(metres: 4448)).note)
     }
 
     func testRoundAndBackOrOneWay() {
         XCTAssertEqual(RouteWay(north([1, 2, 3, 2, 1]) + [(lat: 54.0002, lng: -1.5, ele: 1)]).shape, "Round and back to where it starts")
-        XCTAssertEqual(RouteWay(north((0...20).map { _ in 1 })).shape, "One way, finishing 2.2 km from where it starts")
+        XCTAssertEqual(RouteWay(flat(20, at: 1)).shape, "One way, finishing 2.2 km from where it starts")
         XCTAssertNil(RouteWay([]).shape)
     }
 
     func testWhereAPlaceIsAlongIt() throws {
-        let way = RouteWay(north((0...20).map { _ in 1 }))
+        let way = RouteWay(flat(20, at: 1))
         XCTAssertEqual(try XCTUnwrap(way.along(lat: 54.0101, lng: -1.5005)), 1.112, accuracy: 0.001)
         XCTAssertNil(way.along(lat: 54.01, lng: -1.52), "a kilometre off it is not on it")
     }
