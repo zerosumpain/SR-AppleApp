@@ -82,6 +82,19 @@ final class PlannedRouteStore: ObservableObject {
             state = detail == nil ? TrailLoad.from(error) : .loaded
         }
     }
+
+    /// Off the site, and off this phone with its map. False when the site did
+    /// not take it, and nothing is gone.
+    func delete(_ id: String) async -> Bool {
+        do {
+            try await client.call(RoutePath.route(id), method: "DELETE")
+            RouteCache.remove(id)
+            OfflineMaps.shared.delete(id)
+            return true
+        } catch {
+            return false
+        }
+    }
 }
 
 /// The plan form, and what came back from it.
@@ -133,6 +146,8 @@ final class RoutePlanner: ObservableObject {
 
     // What came back.
     @Published private(set) var suggestion: String?
+    /// The distance that was about, which the form may since have left.
+    @Published private(set) var suggestedKm: Double?
     @Published private(set) var reading: [String] = []
     @Published private(set) var plan: RoutePlan?
     @Published var chosen: Int = 1
@@ -161,18 +176,22 @@ final class RoutePlanner: ObservableObject {
             start = here
             startLabel = "Your location"
         } else if start == nil {
-            error = "Could not find where you are. Long-press the map to set a start."
+            error = "Could not find where you are. Tap the map to set a start."
         }
     }
 
     /// Health's suggested distance for this sport, from the last eight weeks.
     func suggest() async {
+        let asked = sport
         do {
-            let s: RouteSuggestion = try await client.send(RoutePath.suggest(sport: sport.rawValue))
+            let s: RouteSuggestion = try await client.send(RoutePath.suggest(sport: asked.rawValue))
+            // The form has gone on to another sport, and asked about that.
+            guard asked == sport else { return }
             distanceKm = max(0.5, (s.distanceM / 100).rounded() / 10)
+            suggestedKm = distanceKm
             suggestion = s.rationale.first
         } catch {
-            suggestion = nil
+            if asked == sport { suggestion = nil }
         }
     }
 
@@ -193,7 +212,14 @@ final class RoutePlanner: ObservableObject {
         do {
             let body = try JSONEncoder().encode(Body(text: text, focus: focus))
             let read: RouteInterpretation = try await client.send(RoutePath.interpret, method: "POST", body: body)
+            let before = sport
             apply(read)
+            // Another sport has another usual distance. One that was asked for
+            // in so many words stays as it was asked for.
+            if sport != before {
+                suggestion = nil
+                if read.parsed.targetKm == nil { await suggest() }
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -309,15 +335,19 @@ final class NearbyRoutesStore: ObservableObject {
 
     private let client = SiteClient.shared
 
+    /// The last one asked for is the one shown: an answer about walks must not
+    /// land on a page that has gone on to runs.
     func load(near point: CLLocationCoordinate2D, sport: RouteSport) async {
         state = .loading
         do {
             let page: DiscoveredPage = try await client.send(
                 RoutePath.nearby(lat: point.latitude, lng: point.longitude, sport: sport.rawValue), timeout: 45
             )
+            guard !Task.isCancelled else { return }
             rows = page.routes
             state = .loaded
         } catch {
+            guard !Task.isCancelled else { return }
             state = TrailLoad.from(error)
         }
     }

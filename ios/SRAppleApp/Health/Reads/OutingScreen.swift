@@ -500,12 +500,14 @@ struct OutingRing: View {
 /// the most, with the middle marked.
 struct OutingPlaceStop: View {
     let place: OutingRead.Place
-    @Environment(\.srPoster) private var poster
+    /// In place of what its key is drawn as.
+    var symbol: String? = nil
+    var hue: SR.Hue? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let hue = ReadMark.hue(place.key)
-        ReadPicture(symbol: ReadMark.symbol(place.key), hue: hue, title: place.title, detail: place.detail, figure: place.figure) {
+        let hue = self.hue ?? ReadMark.hue(place.key)
+        ReadPicture(symbol: symbol ?? ReadMark.symbol(place.key), hue: hue, title: place.title, detail: place.detail, figure: place.figure) {
             VStack(spacing: 3) {
                 OutingTrack(at: place.place, colour: hue.onPage)
                 Group {

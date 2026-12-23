@@ -55,7 +55,7 @@ final class ReadStore<Answer: Decodable & ReadDated>: ObservableObject {
     private func read(fresh: Bool) async {
         state = .loading
         do {
-            let answer: Answer = try await client.send(path + (fresh ? "?fresh=1" : ""))
+            let answer: Answer = try await client.send(path + (fresh ? "\(path.contains("?") ? "&" : "?")fresh=1" : ""))
             value = answer
             readAt = Date()
             ReadShelf.shared.answers[path] = answer

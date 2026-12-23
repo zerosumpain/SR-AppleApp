@@ -14,7 +14,7 @@ final class RouteTests: XCTestCase {
     func testTheSavedListDecodes() throws {
         let page: RoutesPage = try decode(SRDemoFixtures.routesList)
         XCTAssertEqual(page.routes.count, 2)
-        XCTAssertEqual(page.routes[0].summaryLine, "8.04 km · 96 m up · 1:42:00")
+        XCTAssertEqual(page.routes[0].measured, RouteLine.Route(sport: "walk", metres: 8040, climb: 96, seconds: 6120))
         XCTAssertNil(page.routes[1].score)
     }
 
@@ -22,6 +22,7 @@ final class RouteTests: XCTestCase {
         let d: PlannedRouteDetail = try decode(SRDemoFixtures.routeDetail(id: SRDemoFixtures.demoRouteId))
         XCTAssertEqual(d.route.count, 161)
         XCTAssertNotNil(d.route[0].ele)
+        XCTAssertEqual(d.summaryLine, "8.04 km · 96 m up · 1:42:00")
         XCTAssertEqual(d.waypoints.first?.name, "Water fountain")
     }
 

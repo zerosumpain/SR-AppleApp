@@ -1,24 +1,13 @@
-import SwiftUI
+import Foundation
 
-// MARK: - Colour, across Health
+// Which day an outing belongs to, and the seven that make the week.
 //
-// Every screen pushed from the Health tab speaks the same two colours, and says
-// the same thing with each. (The tab itself has no band: it is the line, like
-// every tab — `HealthLineViews.swift`.)
-//
-// - BROWN — the ink band — is the screen's headline. One band, at the top, on
-//   every screen: the week on Activities, form on Segments, your routes on
-//   Routes, the read on Insights, the outing, the stretch or the route on a
-//   detail. Everything under it is paper. A second band would be a second
-//   headline, and a tall one reads as intensity.
-// - ORANGE ON BROWN (`accentOnDark`) is the kicker and the ONE lit figure: the
-//   number the screen is about. Distance for a week, best time for a segment,
-//   how many are improving. If two figures are lit, neither is.
-// - ORANGE ON PAPER (`accent`) is what you can act on, or what is yours to
-//   celebrate: the glyph of a way in, the one primary button, a best effort, a
-//   live flag, the selected filter. Never body copy, never decoration.
-// - Olive stays "the right way" and red stays "tripped". Neither is orange's
-//   job, and orange is neither of theirs.
+// The pages pushed from the Health tab are drawn as the tab is: a sentence, a
+// picture the page's line leaves from, and that line down through the stops
+// (`Reads/ReadViews.swift`). Colour is whose a thing is, and says so wherever it
+// turns up: a run is a run's colour on every page, sleep is sleep's. The accent
+// is what there is to do next, once a page. Green is the right way and red is
+// wrong, and neither is ever only decoration.
 
 // MARK: - Days
 
@@ -103,48 +92,5 @@ struct ActivityWeekDay: Identifiable, Hashable {
                 today: back == 0
             )
         }
-    }
-}
-
-// MARK: - Routes, on ink
-
-/// The Routes screen's headline: what you have saved, what works with no
-/// signal, and the one thing to do here — plan another. That button is the
-/// screen's one orange action.
-struct RoutesBand: View {
-    let saved: [PlannedRouteSummary]
-    let loaded: Bool
-    let offline: Int
-    let waiting: Int
-    @EnvironmentObject private var router: Router
-
-    var body: some View {
-        SRInkBand(kicker: "Routes", meta: meta, inset: 0) {
-            SRInkCellGrid(figures: figures)
-            Button {
-                SRHaptic.tap()
-                router.health.append(HealthRoute.planRoute)
-            } label: {
-                Label("Plan a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(SR.Text.bodyMedium(16))
-                    .frame(maxWidth: .infinity, minHeight: 30)
-            }
-            .srButton(.prominent)
-            .accessibilityIdentifier("routes-plan")
-        }
-    }
-
-    private var meta: String? {
-        waiting > 0 ? (waiting == 1 ? "1 walk waiting to upload" : "\(waiting) walks waiting to upload") : nil
-    }
-
-    private var figures: [SRInkFigure] {
-        let longest = saved.map(\.distanceM).max()
-        return [
-            SRInkFigure(label: "Saved", value: loaded ? "\(saved.count)" : "—", lit: true),
-            SRInkFigure(label: "Offline", value: "\(offline)"),
-            SRInkFigure(label: "Longest", value: longest.map { TrailFormat.km($0) } ?? "—", unit: longest == nil ? nil : "km"),
-            SRInkFigure(label: "Published", value: "\(saved.filter { $0.source == "imported" }.count)"),
-        ]
     }
 }
