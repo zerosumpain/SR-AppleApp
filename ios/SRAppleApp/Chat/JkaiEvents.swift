@@ -55,6 +55,15 @@ enum JkaiEvent: Equatable {
         return parse(json)
     }
 
+    /// Whether something may have started or stopped waiting on the owner.
+    var movesWaiting: Bool {
+        switch self {
+        case .gate: return true
+        case .turn(_, _, let status): return status != "running"
+        case .connected, .desk, .message: return false
+        }
+    }
+
     var conversationId: String? {
         switch self {
         case .connected: return nil

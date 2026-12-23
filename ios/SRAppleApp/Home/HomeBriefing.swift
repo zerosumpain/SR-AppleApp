@@ -6,7 +6,7 @@ struct HomeInsight: Equatable, Identifiable {
     /// Where the line came from, and so where a tap on it goes.
     enum Source: String, CaseIterable {
         case watch, diary, trip, moves, mentions, weather, tasks, readiness, sleep, vitals, rings, turn, steps, lead,
-             flows, games, messages, rewards, daydream, news, calm
+             flows, games, messages, rewards, daydream, news, waiting, calm
     }
 
     enum Tone: Equatable { case good, warn, bad, plain }
@@ -63,6 +63,8 @@ enum HomeBriefing {
         var diary: [Diary] = []
         var trip: Trip?
         var failingFlows: [String] = []
+        /// What is held up until the owner answers it.
+        var waiting: Waiting?
         var toDecide = 0
         var decideTitle: String?
         var newsUnseen = 0
@@ -170,6 +172,22 @@ enum HomeBriefing {
         var who: String? = nil
     }
 
+    /// Everything jkai is holding for and everything that has stopped until
+    /// the owner looks, as one thing (`WaitingWords.summary`).
+    struct Waiting: Equatable {
+        /// "Send this email?", "3 things need you".
+        let title: String
+        let detail: String
+        /// jkai has stopped mid-turn, rather than something having given up.
+        let holding: Bool
+        let count: Int
+        /// A workflow that failed is among them, so nobody has to say so again.
+        var flows = false
+
+        /// Nil for one, which its title is.
+        var figure: String? { count > 1 ? "\(count)" : nil }
+    }
+
     struct Trip: Equatable {
         let place: String
         /// Days until it starts; nil while it runs.
@@ -234,7 +252,7 @@ enum HomeBriefing {
             // says nothing more when it is the same night.
             vital?.figureKey == "sleep" ? nil : sleep(facts),
             vital, rings(facts), turn(facts), steps(facts), lead(facts), flows(facts), games(facts), messages(facts),
-            rewards(facts), daydream(facts), news(facts),
+            rewards(facts), daydream(facts), news(facts), waiting(facts),
         ]
         let order = HomeInsight.Source.allCases
         let ranked = candidates.compactMap { $0 }.sorted { a, b in
@@ -247,6 +265,16 @@ enum HomeBriefing {
         }
         return Array(ranked.prefix(limit))
     }
+
+    static func waiting(_ f: Facts) -> HomeInsight? {
+        guard let w = f.waiting else { return nil }
+        return HomeInsight(source: .waiting, figure: nil, text: w.title, detail: w.detail, tone: w.holding ? .bad : .plain,
+                           weight: waitingWeight(w))
+    }
+
+    /// jkai holding for an answer is somebody standing at the door: over a late
+    /// task, under a family alert. Something that gave up has waited already.
+    static func waitingWeight(_ w: Waiting) -> Double { w.holding ? 94 : 61 }
 
     // MARK: - The family
 

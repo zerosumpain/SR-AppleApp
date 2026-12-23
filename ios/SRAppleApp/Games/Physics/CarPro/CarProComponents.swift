@@ -521,7 +521,7 @@ struct CarProTrackCard: View {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(SR.Text.title(20))
-                                .foregroundStyle(Color.white, SR.accent)
+                                .foregroundStyle(SR.paper, SR.accent)
                                 .padding(6)
                         }
                     }

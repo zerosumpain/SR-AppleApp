@@ -190,7 +190,8 @@ enum HomeTileKind: String, CaseIterable, Identifiable, Codable {
         case .messages, .mentions: return .messages
         case .daydream: return .daydream
         case .news: return .news
-        case .calm: return nil
+        // Something is held up until he answers it: not one to switch off.
+        case .waiting, .calm: return nil
         }
     }
 

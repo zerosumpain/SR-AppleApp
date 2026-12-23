@@ -100,6 +100,9 @@ final class JkaiLive: ObservableObject {
         if open[store.conversationId]?.store === store { open[store.conversationId] = nil }
     }
 
+    /// Whether this thread is the one on screen.
+    func isOpen(_ conversationId: String) -> Bool { open[conversationId]?.store != nil }
+
     // MARK: - The connection
 
     func setForeground(_ active: Bool) {
@@ -182,6 +185,9 @@ final class JkaiLive: ObservableObject {
     }
 
     private func apply(_ event: JkaiEvent) {
+        // What is waiting on the owner has just changed: a turn stopped for an
+        // answer, was given one, or ended without it.
+        if event.movesWaiting { WaitingStore.shared.stir() }
         let showing = Set(open.compactMap { $0.value.store == nil ? nil : $0.key })
         for action in JkaiEventAction.route(event, open: showing) {
             switch action {

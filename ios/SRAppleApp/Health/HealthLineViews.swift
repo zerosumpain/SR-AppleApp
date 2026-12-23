@@ -19,6 +19,7 @@ struct HealthRingsHead: View {
     var updated: String? = nil
     @EnvironmentObject private var router: Router
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.srPoster) private var poster
 
     /// Nothing to put in the middle and nothing round it.
     static func empty(_ readiness: HomeBriefing.Readiness?, _ rings: ActivityRingsStore.Rings?) -> Bool {
@@ -37,6 +38,7 @@ struct HealthRingsHead: View {
             HealthRings(middle: middle, under: under, rings: rings)
                 .frame(width: 176, height: 176)
                 .srLineStart(.bottom)
+                .srLampHere()
             if !large { figures }
         }
         .padding(.horizontal, SRLine.trailing)
@@ -60,7 +62,7 @@ struct HealthRingsHead: View {
     private var figures: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array((rings?.all ?? []).enumerated()), id: \.offset) { index, ring in
-                if let ring { row(ring, tint: SRGoalRings.tints[index]) }
+                if let ring { row(ring, tint: SRGoalRings.tints(on: poster)[index]) }
             }
             if rings?.isEmpty != false {
                 Text("No rings from this iPhone yet")
@@ -124,15 +126,17 @@ struct HealthRings: View {
     let middle: String
     let under: String
     let rings: ActivityRingsStore.Rings?
+    @Environment(\.srPoster) private var poster
 
     var body: some View {
+        let tints = SRGoalRings.tints(on: poster)
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             let line = side * 0.082, step = side * 0.1
             let all = rings?.all ?? [nil, nil, nil]
             ZStack {
                 ForEach(0..<3, id: \.self) { index in
-                    ring(all[index], tint: SRGoalRings.tints[index], width: line)
+                    ring(all[index], tint: tints[index], width: line)
                         .padding(CGFloat(index) * step + line / 2)
                 }
                 VStack(spacing: -2) {
@@ -193,7 +197,7 @@ struct HealthHeartStop: View {
     let failed: Bool
 
     var body: some View {
-        SRLineRow(mark: .symbol("waveform.path.ecg", .health), tint: SR.Hue.health.base, alignment: .top) {
+        SRLineRow(mark: .symbol("waveform.path.ecg", .health), tint: SR.Hue.health.onPage, alignment: .top) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 13) {
                     SRStopWords(title: "Heart rate", detail: range)
@@ -275,7 +279,7 @@ struct HealthDoorStop: View {
 
     var body: some View {
         SRStopRow(stop: SRStop(mark: .symbol(symbol, hue), title: door.title, detail: door.detail, figure: door.figure,
-                               figureColour: door.tone.colour, detailLines: 2, tint: hue.base))
+                               figureColour: door.tone.colour, detailLines: 2, tint: hue.onPage))
     }
 
     private var symbol: String {

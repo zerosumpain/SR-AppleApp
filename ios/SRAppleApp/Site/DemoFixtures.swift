@@ -113,6 +113,16 @@ enum SRDemo {
         #endif
     }
 
+    /// `-SRDemoKeys` as well: Apple has turned down the calendar password, so
+    /// the showcase can photograph a connection put right in the private form.
+    static var isKeysShot: Bool {
+        #if DEBUG
+        return isShowcase && ProcessInfo.processInfo.arguments.contains("-SRDemoKeys")
+        #else
+        return false
+        #endif
+    }
+
     /// What demo mode may use: everything, as the owner, unless a member.
     static var access: AppAccess {
         isMember ? AppAccess(family: true, games: true) : .everything
@@ -267,6 +277,13 @@ enum SRDemoFixtures {
             // A canned turn: the message and its reply are remembered for this
             // demo session, and the stream below plays the reply back.
             return SRDemoSession.shared.startTurn(body: body, clock: clock)
+        case ("PATCH", "api/workflows/orchestrator/chat"):
+            // The yes or no to a card: the rest of the turn plays back. One on
+            // the list of what is waiting has no thread to play it in.
+            return SRDemoSession.shared.answerCard(jobId: query["jobId"] ?? "", body: body, clock: clock)
+                ?? WaitingDemo.shared.acknowledge(jobId: query["jobId"] ?? "")
+        case ("POST", "api/native/keys"):
+            return SRDemoSession.shared.answerKey(body: body, clock: clock)
         case ("GET", "api/workflows/orchestrator/chat/stream"):
             return SRDemoSession.shared.stream(jobId: query["jobId"] ?? "")
         case ("DELETE", "api/native/account"):
@@ -365,6 +382,10 @@ enum SRDemoFixtures {
         // Trips — `Trips/TripDemoFixtures.swift`.
         if joined == "api/native/trips" || joined.hasPrefix("api/native/trips/") {
             return tripsRoute(method: method, parts: parts, body: body, clock: clock)
+        }
+        // What is waiting on the owner — `Waiting/WaitingDemoFixtures.swift`.
+        if joined == "api/native/waiting" || joined.hasPrefix("api/native/waiting/") {
+            return waitingRoute(method: method, parts: parts, query: query, body: body, clock: clock)
         }
         // Workflows — `FlowDemoFixtures.swift`.
         if joined == "api/native/workflows" || joined.hasPrefix("api/native/workflows/") {

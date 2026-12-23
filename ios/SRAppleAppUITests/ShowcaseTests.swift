@@ -176,20 +176,138 @@ final class ShowcaseTests: XCTestCase {
         return true
     }
 
-    /// Colours: the sheet, then Home redrawn in Sunset.
-    @MainActor func testShowcaseColours() {
-        let app = launch()
+    /// Colours: the sheet over Home, the looks in the other mode, a look
+    /// picked, and the rows under them.
+    @MainActor func testShowcaseColours() { colours("dark") }
+    @MainActor func testShowcaseColoursLight() { colours("light") }
+
+    @MainActor private func colours(_ mode: String) {
+        let app = launch(["-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", mode])
         guard openHomeSettings(app) else { return }
         byId(app, "settings-home-colours").tap()
-        settle(app, on: byId(app, "colours-preset-sunset"))
-        attach(app, "Showcase — Colours")
-        byId(app, "colours-preset-sunset").tap()
+        settle(app, on: byId(app, "colours-preset-posters"), seconds: 2)
+        attach(app, "Showcase — Colours, \(mode)")
+        byId(app, "colours-mode").tap()
+        settle(app)
+        attach(app, "Showcase — Colours, \(mode), the other mode")
+        byId(app, "colours-mode").tap()
+        byId(app, "colours-preset-posters").tap()
         settle(app, seconds: 2)
-        attach(app, "Showcase — Colours, Sunset")
+        attach(app, "Showcase — Colours, \(mode), Posters picked")
+        for index in 1...2 {
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — Colours, \(mode), scrolled \(index)")
+        }
         byId(app, "colours-done").tap()
         soft(app.openTab("Home"), "no way Home")
-        settle(app, on: byId(app, "today-hero"), seconds: 2)
-        attach(app, "Showcase — Home in Sunset")
+        settle(app, on: byId(app, "home-sentence"), seconds: 2)
+        attach(app, "Showcase — Colours, \(mode), Home in Posters")
+    }
+
+    // MARK: - Looks
+
+    /// One look: Home and a screen on, then `pages` the same way.
+    @MainActor private func photograph(_ look: String, _ mode: String, pages: [String] = [], scrolls: Int = 1, extra: [String] = [], as name: String? = nil) {
+        let app = launch(["-SRPalette", look, "-SRDemoClock", "10:40", "-SRStoreShots", "-sr.appearance", mode] + extra)
+        let name = name ?? "\(look.prefix(1).uppercased())\(look.dropFirst())"
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        settle(app, on: byId(app, "home-sentence"), seconds: 2.5)
+        attach(app, "Showcase — \(name), Home, \(mode)")
+        for index in 0..<scrolls {
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(name), Home, \(mode), scrolled \(index + 1)")
+        }
+        for page in pages {
+            openTab(app, page)
+            settle(app, on: byId(app, "\(page.lowercased())-sentence"), seconds: 2)
+            attach(app, "Showcase — \(name), \(page), \(mode)")
+            for index in 0..<(page == "Games" ? scrolls + 1 : scrolls) {
+                app.swipeUp()
+                settle(app)
+                attach(app, "Showcase — \(name), \(page), \(mode), scrolled \(index + 1)")
+            }
+        }
+    }
+
+    /// The website's front page: every main page of it, both ways.
+    @MainActor func testShowcaseLookPosters() { photograph("posters", "dark", pages: ["Chat", "Health", "Family", "Games", "More"], scrolls: 2) }
+    @MainActor func testShowcaseLookPostersLight() { photograph("posters", "light", pages: ["Chat", "Health", "Family", "Games", "More"], scrolls: 2) }
+
+    /// Posters with an accessibility size of text: the posters still meet, and
+    /// the line still turns where they do.
+    @MainActor func testShowcaseLookPostersLargeText() {
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        photograph("posters", "dark", pages: ["Family", "Health"], extra: large, as: "Posters, accessibility text")
+    }
+
+    @MainActor func testShowcaseLookEmber() { for mode in ["dark", "light"] { photograph("ember", mode, pages: ["Family"]) } }
+    @MainActor func testShowcaseLookAurora() { for mode in ["dark", "light"] { photograph("aurora", mode, pages: ["Health"]) } }
+    @MainActor func testShowcaseLookSignal() { for mode in ["dark", "light"] { photograph("signal", mode, pages: ["Chat", "Games"]) } }
+
+    /// Daylight at dusk, then Home at the other three parts of the day.
+    @MainActor func testShowcaseLookDaylight() { for mode in ["dark", "light"] { photograph("daylight", mode, pages: ["Family", "Games", "Chat"]) } }
+    @MainActor func testShowcaseLookDaylightHours() {
+        for phase in ["morning", "midday", "night"] {
+            for mode in ["dark", "light"] { photograph("daylight", mode, scrolls: 0, extra: ["-SRPhase", phase], as: "Daylight, \(phase)") }
+        }
+    }
+
+    /// What a main page opens stands on the look's own plain page: a thread,
+    /// Settings, and the widgets in its fixed colours.
+    @MainActor func testShowcaseLookPushed() {
+        for look in ["posters", "daylight", "signal"] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", "dark"])
+            openTab(app, "Chat")
+            let first = thread(app, "demo-thread-training")
+            if scroll(app, to: first) {
+                first.tap()
+                settle(app, seconds: 2)
+                attach(app, "Showcase — \(look), a thread")
+                openTab(app, "Home")
+            } else {
+                soft(false, "no thread to open")
+            }
+            guard app.openSettings() else { soft(false, "no way into Settings"); continue }
+            settle(app, seconds: 2)
+            attach(app, "Showcase — \(look), Settings")
+            let widgets = byId(app, "settings-widget-previews")
+            guard scroll(app, to: widgets) else { soft(false, "no widget previews row"); continue }
+            widgets.tap()
+            settle(app, on: byId(app, "widget-gallery"), seconds: 2)
+            attach(app, "Showcase — \(look), widgets")
+        }
+    }
+
+    /// A member has the looks too, on the pages a member has.
+    @MainActor func testShowcaseLookMember() {
+        photograph("posters", "light", pages: ["Family"], extra: ["-SRDemoMember"], as: "A member in Posters")
+        photograph("daylight", "dark", pages: ["Family"], extra: ["-SRDemoMember"], as: "A member in Daylight")
+    }
+
+    /// Four of the fourteen palettes there were before: one light to a page,
+    /// and marks that can be read on it.
+    @MainActor func testShowcaseLookPalettes() {
+        for palette in ["prism", "meadow"] { for mode in ["dark", "light"] { photograph(palette, mode) } }
+        for palette in ["candy", "graphite"] { photograph(palette, "dark") }
+    }
+
+    /// A button filled with Signal's lime and with Posters' apricot: the words
+    /// on it are the page's dark, not white.
+    @MainActor func testShowcaseLookButtons() {
+        for look in ["signal", "posters"] {
+            let app = launch(["-SRPalette", look, "-sr.appearance", "dark"])
+            openTab(app, "Games")
+            let tapDuel = byId(app, "games-new")
+            guard scroll(app, to: tapDuel) else { soft(false, "no Tap Duel on a shelf"); continue }
+            tapDuel.tap()
+            settle(app, seconds: 2)
+            attach(app, "Showcase — \(look), a new game")
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — \(look), a new game, scrolled")
+        }
     }
 
     /// A member's Home: their own sentence, the family and the day.
@@ -228,26 +346,23 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — More")
     }
 
-    /// Wildmind from More: the valley drawn natively, its readings, and a
-    /// person's pinned card.
+    /// Wildmind from More: the two of them, what they have left and the ways
+    /// further in; then the map, and a person's pinned card on it.
     @MainActor func testShowcaseWildmind() {
         let app = launch()
-        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
-        openTab(app, "More")
-        settle(app, on: byId(app, "more-screen"))
-        let tile = byId(app, "more-wildmind")
-        guard scroll(app, to: tile) else { return soft(false, "no Wildmind card in More") }
-        tile.tap()
-        settle(app, on: byId(app, "wildmind-screen"), seconds: 3)
-        soft(byId(app, "wildmind-map").waitForExistence(timeout: 10), "no map on the Wildmind page")
+        guard openWildmind(app) else { return }
+        soft(byId(app, "wildmind-sentence").waitForExistence(timeout: 10), "no sentence on the Wildmind page")
+        settle(app, seconds: 2)
         attach(app, "Showcase — Wildmind")
 
-        let readings = byId(app, "wildmind-readings")
-        soft(scroll(app, to: readings), "no readings under the map")
+        let link = byId(app, "wildmind-open-map")
+        guard scroll(app, to: link) else { return soft(false, "no way to the map on the Wildmind page") }
         settle(app)
-        attach(app, "Showcase — Wildmind, readings")
+        attach(app, "Showcase — Wildmind, further in")
+        link.tap()
+        settle(app, on: byId(app, "wildmind-map"), seconds: 3)
+        attach(app, "Showcase — Wildmind map")
 
-        // Back up to the map, and tap JKai.
         let jkai = byId(app, "wildmind-person-main")
         guard scroll(app, to: jkai) else { return soft(false, "no JKai on the map") }
         jkai.tap()
@@ -255,7 +370,46 @@ final class ShowcaseTests: XCTestCase {
         soft(card.waitForExistence(timeout: 5), "tapping JKai pinned no card")
         if card.exists && !card.isHittable { app.swipeUp() }
         settle(app)
-        attach(app, "Showcase — Wildmind, JKai")
+        attach(app, "Showcase — Wildmind map, JKai")
+    }
+
+    /// Stats, a part at a time from the strip that jumps to each.
+    @MainActor func testShowcaseWildmindStats() {
+        let app = launch()
+        guard openWildmind(app) else { return }
+        let link = byId(app, "wildmind-open-stats")
+        guard scroll(app, to: link) else { return soft(false, "no Stats link on the Wildmind page") }
+        link.tap()
+        settle(app, on: byId(app, "wildmind-stats-sentence"), seconds: 2)
+        attach(app, "Showcase — Wildmind stats")
+        for part in ["now", "stores", "today", "trends", "totals", "lives"] {
+            guard jump(app, to: part) else { continue }
+            attach(app, "Showcase — Wildmind stats, \(part)")
+        }
+        // Another trend, over the whole life.
+        guard jump(app, to: "trends") else { return }
+        let whole = app.segmentedControls.buttons["This whole life"]
+        if whole.waitForExistence(timeout: 5) { whole.tap() } else { soft(false, "no whole life on Trends") }
+        let food = byId(app, "wildmind-trend-food")
+        if scroll(app, to: food, swipes: 3) { food.tap() } else { soft(false, "no food trend") }
+        settle(app)
+        attach(app, "Showcase — Wildmind stats, one trend over the whole life")
+    }
+
+    /// One part of Stats, from its strip.
+    @MainActor private func jump(_ app: XCUIApplication, to part: String) -> Bool {
+        let chip = byId(app, "wildmind-stats-strip-\(part)")
+        let strip = byId(app, "wildmind-stats-strip")
+        // The strip runs off the side of the page.
+        if chip.exists, !chip.isHittable, strip.exists { strip.swipeLeft() }
+        if chip.exists, !chip.isHittable, strip.exists { strip.swipeRight() }
+        guard chip.exists, chip.isHittable else {
+            soft(false, "no \(part) on the Stats strip")
+            return false
+        }
+        chip.tap()
+        settle(app)
+        return true
     }
 
     /// Talk, from "Whisper to JKai": the thread with the composer up, then a
@@ -329,29 +483,129 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    /// Inventions: the list with the refused ideas, then one opened.
+    /// Inventions: the newest, the problems with what answers each, the refused
+    /// ideas, one problem whole, and a search.
     @MainActor func testShowcaseWildmindInventions() {
         let app = launch()
         guard openWildmind(app) else { return }
         let link = byId(app, "wildmind-open-inventions")
         guard scroll(app, to: link) else { return soft(false, "no Inventions link on the Wildmind page") }
         link.tap()
-        let basket = byId(app, "wildmind-invention-reed_basket")
-        settle(app, on: basket, seconds: 2)
+        settle(app, on: byId(app, "wildmind-newest"), seconds: 3)
         attach(app, "Showcase — Wildmind inventions")
-
+        for screen in 2...4 {
+            pageDown(app)
+            attach(app, "Showcase — Wildmind inventions, \(screen)")
+        }
         let refused = byId(app, "wildmind-inventions-refused")
-        if scroll(app, to: refused) {
+        soft(scroll(app, to: refused), "no refused ideas on Inventions")
+        settle(app)
+        attach(app, "Showcase — Wildmind inventions, refused ideas")
+
+        let cooking = byId(app, "wildmind-needs-cooking")
+        let strip = byId(app, "wildmind-needs")
+        if cooking.exists, !cooking.isHittable { strip.swipeLeft() }
+        if cooking.exists, cooking.isHittable {
+            cooking.tap()
             settle(app)
-            attach(app, "Showcase — Wildmind inventions, refused ideas")
+            attach(app, "Showcase — Wildmind inventions, one problem")
         } else {
-            soft(false, "no refused ideas on Inventions")
+            soft(false, "no Cooking on the strip of problems")
         }
 
-        guard scroll(app, to: basket) else { return soft(false, "no Reed basket to open") }
-        basket.tap()
-        settle(app, on: byId(app, "wildmind-invention-screen"), seconds: 2)
-        attach(app, "Showcase — Wildmind invention, Reed basket")
+        let field = app.searchFields.firstMatch
+        if !field.exists { app.swipeDown() }
+        if field.waitForExistence(timeout: 5) {
+            field.tap()
+            field.typeText("clay")
+            settle(app)
+            attach(app, "Showcase — Wildmind inventions, a search")
+        } else {
+            soft(false, "no search on Inventions")
+        }
+    }
+
+    /// One invention explained, top to bottom, opened by the link its alert
+    /// carries; then the hook it is made from.
+    @MainActor func testShowcaseWildmindInvention() {
+        let app = launch()
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        open(app, "invention?id=many_hook_set_line")
+        settle(app, on: byId(app, "wildmind-invention-sentence"), seconds: 3)
+        attach(app, "Showcase — Wildmind invention")
+        for screen in 2...6 {
+            pageDown(app)
+            attach(app, "Showcase — Wildmind invention, \(screen)")
+        }
+        let hook = byId(app, "wildmind-relative-bone_hook_hand_line")
+        guard scroll(app, to: hook) else { return soft(false, "nothing it came from to open") }
+        hook.tap()
+        settle(app, seconds: 3)
+        attach(app, "Showcase — Wildmind invention, what it came from")
+    }
+
+    /// The same four pages in the light, and at a size the words need room for.
+    @MainActor func testShowcaseWildmindLight() {
+        fourPages(launch(["-sr.appearance", "light"]), "light")
+    }
+
+    @MainActor func testShowcaseWildmindLargeText() {
+        fourPages(launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]), "large text")
+    }
+
+    @MainActor private func fourPages(_ app: XCUIApplication, _ look: String) {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        for (name, path, landmark, screens) in [
+            ("page", "", "wildmind-sentence", 2), ("stats", "stats", "wildmind-stats-sentence", 5),
+            ("inventions", "inventions", "wildmind-inventions-sentence", 2),
+            ("invention", "invention?id=many_hook_set_line", "wildmind-invention-sentence", 5),
+        ] {
+            open(app, path)
+            settle(app, on: byId(app, landmark), seconds: 3)
+            attach(app, "Showcase — Wildmind \(look), \(name)")
+            guard screens > 1 else { continue }
+            for screen in 2...screens {
+                pageDown(app)
+                attach(app, "Showcase — Wildmind \(look), \(name) \(screen)")
+            }
+        }
+    }
+
+    /// The other valleys the demo can be: JKai just gone, the next life two
+    /// days old, and one from before Stats, where every page still has
+    /// something on it.
+    @MainActor func testShowcaseWildmindOtherDays() {
+        for scene in ["died", "next", "older"] {
+            let app = launch(["-SRDemoWildmind", scene])
+            soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+            open(app, "")
+            settle(app, on: byId(app, "wildmind-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene)")
+            open(app, "stats")
+            settle(app, on: byId(app, "wildmind-stats-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), stats")
+            open(app, "inventions")
+            settle(app, seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), inventions")
+            guard scene == "older" else { continue }
+            open(app, "invention?id=reed_basket")
+            settle(app, on: byId(app, "wildmind-invention-sentence"), seconds: 3)
+            attach(app, "Showcase — Wildmind \(scene), invention")
+        }
+    }
+
+    /// A page of Wildmind's by its link, as a tapped alert opens it.
+    @MainActor private func open(_ app: XCUIApplication, _ path: String) {
+        app.open(URL(string: "sr://wildmind/\(path)")!)
+    }
+
+    /// Two thirds of a screen further down, and stopped: a flick runs on past
+    /// what the next picture should start with.
+    @MainActor private func pageDown(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.80))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.16))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.25)
+        settle(app, seconds: 1)
     }
 
     // MARK: - Family
@@ -694,6 +948,224 @@ final class ShowcaseTests: XCTestCase {
         app.swipeUp()
         settle(app)
         attach(app, "Showcase — Chat thread, scrolled")
+    }
+
+    /// jkai asks before it sends an email: the card, one value opened in full,
+    /// and the turn carrying on after a yes.
+    @MainActor func testShowcaseChatApproval() {
+        let app = launch()
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("Send Robin an email about Saturday")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "approval-approve"))
+        attach(app, "Showcase — Chat approval")
+
+        app.buttons["approval-approve"].tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Robin has it")).firstMatch)
+        attach(app, "Showcase — Chat approval, answered")
+    }
+
+    /// A build asked for in the chat: the whole brief and its price, from the
+    /// top, then the buttons at its foot.
+    @MainActor func testShowcaseChatBuild() {
+        let app = launch()
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("Build me a page for tide times")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "approval-card"))
+        attach(app, "Showcase — Chat, a build to approve")
+        let approve = byId(app, "approval-approve")
+        guard scroll(app, to: approve) else { return soft(false, "no way to approve the build") }
+        attach(app, "Showcase — Chat, a build to approve, its foot")
+        approve.tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "there's a preview")).firstMatch)
+        attach(app, "Showcase — Chat, a build started")
+    }
+
+    // MARK: - Waiting on you
+
+    /// From Home's stop: the approval it opens on, approved, then the rest of
+    /// the line with a build's question open.
+    @MainActor func testShowcaseWaiting() {
+        let app = launch()
+        let stop = byId(app, "home-stop-waiting")
+        settle(app, on: stop)
+        attach(app, "Showcase — Home, something waiting")
+        guard stop.exists else { return soft(false, "nothing waiting on Home") }
+        stop.tap()
+        settle(app, on: byId(app, "approval-approve"))
+        attach(app, "Showcase — Waiting on you")
+
+        app.buttons["approval-approve"].firstMatch.tap()
+        settle(app, on: app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "jkai is carrying on")).firstMatch)
+        attach(app, "Showcase — Waiting on you, answered")
+
+        let build = byId(app, "waiting-build:demo-heating")
+        guard scroll(app, to: build) else { return soft(false, "no build on the list") }
+        build.tap()
+        settle(app, on: byId(app, "waiting-text"))
+        app.swipeUp()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, a build")
+    }
+
+    /// The foot of the page: a fix, a note, and an idea with its plan written.
+    @MainActor func testShowcaseWaitingIdeas() {
+        let app = launch()
+        guard app.openHub() else { return soft(false, "no hub") }
+        settle(app, on: byId(app, "more-screen"))
+        attach(app, "Showcase — More, something waiting")
+        let door = byId(app, "more-waiting")
+        guard scroll(app, to: door) else { return soft(false, "no door to it on More") }
+        door.tap()
+        settle(app, on: byId(app, "waiting-screen"))
+        let fix = byId(app, "waiting-fix:demo-morning-brief")
+        guard scroll(app, to: fix) else { return soft(false, "no fix on the list") }
+        fix.tap()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, whenever")
+
+        let idea = byId(app, "waiting-idea:bin-day")
+        guard scroll(app, to: idea) else { return soft(false, "no idea on the list") }
+        idea.tap()
+        let plan = app.buttons["waiting-answer-brief"].firstMatch
+        guard scroll(app, to: plan) else { return soft(false, "no plan to ask for") }
+        plan.tap()
+        settle(app, on: byId(app, "waiting-answer-accept"))
+        attach(app, "Showcase — Waiting on you, an idea with its plan")
+    }
+
+    /// The same page in the looks that change the most, and by day: what is
+    /// asked and both answers have to read in every one of them.
+    @MainActor func testShowcaseWaitingLooks() {
+        for (look, mode) in [("daylight", "light"), ("posters", "dark"), ("posters", "light"), ("signal", "dark"), ("aurora", "light")] {
+            let app = launch(["-SRPalette", look, "-sr.appearance", mode])
+            let stop = byId(app, "home-stop-waiting")
+            settle(app, on: stop)
+            guard stop.exists else { soft(false, "nothing waiting on Home"); continue }
+            stop.tap()
+            settle(app, on: byId(app, "approval-approve"))
+            attach(app, "Showcase — Waiting in \(look), \(mode)")
+            let build = byId(app, "waiting-build:demo-heating")
+            guard scroll(app, to: build) else { soft(false, "no build on the list"); continue }
+            build.tap()
+            settle(app, on: byId(app, "waiting-text"))
+            attach(app, "Showcase — Waiting in \(look), \(mode), a build")
+        }
+    }
+
+    /// A dropped calendar on the list, put right in the private form.
+    @MainActor func testShowcaseWaitingKey() {
+        let app = launch(["-SRDemoKeys", "-sr.appearance", "light"])
+        let stop = byId(app, "home-stop-waiting")
+        settle(app, on: stop)
+        guard stop.exists else { return soft(false, "nothing waiting on Home") }
+        stop.tap()
+        settle(app, on: byId(app, "approval-approve"))
+        let calendar = byId(app, "waiting-link:integration:apple-calendar:3")
+        guard scroll(app, to: calendar) else { return soft(false, "no calendar on the list") }
+        calendar.tap()
+        let enter = byId(app, "waiting-form")
+        settle(app, on: enter)
+        attach(app, "Showcase — Waiting on you, a password wanted")
+        guard scroll(app, to: enter) else { return soft(false, "no way to the form") }
+        enter.tap()
+        let password = app.secureTextFields["key-form-password"]
+        settle(app, on: password)
+        attach(app, "Showcase — Waiting on you, the private form")
+        guard password.exists else { return soft(false, "no box for the password") }
+        password.tap()
+        password.typeText("abcd-efgh-ijkl-mnop")
+        app.buttons["key-form-save"].tap()
+        settle(app, on: byId(app, "key-form-said"))
+        app.buttons["key-form-done"].tap()
+        settle(app)
+        attach(app, "Showcase — Waiting on you, the calendar back")
+    }
+
+    @MainActor func testShowcaseChatWaiting() {
+        let app = launch()
+        openTab(app, "Chat")
+        settle(app, on: byId(app, "chat-waiting"))
+        attach(app, "Showcase — Chat, something waiting")
+    }
+
+    // MARK: - Keys
+
+    /// jkai stops for a key, it is typed into the private form and the turn
+    /// carries on. Then a calendar password, put right from Settings.
+    @MainActor func testShowcaseKeyForm() {
+        let app = launch(["-SRDemoKeys"])
+        openTab(app, "Chat")
+        let first = thread(app, "demo-thread-training")
+        guard scroll(app, to: first) else { return soft(false, "no thread to open") }
+        first.tap()
+        let composer = byId(app, "chat-composer")
+        guard composer.waitForExistence(timeout: 15) else { return soft(false, "no composer") }
+        composer.tap()
+        composer.typeText("When is high tide on Saturday?")
+        app.buttons["chat-send"].tap()
+        settle(app, on: byId(app, "key-ask-open"))
+        attach(app, "Showcase — Key, jkai asks")
+
+        app.buttons["key-ask-open"].tap()
+        let key = app.secureTextFields["key-form-api_key"]
+        settle(app, on: key)
+        attach(app, "Showcase — Key, private form")
+        guard key.exists else { return soft(false, "no box for the key") }
+        soft(!app.buttons["key-form-save"].isEnabled, "Save is offered with nothing typed")
+        key.tap()
+        key.typeText("demo-key-0000")
+        settle(app)
+        attach(app, "Showcase — Key, typed")
+        app.buttons["key-form-save"].tap()
+        settle(app, on: byId(app, "key-form-said"))
+        attach(app, "Showcase — Key, saved")
+        app.buttons["key-form-done"].tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "10:42")).firstMatch
+        settle(app, on: answer)
+        soft(answer.exists, "the turn did not carry on")
+        soft(!byId(app, "key-ask-card").exists, "the card is still up")
+        attach(app, "Showcase — Key, jkai carries on")
+
+        // Larger text, straight to the connection.
+        let large = launch(["-SRDemoKeys", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        soft(large.openSettings(), "no way into Settings")
+        let connections = large.buttons["settings-connections"]
+        guard connections.waitForExistence(timeout: 10) else { return soft(false, "no Connections row in Settings") }
+        connections.tap()
+        let fix = large.buttons["connection-fix-integration:apple-calendar:3"]
+        settle(large, on: fix)
+        attach(large, "Showcase — Key, a dropped connection")
+        guard scroll(large, to: fix) else { return soft(false, "no Fix for the calendar") }
+        fix.tap()
+        let password = large.secureTextFields["key-form-password"]
+        settle(large, on: password)
+        attach(large, "Showcase — Key, calendar form")
+        guard scroll(large, to: password) else { return soft(false, "no box for the password") }
+        password.tap()
+        password.typeText("abcd-efgh-ijkl-mnop")
+        settle(large)
+        attach(large, "Showcase — Key, calendar typed")
+        large.buttons["key-form-save"].tap()
+        settle(large, on: byId(large, "key-form-said"))
+        attach(large, "Showcase — Key, calendar back")
+        large.buttons["key-form-done"].tap()
+        settle(large, on: byId(large, "connection-gmail:2"))
+        soft(!fix.exists, "the calendar is still listed")
+        attach(large, "Showcase — Key, one connection left")
     }
 
     // MARK: - News

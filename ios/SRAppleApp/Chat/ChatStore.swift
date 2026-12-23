@@ -180,6 +180,10 @@ final class ChatStore: ObservableObject {
     @Published private(set) var transcribing = false
     @Published private(set) var activity = TurnActivity()
     @Published private(set) var blocked: BlockedTurn?
+    /// Something jkai wants to do, waiting on a yes (`ApprovalCard`).
+    @Published private(set) var approval: ApprovalGate?
+    /// A key jkai needs, typed into a private form (`KeyForm`), never here.
+    @Published private(set) var keyAsk: KeyAsk?
     /// A plan or a question the phone CAN answer. See `ChatGates.swift`.
     @Published private(set) var plan: PlanGate?
     @Published private(set) var clarify: ClarifyGate?
@@ -419,6 +423,8 @@ final class ChatStore: ObservableObject {
         blocked = nil
         plan = nil
         clarify = nil
+        approval = nil
+        keyAsk = nil
         failedSend = nil
         message = nil
         activity = TurnActivity()
@@ -604,7 +610,7 @@ final class ChatStore: ObservableObject {
         let local = TurnRejoin.Local(
             busy: sending || streamTask != nil,
             jobId: jobId,
-            gateShown: plan != nil || clarify != nil || blocked != nil,
+            gateShown: plan != nil || clarify != nil || approval != nil || keyAsk != nil || blocked != nil,
             hint: activeTurns.entry(for: conversationId)?.jobId,
             elsewhere: elsewhere != nil
         )
@@ -632,6 +638,8 @@ final class ChatStore: ObservableObject {
             // interrupted turn's partial reply included, as a row of its own.
             plan = nil
             clarify = nil
+            approval = nil
+            keyAsk = nil
             blocked = nil
             if let job = jobId ?? local.hint { activeTurns.clear(conversationId, jobId: job) }
             jobId = nil
@@ -684,6 +692,8 @@ final class ChatStore: ObservableObject {
     private func attach(_ job: String, gate: ActiveTurnProbe.OpenGate?, turn: ActiveTurnProbe.Turn?, partialText: String) {
         plan = nil
         clarify = nil
+        approval = nil
+        keyAsk = nil
         blocked = nil
         message = nil
         failedSend = nil
@@ -735,6 +745,8 @@ final class ChatStore: ObservableObject {
             gateOnStream = false
             plan = nil
             clarify = nil
+            approval = nil
+            keyAsk = nil
             blocked = nil
             jobId = nil
         }
@@ -973,9 +985,20 @@ final class ChatStore: ObservableObject {
         // A gate held open on the stream, answered somewhere else (the desk,
         // another phone): the turn is moving again, so the card goes and a
         // fresh bubble takes what follows.
-        if gateOnStream, !GateHold.gates.contains(type), type != "heartbeat", type != "connected" {
-            gateOnStream = false
-            openBubbleAfterGate()
+        if gateOnStream {
+            if GateHold.isPast(frame.json, card: cardId) {
+                gateOnStream = false
+                openBubbleAfterGate()
+            } else if GateHold.gates.contains(type) {
+                // A second question while the first is still up. One at a
+                // time: it comes again once the first is answered.
+                streamResume.putBack(frame.id)
+                gateOnStream = false
+                return .parked
+            } else if type != "panel" {
+                // Another tool, still at work beside the card.
+                return .more
+            }
         }
 
         // A rejoined turn's replay: a gate waits until the replay shows
@@ -1010,8 +1033,7 @@ final class ChatStore: ObservableObject {
             activity.status = frame.json["text"] as? String
 
         case "heartbeat":
-            // Not under a card: a gate's heartbeats only say it is still waiting.
-            if !gateOnStream { activity.status = frame.json["summary"] as? String }
+            activity.status = frame.json["summary"] as? String
 
         case "tool_start":
             let tool = frame.json["tool"] as? String
@@ -1108,13 +1130,15 @@ final class ChatStore: ObservableObject {
         return nil
     }
 
-    /// A plan and a question are answered on the phone now; the other three
-    /// still need the desk. A frame this app cannot read falls back to the
-    /// desk card rather than to nothing.
+    /// A plan, a question, an approval and a key are answered on the phone. A frame
+    /// this app cannot read falls back to the desk card rather than to nothing.
     private func openGate(_ frame: SiteClient.StreamFrame) {
         showGate(frame.json)
         park()
     }
+
+    /// Which card is up, as its answer names it.
+    private var cardId: String? { plan?.planId ?? clarify?.clarifyId ?? approval?.confirmId ?? keyAsk?.requestId }
 
     /// The card for a gate frame — from the stream, or the server's `openGate`.
     private func showGate(_ json: [String: Any]) {
@@ -1123,6 +1147,10 @@ final class ChatStore: ObservableObject {
             plan = gate
         } else if type == "clarify", let gate = ClarifyGate(json) {
             clarify = gate
+        } else if type == "confirm", let gate = ApprovalGate(json) {
+            approval = gate
+        } else if type == "secret_request", let ask = KeyAsk(frame: json) {
+            keyAsk = ask
         } else {
             blocked = BlockedTurn(kind: type, detail: (json["prompt"] as? String) ?? "")
         }
@@ -1159,6 +1187,8 @@ final class ChatStore: ObservableObject {
         gateOnStream = false
         plan = nil
         clarify = nil
+        approval = nil
+        keyAsk = nil
         blocked = nil
         if let job = jobId { activeTurns.clear(conversationId, jobId: job) }
         jobId = nil
@@ -1306,34 +1336,85 @@ final class ChatStore: ObservableObject {
 
     // MARK: - Answering a gate
 
-    private struct PlanAck: Encodable {
-        let type = "plan_ack"
-        let planId: String
-        let decision: String
-        let adjustment: String?
-    }
-
-    private struct ClarifyAck: Encodable {
-        let type = "clarify_ack"
-        let clarifyId: String
-        let answers: [String: String]
+    /// Yes or no to an approval. A yes asks for Face ID first; backing out of
+    /// that leaves the card as it was.
+    func answerApproval(_ yes: Bool) async {
+        guard let gate = approval, let job = jobId, !answering else { return }
+        var proof: PresenceProof?
+        if yes {
+            answering = true
+            defer { answering = false }
+            do {
+                proof = try await Presence.shared.prove(
+                    PresenceStatement.confirm,
+                    PresenceStatement.confirmSubject(jobId: job, confirmId: gate.confirmId),
+                    reason: gate.title
+                )
+            } catch Presence.Failure.cancelled {
+                return
+            } catch {
+                message = error.localizedDescription
+                SRHaptic.bad()
+                return
+            }
+            // Answered elsewhere, or a different card, while the prompt was up.
+            guard approval == gate, jobId == job else { return }
+        }
+        await acknowledge(.confirm(id: gate.confirmId, approved: yes, presence: proof))
     }
 
     func answerPlan(_ decision: String, adjustment: String?) async {
         guard let gate = plan else { return }
-        await acknowledge(PlanAck(planId: gate.planId, decision: decision, adjustment: adjustment))
+        await acknowledge(.plan(id: gate.planId, decision: decision, adjustment: adjustment))
     }
 
     func answerClarify(_ answers: [String: String]) async {
         guard let gate = clarify else { return }
-        await acknowledge(ClarifyAck(clarifyId: gate.clarifyId, answers: answers))
+        await acknowledge(.clarify(id: gate.clarifyId, answers: answers))
+    }
+
+    /// How the private form was left. A key goes to the site's store and the
+    /// site tells the turn, so unlike the other cards there is no answer to
+    /// send from here: only the turn to pick back up.
+    func keyAnswered(_ ask: KeyAsk, _ outcome: KeyOutcome) async {
+        guard keyAsk == ask else { return }
+        guard outcome != .cancelled else {
+            // Closed with nothing said. If that is because the site would not
+            // take it any more, this finds out and the card goes.
+            await rejoin()
+            return
+        }
+        guard let job = jobId else { return }
+        // A held stream would start delivering the turn's next frames into a
+        // second bubble. Let it go; the reconnect resumes from the same place.
+        if gateOnStream {
+            gateOnStream = false
+            stop()
+        }
+        continueTurn(job)
+    }
+
+    /// No, from the card itself. Needs nothing: stopping something is safe.
+    func rejectKey() async {
+        guard let ask = keyAsk, !answering else { return }
+        answering = true
+        defer { answering = false }
+        do {
+            _ = try await KeyPost.send(.refusing(ask))
+            await keyAnswered(ask, .refused)
+        } catch {
+            message = error.localizedDescription
+            SRHaptic.bad()
+            // Answered somewhere else, or the turn stopped waiting.
+            if case SiteError.status(let code, _) = error, code == 404 || code == 409 { await rejoin() }
+        }
     }
 
     /// Send the answer, then pick the turn back up where it stopped.
     ///
     /// The job id and the last event id survived `park()` and `stop()` for
     /// exactly this: the reconnect replays only what came after the gate.
-    private func acknowledge<Body: Encodable>(_ ack: Body) async {
+    private func acknowledge(_ ack: GateAck) async {
         guard let job = jobId, !answering else { return }
         answering = true
         defer { answering = false }
@@ -1345,15 +1426,13 @@ final class ChatStore: ObservableObject {
             stop()
         }
         do {
-            let _: EmptyReply = try await client.send(
-                "api/workflows/orchestrator/chat?jobId=\(job)",
-                method: "PATCH",
-                body: try JSONEncoder().encode(ack)
-            )
+            let _: EmptyReply = try await client.send(GateAck.path(jobId: job), method: "PATCH", body: try JSONEncoder().encode(ack))
         } catch SiteError.status(let code, _) where code == 404 {
             // Answered at the desk already, or the turn gave up waiting.
             plan = nil
             clarify = nil
+            approval = nil
+            keyAsk = nil
             blocked = nil
             activeTurns.clear(conversationId, jobId: job)
             jobId = nil
@@ -1361,6 +1440,9 @@ final class ChatStore: ObservableObject {
             await load()
             return
         } catch {
+            // The site did not believe the yes: its words say why, and the key
+            // is offered again before the next try.
+            if case SiteError.status(403, _) = error, ack.isConfirm { Presence.shared.refused() }
             message = error.localizedDescription
             SRHaptic.bad()
             return
@@ -1379,6 +1461,8 @@ final class ChatStore: ObservableObject {
     private func openBubbleAfterGate() {
         plan = nil
         clarify = nil
+        approval = nil
+        keyAsk = nil
         blocked = nil
         sending = true
         activity = TurnActivity()

@@ -1,36 +1,62 @@
 import SwiftUI
 
-/// Prism's colour beyond the one accent: a vivid hue per feature and per
-/// family member.
+/// Colour beyond the one accent: a hue per feature and per family member.
 ///
-/// The Home dashboard is a wall of tiles and the family visualisations are a
-/// handful of people drawn on one canvas. Both are read by colour before they
-/// are read by label — "the coral tile is Family", "the blue thread is Sam" —
-/// so the colours are fixed per thing, never picked per screen.
+/// A page and the family on it are read by colour before they are read by
+/// label — "the coral one is Family", "the blue thread is Sam" — so the colours
+/// are fixed per thing, never picked per screen.
 ///
-/// A tile's FILL is a two-stop gradient of its hue, and the type on it is
-/// `onFill`: white wherever white holds 3:1 at the gradient's middle, and the
-/// palette's dark ink on the brighter fills (`SRHueSpec.typeColour`). Every hue
-/// comes from the reader's palette (`SRPalette.swift`).
+/// A hue is two things. FILLED, as a tile or a button, it is a two-stop
+/// gradient with `onFill` type on it: white wherever white holds 3:1 at the
+/// gradient's middle, and the palette's dark ink on the brighter fills
+/// (`SRHueSpec.typeColour`). DRAWN, straight on the page, it is `onPage`, and a
+/// symbol's disc is `mark`. Every hue comes from the reader's palette.
 extension SR {
     struct Hue: Equatable {
-        /// The deeper stop: text-safe under `onFill`, and the hue a line or a
-        /// dot uses on the ground.
+        /// The deeper stop of a FILL: a tile, a button, a pin. Tuned to carry
+        /// `onFill`, not to be seen against the page: on a dark one it is a
+        /// smudge. Anything drawn on the page itself is `onPage`.
         let base: Color
         /// The brighter stop.
         let glow: Color
         /// Type on the fill.
         let onFill: Color
+        /// The hue again, on a disc or a capsule of `onFill` on that fill: a
+        /// tile's symbol, its Play.
+        let onDisc: Color
+        /// The hue drawn straight on the page: a line, a dot, a figure, a
+        /// chart. Moved from `base` only as far as it takes to read there, in
+        /// either mode (`SRInks`), so it can be type.
+        let onPage: Color
+        /// A small mark's disc on the page, top left to bottom right.
+        let markTop: Color
+        let markFoot: Color
+        /// The symbol in it.
+        let onMark: Color
+        /// The hue drawn on the ink band, which is dark in both modes.
+        let onBand: Color
+        /// What the reader re-picked it as, if they did.
+        let own: UInt32?
 
         var gradient: LinearGradient {
             LinearGradient(colors: [glow, base], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
 
-        /// The hue at 14%: a chip's or a track's ground.
-        var wash: Color { base.opacity(0.14) }
+        /// The disc under a symbol on the line, or anywhere on the page.
+        var mark: LinearGradient {
+            LinearGradient(colors: [markTop, markFoot], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
 
-        // The reader's palette (`SRPalette.swift`): Prism's values unless
-        // they picked another, or re-picked this one feature's colour.
+        /// The hue at 14%: a chip's or a track's ground.
+        var wash: Color { onPage.opacity(0.14) }
+
+        /// The soft shadow under a fill, in its own colour; none in a flat look.
+        func shade(_ strength: Double) -> Color {
+            SRPaint.current.isFlat ? .clear : base.opacity(strength)
+        }
+
+        // The reader's palette (`SRPalette.swift`), with any feature's colour
+        // they re-picked laid over it.
         static var family: Hue { SRPaint.current.hue(.family) }
         static var health: Hue { SRPaint.current.hue(.health) }
         static var steps: Hue { SRPaint.current.hue(.steps) }
@@ -46,6 +72,16 @@ extension SR {
         static var alerts: Hue { SRPaint.current.hue(.alerts) }
         static var wildmind: Hue { SRPaint.current.hue(.wildmind) }
         static var move: Hue { SRPaint.current.hue(.move) }
+        /// The activity rings, as one feature among others: Move's. Where
+        /// features are grey it is grey with them, because Move's is then the
+        /// colour of what is waiting (`SRScene.loud`), unless the reader has
+        /// picked it one.
+        static var rings: Hue {
+            let paint = SRPaint.current
+            return paint.isGrey && !paint.palette.picked.contains(.move) ? health : move
+        }
+        /// Settings, which is no feature: the palette's own ink.
+        static var settings: Hue { SRPaint.current.settings }
     }
 
     /// One colour per person, in a fixed order.
@@ -69,53 +105,5 @@ extension SR {
             }
             return out
         }
-    }
-}
-
-// MARK: - The Prism ground
-
-/// The bright ground under a dashboard: the page colour with three soft
-/// fields of hue drifting under the glass.
-///
-/// iOS 18 draws it as a `MeshGradient` — one draw, no blur, so scrolling over
-/// it costs nothing — and earlier phones get the same fields as radial
-/// gradients. Static: nothing here animates while the screen is idle (the app
-/// has run hot before, and a moving background is the first thing to blame).
-struct SRPrismGround: View {
-    var hues: [SR.Hue] = [.family, .trips, .daydream]
-    /// 1 for a dashboard; less for a screen you read.
-    var scale: Double = 1
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let strength = (scheme == .dark ? 0.30 : 0.20) * scale * SRPaint.current.glow
-        ZStack {
-            SR.paper
-            if #available(iOS 18.0, *) {
-                MeshGradient(
-                    width: 3, height: 3,
-                    points: [
-                        [0, 0], [0.5, 0], [1, 0],
-                        [0, 0.45], [0.6, 0.4], [1, 0.55],
-                        [0, 1], [0.45, 1], [1, 1],
-                    ],
-                    colors: [
-                        hue(0).opacity(strength), .clear, hue(1).opacity(strength * 0.9),
-                        .clear, hue(2).opacity(strength * 0.5), .clear,
-                        hue(1).opacity(strength * 0.6), .clear, hue(0).opacity(strength * 0.7),
-                    ]
-                )
-            } else {
-                RadialGradient(colors: [hue(0).opacity(strength), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                RadialGradient(colors: [hue(1).opacity(strength), .clear], center: .topTrailing, startRadius: 0, endRadius: 380)
-                RadialGradient(colors: [hue(2).opacity(strength * 0.6), .clear], center: .bottom, startRadius: 0, endRadius: 420)
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func hue(_ index: Int) -> Color {
-        hues.isEmpty ? SR.accent : hues[index % hues.count].glow
     }
 }

@@ -163,6 +163,10 @@ final class SRDemoSession: @unchecked Sendable {
     private var sent: [String: [String]] = [:]
     /// Replies waiting to be streamed, by job id.
     private var replies: [String: String] = [:]
+    /// Turns stopped at a card, by job id: their thread, what they ask, and nil until answered.
+    private var cards: [String: (conversation: String, ask: DemoAsk, answer: String?)] = [:]
+    /// Connections put right in this demo.
+    private var repaired: Set<String> = []
     private var turns = 0
     private var tasks: FamilyTasksBoard?
     private var newTasks = 0
@@ -171,11 +175,14 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         sent = [:]
         replies = [:]
+        cards = [:]
+        repaired = []
         turns = 0
         tasks = nil
         newTasks = 0
         FamilyMessagesDemo.shared.reset()
         FamilyBacklogDemo.shared.reset()
+        WaitingDemo.shared.reset()
     }
 
     // MARK: Chat
@@ -191,6 +198,12 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         turns += 1
         let job = "demo-job-\(turns)"
+        if let ask = DemoAsk.about(message) {
+            // Asked about first, as the real ones are.
+            cards[job] = (conversation, ask, nil)
+            sent[conversation, default: []].append(Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0)))
+            return "{\"jobId\": \(SRDemoFixtures.s(job))}"
+        }
         replies[job] = reply
         let asked = Self.message(id: "demo-sent-\(turns)-q", role: "user", content: message, at: clock.iso(minutesAgo: 0))
         let answered = Self.message(id: "demo-sent-\(turns)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0))
@@ -203,7 +216,11 @@ final class SRDemoSession: @unchecked Sendable {
     func stream(jobId: String) -> String? {
         lock.lock()
         let reply = replies[jobId]
+        let card = cards[jobId]
         lock.unlock()
+        if let card, card.answer == nil {
+            return Self.events([["type": "connected"], ["type": "status", "text": card.ask.doing], card.ask.card(jobId: jobId)], from: 1)
+        }
         guard let reply else { return nil }
 
         var frames: [[String: Any]] = [["type": "connected"], ["type": "status", "text": "Demo reply"]]
@@ -213,10 +230,133 @@ final class SRDemoSession: @unchecked Sendable {
             frames.append(["type": "token", "delta": start + 4 < words.count ? chunk + " " : chunk])
         }
         frames.append(["type": "done", "result": ["reply": reply]])
+        // After a card, the numbering carries on from it.
+        return Self.events(frames, from: card == nil ? 1 : 10)
+    }
 
-        return frames.enumerated().map { index, frame in
+    /// `PATCH …/chat?jobId=`: the answer to a card, and what jkai says next.
+    func answerCard(jobId: String, body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        guard let decision = fields["decision"] as? String else { return nil }
+        return settle(jobId, key: false, decision, yes: decision == "approved", clock) ? #"{"ok":true}"# : nil
+    }
+
+    /// The card is answered, and what jkai says next is ready to stream. A key
+    /// is answered with its form and nothing else, as on the site.
+    private func settle(_ jobId: String, key: Bool, _ answer: String, yes: Bool, _ clock: SRDemoFixtures.DemoClock) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let card = cards[jobId], (card.ask == .key) == key, card.answer == nil else { return false }
+        cards[jobId] = (card.conversation, card.ask, answer)
+        let reply = yes ? card.ask.yes : card.ask.no
+        replies[jobId] = reply
+        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
+        return true
+    }
+
+    // MARK: Keys
+
+    /// `POST api/native/keys`: a private form saved, or turned down. What was
+    /// typed is not read, let alone kept.
+    func answerKey(body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if let connection = fields["connection"] as? String {
+            lock.lock(); defer { lock.unlock() }
+            repaired.insert(connection)
+            return #"{"ok":true,"text":"Apple accepted it. Your 4 calendars are back."}"#
+        }
+        let no = fields["refuse"] as? Bool == true
+        guard settle(fields["jobId"] as? String ?? "", key: true, no ? "refused" : "stored", yes: !no, clock) else { return nil }
+        return no ? #"{"ok":true,"text":"Turned down. jkai is carrying on without it."}"#
+            : #"{"ok":true,"text":"Saved. jkai is carrying on."}"#
+    }
+
+    func isRepaired(_ connection: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return repaired.contains(connection)
+    }
+
+    /// What the demo's jkai stops for, as the site words it: two things it will
+    /// not do without a yes, and one it has no key for.
+    private enum DemoAsk {
+        case email, build, key
+
+        static func about(_ message: String) -> DemoAsk? {
+            let text = message.lowercased()
+            if text.contains("email") { return .email }
+            // Before the tides: a page about them is a build.
+            if text.contains("build") { return .build }
+            return text.contains("tide") ? .key : nil
+        }
+
+        var doing: String {
+            switch self {
+            case .email: return "Writing the email"
+            case .build: return "Pricing the build"
+            case .key: return "Looking up the tides"
+            }
+        }
+
+        var yes: String {
+            switch self {
+            case .email: return "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
+            case .build: return "Started. I'll say here when there's a preview to look at.\n\n*(Demo mode: nothing was started.)*"
+            case .key: return "High water on Saturday is at 10:42 and again at 23:05. The beach is at its widest just before five.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
+            }
+        }
+
+        var no: String {
+            switch self {
+            case .email: return "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
+            case .build: return "Not started. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was started.)*"
+            case .key: return "No problem. I have no tide times without it, so check a harbour board before you set off.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
+            }
+        }
+
+        func card(jobId: String) -> [String: Any] {
+            switch self {
+            case .email:
+                return Self.confirm("demo-card", "Send email to robin@example.com?", "Send this email?", [
+                    ("To", "robin@example.com"),
+                    ("Subject", "Saturday"),
+                    ("Message", "Hi Robin,\n\nSaturday works. Shall we meet at the station at 10, and walk along the river to lunch?\n\nSam"),
+                ], note: "It goes as soon as you say yes.")
+            case .build:
+                return Self.confirm("demo-build", "Commission a build on SR-Main: A page for tide times", "Start this build?", [
+                    ("What", "A page for tide times\n\nToday's high and low water at the beach we go to most, on a line through the day, so it's plain when there will be sand. It should read at a glance on a phone, still work with no signal once it has loaded, and say so when its figures are old. Nothing else on the site changes."),
+                    ("Done when", "• The next high and low water are the first thing on the page\n• It opens in under a second on a phone\n• With no signal it shows the last figures and how old they are"),
+                    ("Area", "Public site"),
+                    ("Stops at", "Draft pull request"),
+                    ("Spend", "up to 25 rounds, 2 hours, $2"),
+                    ("Quota now", "ChatGPT 34% of the 5-hour window, 12% of the week"),
+                ], note: "It never goes live by itself.")
+            case .key:
+                // As SR-Main writes one (`formForRequest`).
+                return [
+                    "type": "secret_request", "requestId": "demo-key", "provider": "custom", "title": "Tide tables",
+                    "form": [
+                        "id": "demo-key", "jobId": jobId, "requestId": "demo-key", "title": "Key for Tide tables",
+                        "why": "I can look up high water at Whitby on Saturday, but the tide service wants a key first. A free one is enough.",
+                        "fields": [
+                            ["name": "api_key", "label": "API key", "secret": true, "hint": "On your account page, under API keys."],
+                            ["name": "bind:host", "label": "Only ever send it to", "secret": false, "value": "api.example.com",
+                             "hint": "Check this is the service's own address. The key cannot go anywhere else."],
+                        ],
+                        "note": "jkai can use it to read at the address below, and never sees it.",
+                    ],
+                ]
+            }
+        }
+
+        private static func confirm(_ id: String, _ prompt: String, _ title: String, _ rows: [(String, String)], note: String) -> [String: Any] {
+            ["type": "confirm", "confirmId": id, "prompt": prompt, "destructive": true,
+             "card": ["title": title, "rows": rows.map { ["label": $0.0, "value": $0.1] }, "note": note] as [String: Any]]
+        }
+    }
+
+    private static func events(_ frames: [[String: Any]], from first: Int) -> String {
+        frames.enumerated().map { index, frame in
             let data = (try? JSONSerialization.data(withJSONObject: frame)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            return "id: \(index + 1)\ndata: \(data)\n\n"
+            return "id: \(index + first)\ndata: \(data)\n\n"
         }.joined()
     }
 

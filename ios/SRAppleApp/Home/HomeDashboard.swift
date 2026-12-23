@@ -132,7 +132,7 @@ struct HomeHeader: View {
             Text(greeting)
                 .font(SR.Text.hero(34))
                 .foregroundStyle(
-                    LinearGradient(colors: [SR.ink, SR.Hue.daydream.base], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [SR.ink, SR.Hue.daydream.onPage], startPoint: .leading, endPoint: .trailing)
                 )
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -193,7 +193,7 @@ struct HomeCustomizeScreen: View {
                     SRHaptic.tap()
                     router.openColours()
                 } label: {
-                    SRRow(title: "Colours", subtitle: "Pick a palette, or change any feature's colour", icon: "paintpalette")
+                    SRRow(title: "Colours", subtitle: "\(SRPaletteStore.shared.palette.name) now. Pick another look, or change a colour", icon: "paintpalette")
                 }
                 .buttonStyle(.plain)
                 .srGlassRow()
@@ -217,7 +217,7 @@ struct HomeCustomizeScreen: View {
                             }
                         }
                     }
-                    .tint(kind.hue.base)
+                    .tint(SRPaint.current.isGrey ? SR.accent : kind.hue.onPage)
                     .srGlassRow()
                     .accessibilityIdentifier("settings-home-\(kind.rawValue)")
                 }
@@ -308,7 +308,7 @@ struct HomeArrangeChrome: ViewModifier {
                     } label: {
                         Image(systemName: "minus")
                             .font(.footnote.weight(.heavy))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(SR.paper)
                             .frame(width: 28, height: 28)
                             .background(Circle().fill(SR.error))
                             .overlay(Circle().strokeBorder(.white, lineWidth: 2))

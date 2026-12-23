@@ -2,11 +2,12 @@ import Foundation
 
 // MARK: - Demo owner lane
 //
-// `-SRDemo` (and the App Review demo) answers Talk, Chronicle, Inventions and
-// whispers from the same made-up valley as the map (`WildmindDemo`): day five
-// of the third life, spring, JKai walking up to Heron Lake, Wren at work by the
-// hearth, a fire drill and a reed basket invented, three ideas refused. Every
-// word here is written for the demo; the repository is public.
+// `-SRDemo` (and the App Review demo) answers Talk, Chronicle, Inventions,
+// Stats and whispers from the same made-up valley as the map (`WildmindDemo`):
+// day 404 of the ninth life, spring, JKai on the way back from Heron Lake with
+// eggs, Wren weaving by the hearth, nineteen things invented, three ideas
+// refused. The figures and the inventions are `WildmindDemoLife`'s. Every word
+// here is written for the demo; the repository is public.
 //
 // Whispers are live in the demo: a POST is kept (in memory, for this launch),
 // shows as waiting for two seconds, and is then heard by a thought of JKai's
@@ -42,17 +43,28 @@ final class WildmindDemoLane: @unchecked Sendable {
         case ("GET", "talk"): return talk(query: query, now: now)
         case ("GET", "chronicle"): return chronicle(id: query["id"].flatMap { $0.isEmpty ? nil : $0 } ?? "main", now: now)
         case ("GET", "inventions"): return inventions()
+        // None of these from a valley, or a site, that is older than they are.
+        case ("GET", "stats") where scene != .older: return live(WildmindDemoLife.stats(scene))
+        case ("GET", "invention") where scene != .older:
+            return WildmindDemoLife.invention(query["id"] ?? "").map { live(["invention": $0]) }
+        case ("GET", "pictures") where scene != .older:
+            let ids = (query["ids"] ?? "").split(separator: ",").map(String.init)
+            return live(["size": query["size"] ?? "small", "pictures": WildmindDemoLife.pictures(ids, large: query["size"] == "large")])
         case ("GET", "whispers"): return whispers(limit: Int(query["limit"] ?? "") ?? 20, now: now)
         case ("POST", "whisper"): return whisper(body: body, now: now)
         default: return nil
         }
     }
 
+    private var scene: WildmindDemoLife.Scene { WildmindDemoLife.scene }
+
+    private func live(_ body: [String: Any]) -> String {
+        json(body.merging(["state": "live", "v": 1, "valley": Self.valley]) { mine, _ in mine })
+    }
+
     // MARK: The valley's words
 
-    static var valley: [String: Any] { ["seed": 7, "generation": 3, "day": 5, "clock": "Day 5, 15:30"] }
-    /// The valley's minute now: day five, 15:30.
-    static let nowMinute = 5 * 1440 + 15 * 60 + 30
+    static var valley: [String: Any] { WildmindDemoLife.valley(WildmindDemoLife.scene) }
 
     private struct Line {
         let id: Int
@@ -80,43 +92,43 @@ final class WildmindDemoLane: @unchecked Sendable {
 
     /// Two days of the valley, oldest first.
     private static let lines: [Line] = [
-        Line(id: 101, day: 4, hour: 7, minute: 10, who: "main", kind: "thought",
-             text: "Cold night. The fire drill works, but my hands are raw from it.",
+        Line(id: 101, day: 403, hour: 7, minute: 10, who: "main", kind: "thought",
+             text: "Cold night. The hearth held, but the woodpile is down to a night and a half.",
              detail: "Goal: Keep the fire going \u{00B7} Mood: tired"),
-        Line(id: 102, day: 4, hour: 7, minute: 25, who: "main", kind: "speech", to: "companion",
+        Line(id: 102, day: 403, hour: 7, minute: 25, who: "main", kind: "speech", to: "companion",
              text: "Morning. Did the fire hold for you?"),
-        Line(id: 103, day: 4, hour: 7, minute: 26, who: "companion", kind: "speech", to: "main",
+        Line(id: 103, day: 403, hour: 7, minute: 26, who: "companion", kind: "speech", to: "main",
              text: "Down to embers. I fed it twice in the night."),
-        Line(id: 104, day: 4, hour: 10, minute: 5, who: "companion", kind: "thought",
-             text: "The reeds by the water bend without snapping. A basket, maybe.",
+        Line(id: 104, day: 403, hour: 10, minute: 5, who: "companion", kind: "thought",
+             text: "The old basket has worn through at the bottom. The reeds are long enough for a new one.",
              detail: "Goal: Weave something to carry roots in \u{00B7} Mood: curious"),
-        Line(id: 105, day: 4, hour: 21, minute: 0, who: "companion", kind: "diary",
-             text: "Wren\u{2019}s diary, day 4: Made a basket from lake reeds. It holds roots and lets out hardly any grit. JKai calls it a triumph. I call it a start."),
-        Line(id: 106, day: 4, hour: 21, minute: 5, who: "main", kind: "diary",
-             text: "JKai\u{2019}s diary, day 4: Wren made a basket. I spent the day failing to make a better fire drill. Tomorrow, the lake, and whatever lives on it."),
-        Line(id: 107, day: 5, hour: 5, minute: 40, who: "main", kind: "whisper",
+        Line(id: 105, day: 403, hour: 21, minute: 0, who: "companion", kind: "diary",
+             text: "Wren\u{2019}s diary, day 403: Made a basket from lake reeds. It holds roots and lets out hardly any grit. JKai calls it a triumph. I call it the eighth."),
+        Line(id: 106, day: 403, hour: 21, minute: 5, who: "main", kind: "diary",
+             text: "JKai\u{2019}s diary, day 403: Wren made a basket. I spent the day failing to make a better fire drill. Tomorrow, the lake, and whatever lives on it."),
+        Line(id: 107, day: 404, hour: 5, minute: 40, who: "main", kind: "whisper",
              text: "Ducks on Heron Lake might mean eggs in the reeds."),
-        Line(id: 108, day: 5, hour: 6, minute: 10, who: "main", kind: "thought",
+        Line(id: 108, day: 404, hour: 6, minute: 10, who: "main", kind: "thought",
              text: "Ducks on the lake. Where there are ducks there may be eggs. Worth a look before the day warms up.",
              detail: "Goal: Look for eggs at Heron Lake \u{00B7} Mood: hopeful", answers: 107),
-        Line(id: 109, day: 5, hour: 6, minute: 15, who: "main", kind: "speech", to: "companion",
+        Line(id: 109, day: 404, hour: 6, minute: 15, who: "main", kind: "speech", to: "companion",
              text: "I\u{2019}m going up to the lake. Want anything?"),
-        Line(id: 110, day: 5, hour: 6, minute: 16, who: "companion", kind: "speech", to: "main",
+        Line(id: 110, day: 404, hour: 6, minute: 16, who: "companion", kind: "speech", to: "main",
              text: "More reeds, if you can carry them. Mind the soft ground by the marsh."),
-        Line(id: 111, day: 5, hour: 9, minute: 30, who: "companion", kind: "thought",
-             text: "The store is half full. A second basket would let us carry twice the roots.",
-             detail: "Goal: Weave a second basket \u{00B7} Mood: steady"),
-        Line(id: 112, day: 5, hour: 12, minute: 5, who: "main", kind: "speech",
+        Line(id: 111, day: 404, hour: 9, minute: 30, who: "companion", kind: "thought",
+             text: "One hook, one fish. A whole row of hooks could wait on the line without either of us.",
+             detail: "Goal: Set a line with many hooks \u{00B7} Mood: steady"),
+        Line(id: 112, day: 404, hour: 12, minute: 5, who: "main", kind: "speech",
              text: "Raven Fells look closer from up here than they are."),
-        Line(id: 113, day: 5, hour: 13, minute: 20, who: "main", kind: "thought",
+        Line(id: 113, day: 404, hour: 13, minute: 20, who: "main", kind: "thought",
              text: "Three eggs. Small, but food. The marsh is softer than it looks, so I\u{2019}ll go round it.",
              detail: "Goal: Carry the eggs back whole \u{00B7} Mood: pleased"),
-        Line(id: 114, day: 5, hour: 15, minute: 10, who: "companion", kind: "speech", to: "main",
-             text: "You\u{2019}re back! What\u{2019}s in the cloth?"),
-        Line(id: 115, day: 5, hour: 15, minute: 12, who: "main", kind: "speech", to: "companion",
-             text: "Eggs. Three. And your reeds, mostly dry."),
-        Line(id: 116, day: 5, hour: 15, minute: 25, who: "companion", kind: "thought",
-             text: "He remembered the reeds. That counts for something.",
+        Line(id: 114, day: 404, hour: 15, minute: 10, who: "companion", kind: "speech",
+             text: "The new line has dipped twice since noon."),
+        Line(id: 115, day: 404, hour: 15, minute: 12, who: "main", kind: "speech",
+             text: "Eggs first, then firewood. The pile won\u{2019}t see out two nights."),
+        Line(id: 116, day: 404, hour: 15, minute: 25, who: "companion", kind: "thought",
+             text: "Reeds soaked, ring bent. If JKai is back before dark there will be something to put the eggs in.",
              detail: "Goal: Finish the second basket before dark \u{00B7} Mood: warm"),
     ]
 
@@ -143,10 +155,10 @@ final class WildmindDemoLane: @unchecked Sendable {
         lock.lock(); let sent = self.sent; lock.unlock()
         var all = Self.lines
         for (index, whisper) in sent.enumerated() {
-            all.append(Line(id: whisper.logId, day: 5, hour: 15, minute: 30, who: "main", kind: "whisper", text: whisper.text))
+            all.append(Line(id: whisper.logId, day: 404, hour: 15, minute: 30, who: "main", kind: "whisper", text: whisper.text))
             if now.timeIntervalSince(whisper.at) >= Self.hearingDelay {
                 let answer = Self.answers[index % Self.answers.count]
-                all.append(Line(id: whisper.logId + 1, day: 5, hour: 15, minute: 31, who: "main", kind: "thought",
+                all.append(Line(id: whisper.logId + 1, day: 404, hour: 15, minute: 31, who: "main", kind: "thought",
                                 text: answer.thought, detail: "Goal: \(answer.goal) \u{00B7} Mood: \(answer.mood)",
                                 answers: whisper.logId))
             }
@@ -204,38 +216,38 @@ final class WildmindDemoLane: @unchecked Sendable {
             ? [
                 "lastThought": heard?.text ?? "", "mood": heard.flatMap { WildmindTalkEntry.part("Mood", of: $0.detail) } ?? "pleased",
                 "goal": heard.flatMap { WildmindTalkEntry.part("Goal", of: $0.detail) } ?? "Carry the eggs back whole",
-                "ambitions": [["text": "Make fire without the drill", "status": "active"],
+                "ambitions": [["text": "Never let the woodpile run out again", "status": "active"],
                               ["text": "Find out what is past Raven Fells", "status": "active"],
                               ["text": "Build a shelter that keeps the rain out", "status": "done"]],
-                "values": [["text": "Share what I find", "strength": 60, "since": "Day 2, 09:00", "kept": 4, "broken": 0,
+                "values": [["text": "Share what I find", "strength": 60, "since": "Day 62, 09:00", "kept": 4, "broken": 0,
                             "rules": [["effect": "prefer", "verb": "give", "target": "Wren"]]]],
-                "attitudes": [["subject": "Heron Lake", "feeling": 40, "reason": "Ducks, reeds and now eggs.", "since": "Day 5, 13:20"]],
+                "attitudes": [["subject": "Heron Lake", "feeling": 40, "reason": "Ducks, reeds and now eggs.", "since": "Day 404, 13:20"]],
                 "people": [["name": "Wren", "set": true, "trust": 62, "affection": 55, "note": "Makes things that work the first time.", "partner": false]],
             ]
             : [
-                "lastThought": "He remembered the reeds. That counts for something.", "mood": "warm",
+                "lastThought": "Reeds soaked, ring bent. If JKai is back before dark there will be something to put the eggs in.", "mood": "warm",
                 "goal": "Finish the second basket before dark",
                 "ambitions": [["text": "Weave a basket that holds water", "status": "active"]],
-                "values": [["text": "Test before trusting", "strength": 45, "since": "Day 1, 08:00", "kept": 3, "broken": 1,
+                "values": [["text": "Test before trusting", "strength": 45, "since": "Day 41, 08:00", "kept": 3, "broken": 1,
                             "rules": [["effect": "prefer", "verb": "experiment", "target": "any"]]]],
-                "attitudes": [["subject": "the marsh", "feeling": -20, "reason": "It swallowed a good stick.", "since": "Day 3, 11:00"]],
+                "attitudes": [["subject": "the marsh", "feeling": -20, "reason": "It swallowed a good stick.", "since": "Day 303, 11:00"]],
                 "people": [["name": "JKai", "set": true, "trust": 50, "affection": 58, "note": "Talks to the lake, but works hard.", "partner": false]],
             ]
         let events: [(Int, Int, Int, String, String, String)] = main
             ? [
-                (5, 15, 12, "social", "\u{1F4AC}", "JKai brought Wren three eggs and her reeds."),
-                (5, 13, 20, "food", "\u{1F95A}", "JKai found three duck eggs in the reeds at Heron Lake."),
-                (5, 6, 10, "whisper", "\u{1F442}", "JKai heard a whisper about ducks and went to look."),
-                (4, 16, 0, "invent", "\u{1F4A1}", "JKai tried to improve the fire drill. The referee said no."),
-                (3, 18, 30, "build", "\u{1F3E0}", "JKai finished the shelter by the camp."),
-                (2, 11, 0, "invent", "\u{1F4A1}", "JKai invented the fire drill."),
+                (404, 13, 20, "food", "\u{1F95A}", "JKai found three duck eggs in the reeds at Heron Lake."),
+                (404, 6, 10, "whisper", "\u{1F442}", "JKai heard a whisper about ducks and went to look."),
+                (403, 16, 0, "invent", "\u{1F4A1}", "JKai tried to improve the fire drill. The referee said no."),
+                (401, 18, 30, "build", "\u{1F3FA}", "JKai fired two new clay pots."),
+                (377, 17, 5, "build", "\u{1F3E0}", "JKai rebuilt the shelter after the winter."),
+                (298, 8, 15, "invent", "\u{1F4A1}", "JKai invented the bone-hook hand line."),
                 (1, 7, 0, "explore", "\u{1F9ED}", "JKai found Heron Lake."),
                 (0, 17, 0, "start", "\u{1F331}", "JKai\u{2019}s mind woke for the first time."),
             ]
             : [
-                (5, 15, 10, "social", "\u{1F4AC}", "Wren welcomed JKai back from the lake."),
-                (4, 10, 30, "invent", "\u{1F4A1}", "Wren invented the reed basket."),
-                (3, 9, 0, "build", "\u{1F3E0}", "Wren built a store for roots."),
+                (404, 9, 40, "invent", "\u{1F4A1}", "Wren invented the many-hook set-line."),
+                (403, 10, 30, "build", "\u{1F9FA}", "Wren wove a new reed basket."),
+                (371, 17, 20, "invent", "\u{1F4A1}", "Wren invented the fish smoking rack."),
                 (1, 7, 30, "explore", "\u{1F9ED}", "Wren found Long Strand."),
                 (0, 17, 0, "start", "\u{1F331}", "Wren\u{2019}s mind woke for the first time."),
             ]
@@ -247,8 +259,8 @@ final class WildmindDemoLane: @unchecked Sendable {
             .filter { $0.kind == "diary" && $0.who == id }
             .map { ["day": $0.day, "text": $0.text.components(separatedBy: ": ").dropFirst().joined(separator: ": ")] }
             + (main
-               ? [["day": 3, "text": "The shelter is up. It leans, but the rain stays out. Wren says it will fall in a week; I say a fortnight."]]
-               : [["day": 3, "text": "Built a store for roots. JKai has started naming the rocks."]])
+               ? [["day": 402, "text": "Raked out the hearth and found the pot Wren lost in the winter. It still holds water, which is more than I do."]]
+               : [["day": 402, "text": "Smoked eleven fish. JKai has started naming the rocks."]])
         return json(["state": "live", "v": 1, "valley": Self.valley, "who": who, "now": nowBlock,
                      "timeline": timeline, "diary": diary])
     }
@@ -256,26 +268,13 @@ final class WildmindDemoLane: @unchecked Sendable {
     // MARK: Inventions
 
     private func inventions() -> String {
-        let list: [[String: Any]] = [
-            ["id": "reed_basket", "name": "Reed basket", "kind": "container",
-             "description": "Green lake reeds woven over a ring of bent willow. Light, and tight enough to carry roots without losing the small ones.",
-             "inventor": "Wren", "day": 4, "placed": true,
-             "summary": "craft: 12 Reeds, 2 Willow withies; 90 min; capabilities: container (6 slots)",
-             "notes": ["Capacity clamped to what reeds hold: six slots, not ten.", "Does not hold water."],
-             "rationale": "Reeds bend without snapping when green; a willow ring keeps the mouth open while the weave dries."],
-            ["id": "fire_drill", "name": "Fire drill", "kind": "tool",
-             "description": "A straight stick spun hard against a notched board until the dust smoulders.",
-             "inventor": "JKai", "day": 2, "placed": false,
-             "summary": "craft: 1 Straight stick, 1 Dry board; 30 min; capabilities: make fire (slow)",
-             "notes": ["Works only with dry wood.", "Slow: about ten minutes of spinning a fire."],
-             "rationale": "Friction heats the wood; the notch gathers the hot dust into an ember."],
-        ]
         let refused: [[String: String]] = [
-            ["when": "Day 4, 16:00", "text": "JKai\u{2019}s idea \u{201C}Bow drill with a gut string\u{201D} doesn\u{2019}t work out: there is no gut to make the string from yet."],
-            ["when": "Day 3, 12:40", "text": "Wren\u{2019}s idea \u{201C}Clay pot\u{201D} doesn\u{2019}t work out: nobody has found clay in this valley."],
-            ["when": "Day 1, 19:15", "text": "JKai\u{2019}s idea \u{201C}Stone boat\u{201D} doesn\u{2019}t work out: stone does not float."],
+            ["when": "Day 403, 16:00", "text": "JKai\u{2019}s idea \u{201C}Bow drill with a gut string\u{201D} doesn\u{2019}t work out: there is no gut to make the string from yet."],
+            ["when": "Day 390, 12:40", "text": "Wren\u{2019}s idea \u{201C}Glass bottle\u{201D} doesn\u{2019}t work out: sand needs a far hotter fire than the hearth gives."],
+            ["when": "Day 377, 19:15", "text": "JKai\u{2019}s idea \u{201C}Stone boat\u{201D} doesn\u{2019}t work out: stone does not float."],
         ]
-        return json(["state": "live", "v": 1, "valley": Self.valley, "inventions": list, "refused": refused])
+        if scene == .next { return live(["count": 0, "inventions": [String](), "problems": [String](), "refused": [String]()]) }
+        return live(WildmindDemoLife.inventions(older: scene == .older).merging(["refused": refused]) { mine, _ in mine })
     }
 
     // MARK: Whispers
@@ -289,18 +288,18 @@ final class WildmindDemoLane: @unchecked Sendable {
             if !heard { pending.insert(whisper.text, at: 0) }
             let answer = Self.answers[index % Self.answers.count]
             list.append([
-                "logId": whisper.logId, "when": "Day 5, 15:30", "text": whisper.text,
+                "logId": whisper.logId, "when": WildmindDemoLife.clock, "text": whisper.text,
                 "status": heard ? "heard" : "pending",
                 "answer": heard
-                    ? ["logId": whisper.logId + 1, "when": "Day 5, 15:31", "thought": answer.thought,
+                    ? ["logId": whisper.logId + 1, "when": "Day 404, 15:31", "thought": answer.thought,
                        "goal": answer.goal, "mood": answer.mood] as [String: Any]
                     : NSNull(),
             ])
         }
         list.append([
-            "logId": 107, "when": "Day 5, 05:40", "text": "Ducks on Heron Lake might mean eggs in the reeds.",
+            "logId": 107, "when": "Day 404, 05:40", "text": "Ducks on Heron Lake might mean eggs in the reeds.",
             "status": "heard",
-            "answer": ["logId": 108, "when": "Day 5, 06:10",
+            "answer": ["logId": 108, "when": "Day 404, 06:10",
                        "thought": "Ducks on the lake. Where there are ducks there may be eggs. Worth a look before the day warms up.",
                        "goal": "Look for eggs at Heron Lake", "mood": "hopeful"] as [String: Any],
         ])
@@ -322,7 +321,7 @@ final class WildmindDemoLane: @unchecked Sendable {
         let pending = Array(sent.suffix(2).map(\.text))
         lock.unlock()
         return json([
-            "v": 1, "ok": true, "logId": logId, "when": "Day 5, 15:30", "pending": pending,
+            "v": 1, "ok": true, "logId": logId, "when": WildmindDemoLife.clock, "pending": pending,
             "dropped": NSNull(), "asleep": false, "modelAvailable": true,
         ])
     }

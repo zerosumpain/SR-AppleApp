@@ -428,7 +428,7 @@ struct FamilyAlarmButton: View {
         } label: {
             Image(systemName: sounding ? "light.beacon.max.fill" : "sos.circle.fill")
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, SR.error)
+                .foregroundStyle(SR.paper, SR.error)
                 .font(.system(size: 20, weight: .bold))
                 .symbolEffect(.pulse, options: .repeating, isActive: sounding)
         }
@@ -592,6 +592,7 @@ struct RaiseAlarmSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(SR.good)
+            .srOnAccent()
             .accessibilityIdentifier("family-alarm-stand-down")
         }
         .padding(16)
@@ -601,8 +602,9 @@ struct RaiseAlarmSheet: View {
 }
 
 /// A big red button that fires after being held for two seconds, filling as
-/// it goes. VoiceOver gets a plain double-tap action instead: a long press is
-/// not a gesture a screen-reader user can see the progress of.
+/// it goes. Red in every look and both modes, whatever its error colour is.
+/// VoiceOver gets a plain double-tap action instead: a long press is not a
+/// gesture a screen-reader user can see the progress of.
 struct HoldToRaise: View {
     let sending: Bool
     let fire: () -> Void
@@ -612,7 +614,7 @@ struct HoldToRaise: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(SR.error.opacity(0.85))
+            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: 0xC62F2F))
             GeometryReader { proxy in
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Color(hex: 0x8E1B1B))

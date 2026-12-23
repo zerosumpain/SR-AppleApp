@@ -338,7 +338,7 @@ struct OfflineGamesScreen: View {
 
     private func filterChip(_ option: OfflineGameCategory?, title: String, count: Int) -> some View {
         let on = category == option
-        let tone: Color = option.map { OfflineGameArt.hue($0).base } ?? SR.accent
+        let hue = option.map(OfflineGameArt.hue)
         return Button {
             SRHaptic.select()
             category = option
@@ -350,10 +350,10 @@ struct OfflineGamesScreen: View {
                     .font(SR.Text.mono())
                     .opacity(0.75)
             }
-            .foregroundStyle(on ? Color.white : SR.ink)
+            .foregroundStyle(on ? hue?.onFill ?? SR.paper : SR.ink)
             .padding(.horizontal, 16)
             .frame(minHeight: SR.tapTarget)
-            .background(Capsule().fill(on ? tone : SR.surface.opacity(0.8)))
+            .background(Capsule().fill(on ? hue?.base ?? SR.accent : SR.surface.opacity(0.8)))
             .overlay(Capsule().stroke(on ? Color.clear : SR.line, lineWidth: 1))
             .contentShape(Capsule())
         }
@@ -485,7 +485,7 @@ struct OfflineSoloTile: View {
                 Spacer(minLength: 4)
                 Image(systemName: "play.circle.fill")
                     .font(SR.Text.display(24))
-                    .foregroundStyle(OfflineGameArt.hue(item.info.category).base)
+                    .foregroundStyle(OfflineGameArt.hue(item.info.category).onPage)
                     .accessibilityHidden(true)
             }
             Text(item.info.title)
@@ -542,7 +542,7 @@ struct OfflineGameCard: View {
                     .font(SR.Text.secondary())
                     .foregroundStyle(SR.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                OfflineTagRow(tags: item.modeTags, tone: OfflineGameArt.hue(info.category).base)
+                OfflineTagRow(tags: item.modeTags, tone: OfflineGameArt.hue(info.category).onPage)
                     .padding(.top, 2)
                 if let tally, let played = OfflineShell.playedLine(tally.played) {
                     Text(OfflineGameCard.recordLine(played, best: tally.best))
@@ -634,7 +634,7 @@ struct OfflineGameHero: View {
                     Text(kicker.uppercased())
                         .font(SR.Text.label())
                         .tracking(SR.kickerTracking)
-                        .foregroundStyle(OfflineGameArt.hue(item.info.category).base)
+                        .foregroundStyle(OfflineGameArt.hue(item.info.category).onPage)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(item.info.title)
                         .font(SR.Text.hero(32))
@@ -648,7 +648,7 @@ struct OfflineGameHero: View {
                 .font(SR.Text.body(16))
                 .foregroundStyle(SR.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            OfflineTagRow(tags: item.modeTags, tone: OfflineGameArt.hue(item.info.category).base)
+            OfflineTagRow(tags: item.modeTags, tone: OfflineGameArt.hue(item.info.category).onPage)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -721,16 +721,16 @@ struct OfflineHowToCard: View {
     let info: OfflineGameInfo
 
     var body: some View {
-        let tone = OfflineGameArt.hue(info.category).base
+        let hue = OfflineGameArt.hue(info.category)
         VStack(alignment: .leading, spacing: 12) {
             SRSectionLabel(text: "How to play")
             ForEach(Array(info.howToPlay.enumerated()), id: \.offset) { index, line in
                 HStack(alignment: .top, spacing: 12) {
                     Text("\(index + 1)")
                         .font(SR.Text.label(13))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(hue.onMark)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(tone))
+                        .background(Circle().fill(hue.mark))
                         .accessibilityHidden(true)
                     Text(line)
                         .font(SR.Text.body(15))

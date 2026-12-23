@@ -822,7 +822,7 @@ struct SequenceDot: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14, weight: .bold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, SR.error)
+                        .foregroundStyle(SR.paper, SR.error)
                         .offset(x: 5, y: -5)
                 }
             }

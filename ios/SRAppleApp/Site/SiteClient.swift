@@ -442,8 +442,9 @@ final class SiteClient {
         token = result.token
         origin = url
         UserDefaults.standard.set(url, forKey: "site-origin")
-        // A new credential holds no push token yet: hand it this phone's.
-        Task { await PushRegistration.shared.sync() }
+        // A new credential holds no push token yet, and no approval key: hand
+        // it this phone's.
+        Task { await PushRegistration.shared.sync(); await Presence.shared.sync() }
     }
 
     /// Is this the App Review code? `POST api/native/review-demo {code}`,

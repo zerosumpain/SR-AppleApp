@@ -348,7 +348,7 @@ struct DrawGuessRoleBadge: View {
     var body: some View {
         Image(systemName: icon)
             .font(SR.Text.title(20))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.on(tone))
             .frame(width: 46, height: 46)
             .background(Circle().fill(tone))
             .accessibilityHidden(true)
@@ -1079,7 +1079,7 @@ struct DrawGuessGuessBox: View {
             Button { store.sendGuess() } label: {
                 Image(systemName: "paperplane.fill")
                     .font(SR.Text.title(20))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.paper)
                     .frame(width: 56, height: 56)
                     .background(Circle().fill(store.canSendGuess ? SR.accent : SR.inkGhost))
                     .contentShape(Circle())
@@ -1267,7 +1267,7 @@ struct DrawGuessRevealCard: View {
             } else {
                 Image(systemName: "pencil.tip")
                     .font(SR.Text.title())
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.on(tone))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(tone))
                     .accessibilityHidden(true)

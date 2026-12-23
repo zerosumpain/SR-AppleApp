@@ -100,8 +100,11 @@ extension View {
     /// A pull to refresh goes on the page, before this. Put on after it the
     /// refresh reaches the strip's scroll view as well, which is then laid
     /// out and never drawn: the blank row Health and Games had.
+    ///
+    /// Over a page of posters the strip stands on the first one's colour, as
+    /// the bar above it does (`SRPosterPlate`).
     func srPinnedStrip<Strip: View>(@ViewBuilder _ strip: () -> Strip) -> some View {
-        safeAreaInset(edge: .top, spacing: 0) { strip() }
+        safeAreaInset(edge: .top, spacing: 0) { strip().modifier(SRPosterPlate()) }
     }
 
     /// The top of a tab's first page, the same on every tab: Home on the left
@@ -220,7 +223,7 @@ struct SRTray: View {
                         if badge > 0 {
                             Text("\(badge)")
                                 .font(SR.Text.label(10))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(SR.paper)
                                 .padding(.horizontal, 4)
                                 .frame(minWidth: 16, minHeight: 16)
                                 .background(Capsule().fill(SR.error))

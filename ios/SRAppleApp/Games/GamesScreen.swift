@@ -107,22 +107,28 @@ struct GamesScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: SR.cardGap) {
                     GamesTop(store: store, shelf: shelfLine) { closing = $0 }
+                        .srPoster(0)
                     // Not lazy, as More is not: a lazy stack inside this one
                     // measured its last section at one height and guessed
                     // another, and the page hung at its foot. The shelves are
                     // a few dozen small tiles.
                     VStack(alignment: .leading, spacing: SR.sectionGap) {
-                        heroCard
-                        doors
-                        searchField
-                        recentStrip
+                        VStack(alignment: .leading, spacing: SR.sectionGap) {
+                            heroCard
+                            doors
+                            searchField
+                            recentStrip
+                        }
+                        .srPoster(1, room: 20)
                         shelvesSection
                         GameSuggestionsSection()
                             .id("games-ideas")
+                            .srPoster(Self.section(nil), room: 20)
                     }
                     .padding(.horizontal, SR.gutter)
                 }
                 .padding(.bottom, 28)
+                .srPosterWall()
             }
             .scrollDismissesKeyboard(.interactively)
             .srRefreshable { await store.load() }
@@ -133,7 +139,7 @@ struct GamesScreen: View {
             }
         }
         .accessibilityIdentifier("games-screen")
-        .srGround(.warm)
+        .srGround(.warm, page: .games)
         .navigationTitle("Games")
         .navigationBarTitleDisplayMode(.inline)
         .srTabBar()
@@ -259,8 +265,17 @@ struct GamesScreen: View {
         } else {
             ForEach(sections) { section in
                 shelf(section, idPrefix: "games-new")
+                    .srPoster(Self.section(section.id), room: 20)
             }
         }
+    }
+
+    /// Which of the page's posters a shelf is (`SRPoster.wall`): its own,
+    /// wherever it falls; the ideas at the foot, for nil. A shelf that mixes
+    /// games (a search, the most played) takes the one in the middle.
+    private static func section(_ shelf: String?) -> Int {
+        guard let shelf else { return 2 + GameCategory.allCases.count }
+        return 2 + (GameCategory.allCases.firstIndex { $0.rawValue == shelf } ?? 2)
     }
 
     // MARK: - The strip
@@ -478,6 +493,8 @@ struct GamesShelfHeader: View {
     let section: GamesShelf.Section
     let count: Int
 
+    @Environment(\.srPoster) private var poster
+
     private var category: GameCategory? { GameCategory(rawValue: section.id) }
 
     var body: some View {
@@ -486,9 +503,10 @@ struct GamesShelfHeader: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(hue.onFill)
+                .foregroundStyle(poster?.onMark ?? hue.onFill)
                 .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hue.gradient))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(poster.map { AnyShapeStyle($0.mark) } ?? AnyShapeStyle(hue.gradient)))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.title)
@@ -508,7 +526,7 @@ struct GamesShelfHeader: View {
                 .foregroundStyle(SR.inkSecondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(Capsule().fill(hue.wash))
+                .background(Capsule().fill(poster == nil ? hue.wash : SR.ink.opacity(0.12)))
                 .accessibilityLabel(count == 1 ? "1 game" : "\(count) games")
         }
         .accessibilityElement(children: .combine)
@@ -533,7 +551,7 @@ struct GameTile: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: kind.icon)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(hue.base)
+                    .foregroundStyle(hue.onDisc)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(hue.onFill.opacity(0.94)))
                     .shadow(color: Color.black.opacity(0.12), radius: 3, y: 1)
@@ -560,7 +578,7 @@ struct GameTile: View {
         .background { GamesTileBackdrop(game: kind.rawValue, hue: hue, symbolSide: 84) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        .shadow(color: hue.base.opacity(0.26), radius: 12, y: 5)
+        .shadow(color: hue.shade(0.26), radius: 12, y: 5)
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -580,7 +598,7 @@ struct GameTile: View {
             Text("NEW")
                 .font(SR.Text.label(12))
                 .tracking(1.2)
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
                 .background(Capsule().fill(hue.onFill))
@@ -638,7 +656,7 @@ struct GamesHeroCard: View {
         .background { GamesTileBackdrop(game: kind.rawValue, hue: hue, symbolSide: 150) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
-        .shadow(color: hue.base.opacity(0.32), radius: 18, y: 8)
+        .shadow(color: hue.shade(0.32), radius: 18, y: 8)
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(kicker). \(kind.title). \(kind.line)")
@@ -654,7 +672,7 @@ struct GamesHeroCard: View {
                 .font(SR.Text.title(16))
                 .lineLimit(1)
         }
-        .foregroundStyle(hue.base)
+        .foregroundStyle(hue.onDisc)
         .padding(.horizontal, 20)
         .frame(minHeight: 50)
         .background(Capsule().fill(hue.onFill))
@@ -672,7 +690,7 @@ struct GamesShortcutTile: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: kind.icon)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(hue.onFill.opacity(0.94)))
                 .accessibilityHidden(true)
@@ -689,7 +707,7 @@ struct GamesShortcutTile: View {
         .background { GamesTileBackdrop(game: kind.rawValue, hue: hue, symbolSide: 64) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        .shadow(color: hue.base.opacity(0.24), radius: 8, y: 4)
+        .shadow(color: hue.shade(0.24), radius: 8, y: 4)
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind.title)
@@ -710,10 +728,10 @@ struct GameDoorTile: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(hue.onFill)
+                .foregroundStyle(hue.onMark)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(hue.gradient))
-                .shadow(color: hue.base.opacity(0.3), radius: 4, y: 2)
+                .background(Circle().fill(hue.mark))
+                .shadow(color: hue.shade(0.3), radius: 4, y: 2)
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
             Text(title)
@@ -733,7 +751,7 @@ struct GameDoorTile: View {
         .background {
             // A wash of the door's colour under the glass, so the three read
             // as three places rather than three grey panels.
-            LinearGradient(colors: [hue.wash, Color.clear], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [hue.wash, SRPaint.current.isFlat ? hue.wash : Color.clear], startPoint: .top, endPoint: .bottom)
                 .clipShape(shape)
         }
         .srGlass(.paper, in: shape, interactive: true)
@@ -1689,7 +1707,7 @@ struct NewGameBanner: View {
         HStack(spacing: 14) {
             Image(systemName: game.icon)
                 .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(hue.base)
+                .foregroundStyle(hue.onDisc)
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(hue.onFill.opacity(0.94)))
                 .shadow(color: Color.black.opacity(0.14), radius: 5, y: 2)
@@ -1700,7 +1718,7 @@ struct NewGameBanner: View {
         .background { GamesTileBackdrop(game: game.rawValue, hue: hue, symbolSide: 120) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        .shadow(color: hue.base.opacity(0.26), radius: 12, y: 5)
+        .shadow(color: hue.shade(0.26), radius: 12, y: 5)
         .accessibilityHidden(true)
     }
 }

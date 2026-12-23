@@ -228,7 +228,7 @@ struct FamilyWidgetGallery: View {
     }
 
     /// The reader's palette, as the widgets will get it.
-    private var palette: SRWidgetPalette { SRPaint.current.palette.widget }
+    private var palette: SRWidgetPalette { SRPaint.current.still.widget }
 
     /// A widget-sized, widget-shaped frame. `lock` draws a Lock Screen slot:
     /// no ground, light text on the wallpaper.

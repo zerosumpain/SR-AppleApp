@@ -70,7 +70,7 @@ struct InspectorSheet: View {
         let zone = ["homes", "shops", "leisure", "industry", "offices", "farms"].contains(card.kind)
         return Image(systemName: zone ? HometownsZoneStyle.icon(card.kind) : (card.kind == "road" ? "road.lanes" : "mappin.and.ellipse"))
             .font(SR.Text.title(24))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(zone ? Color.white : SR.paper)
             .frame(width: 60, height: 60)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)

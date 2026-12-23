@@ -324,6 +324,12 @@ struct TurnStreamResume: Equatable {
         return true
     }
 
+    /// Put a frame back, to come again on the next connection.
+    mutating func putBack(_ id: Int?) {
+        guard let id, id == lastEventId else { return }
+        lastEventId = id > 0 ? id - 1 : nil
+    }
+
     enum Next: Equatable {
         case reconnect(after: TimeInterval)
         /// The job is gone: re-read the thread, which holds what was saved.
@@ -427,6 +433,22 @@ struct GateHold: Equatable {
     mutating func release() -> String? {
         defer { held = nil }
         return held
+    }
+
+    /// jkai writing again: every tool it asked for has come back, so whatever
+    /// was being asked has been answered.
+    private static let onward: Set<String> = ["token", "thinking", "replace_bubble", "done", "error"]
+    /// An answer going by, and what in it says which card it was for.
+    private static let answers = ["plan_ack": "planId", "confirm_ack": "confirmId", "clarify_ack": "clarifyId", "secret_ack": "requestId"]
+
+    /// Whether a frame shows the turn is past the card on screen. Tools run
+    /// side by side, so a good deal can arrive beside a card that still waits:
+    /// a tile, another tool's result, the answer to a different question. PURE.
+    static func isPast(_ frame: [String: Any], card: String?) -> Bool {
+        guard let type = frame["type"] as? String else { return false }
+        if onward.contains(type) { return true }
+        guard let key = answers[type] else { return false }
+        return card == nil || frame[key] as? String == card
     }
 }
 

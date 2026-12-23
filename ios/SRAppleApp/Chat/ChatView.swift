@@ -47,6 +47,7 @@ struct ThreadListScreen: View {
     @ObservedObject private var trips = TripStore.shared
     @ObservedObject private var daydream = DaydreamStore.shared
     @ObservedObject private var flows = FlowAttentionStore.shared
+    @ObservedObject private var needs = WaitingStore.shared
     @EnvironmentObject private var games: GamesStore
 
     /// Threads that are not on today's line.
@@ -61,7 +62,7 @@ struct ThreadListScreen: View {
                 ChatSidePicker(side: $side, unread: family.unreadCount)
                     .padding(.horizontal, SR.gutter)
                     .padding(.vertical, 8)
-                    .srInkRow()
+                    .srInkRow(poster: 0)
             }
             if showsFamily {
                 ChatFamilySide()
@@ -73,7 +74,7 @@ struct ThreadListScreen: View {
         .listStyle(.plain)
         // A row is as tall as what is in it, or the line would have gaps.
         .environment(\.defaultMinListRowHeight, 1)
-        .srGround(.quiet)
+        .srGround(.quiet, page: .chat)
         .navigationTitle("Chat")
         // Inline, not large. A large title renders BLANK on this OS with this
         // appearance proxy — the bar lays out at full height and paints no text.
@@ -168,6 +169,7 @@ struct ThreadListScreen: View {
 
     /// Everything on it, top to bottom.
     private enum Row: Identifiable {
+        case waiting(HomeBriefing.Waiting)
         case write
         case ask(ChatAsk)
         case heading(String, earlier: Bool)
@@ -179,6 +181,7 @@ struct ThreadListScreen: View {
 
         var id: String {
             switch self {
+            case .waiting: return "waiting"
             case .write: return "write"
             case .ask(let ask): return "ask-\(ask.id)"
             case .heading(let title, _): return "heading-\(title)"
@@ -197,6 +200,17 @@ struct ThreadListScreen: View {
             default: return false
             }
         }
+
+        /// Which of the page's sections it is in: what you might ask, today's
+        /// threads, and the rest.
+        var section: Int {
+            switch self {
+            case .waiting, .write, .ask: return 0
+            case .heading(_, let earlier), .thread(_, let earlier): return earlier ? 2 : 1
+            case .nothing, .loading: return 1
+            case .fold: return 2
+            }
+        }
     }
 
     @ViewBuilder
@@ -210,23 +224,25 @@ struct ThreadListScreen: View {
                 .padding(.top, 8)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .srInkRow()
+                .srInkRow(poster: 0)
         }
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            draw(row, span: spans[index]).srInkRow()
+            draw(row, span: spans[index]).srInkRow(poster: row.section)
         }
         if store.loading && !store.conversations.isEmpty {
             ProgressView().tint(SR.accent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .srInkRow()
+                .srInkRow(poster: 2)
         }
     }
 
     private func line(_ facts: HomeBriefing.Facts) -> [Row] {
         // Until the day has been read, the ones that are always worth asking.
         let asks = settled || HomeFacts.read != nil ? ChatLine.asks(facts) : Array(ChatLine.always(facts).prefix(ChatLine.askLimit))
-        var rows: [Row] = [.write] + asks.map(Row.ask)
+        // What jkai needs from you is before what you might ask of it.
+        var rows: [Row] = needs.summary.map { [.waiting($0)] } ?? []
+        rows += [.write] + asks.map(Row.ask)
         guard !store.conversations.isEmpty else {
             rows.append(store.loading ? .loading : .nothing("No threads yet", "What you ask appears here, with whatever came in over WhatsApp"))
             return rows
@@ -270,6 +286,19 @@ struct ThreadListScreen: View {
     @ViewBuilder
     private func draw(_ row: Row, span: LineSpan) -> some View {
         switch row {
+        case .waiting(let what):
+            Button {
+                SRHaptic.tap()
+                router.push(WaitingRef(), on: .chat)
+            } label: {
+                SRStopRow(stop: SRStop(mark: .symbol("hand.raised.fill", .move), title: what.title, detail: what.detail,
+                                       figure: what.figure ?? (what.holding ? "Now" : nil), figureColour: what.holding ? SR.error : SR.ink,
+                                       titleLines: 2, detailLines: 2), span: span, ramp: ChatInk.page)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens everything that needs an answer from you")
+            .accessibilityIdentifier("chat-waiting")
         case .write:
             Button(action: startThread) {
                 ChatOpenRow(title: "Ask jkai anything", icon: "sparkle", hue: .chat, span: span, ramp: ChatInk.page)
@@ -541,6 +570,8 @@ struct ChatScreen: View {
     @State private var deskOpen = false
     @State private var deskFocus: String?
     @State private var deskVisibility = DeskVisibility()
+    /// The private form, while it is up.
+    @State private var keyForm: KeyAsk?
 
     init(conversation: Conversation, opening: String? = nil) {
         self.conversation = conversation
@@ -591,6 +622,7 @@ struct ChatScreen: View {
             }
             .srGround(.quiet)
             .scrollDismissesKeyboard(.interactively)
+            .srKeyForm($keyForm, store: store)
             // A swipe in from the RIGHT edge opens the desk. The left edge is
             // the system's swipe-back and stays that way.
             .overlay(alignment: .trailing) {
@@ -617,6 +649,17 @@ struct ChatScreen: View {
             .onChange(of: store.streamTick) { _, _ in follow(proxy) }
             .onChange(of: store.messages.count) { _, _ in follow(proxy, animated: true) }
             .onChange(of: composerFocused) { _, focused in if focused { follow(proxy, animated: true) } }
+            // A question with buttons gets the room the keyboard had, unless
+            // somebody is typing. One longer than the screen starts at its top,
+            // because it is read before it is answered; one that fits is shown
+            // whole, as the foot of the thread is as far as this can scroll.
+            .task(id: asking) {
+                guard let asking else { return }
+                if draft.isEmpty { composerFocused = false }
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, atBottom else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(asking, anchor: .top) }
+            }
             .task {
                 if let question = router.pendingQuestion {
                     // Seeded, not sent. See AskJkaiIntent for why.
@@ -759,12 +802,17 @@ struct ChatScreen: View {
                 store.resume()
                 store.startPresence()
                 Task { await store.rejoin() }
+                answerIfPressed()
             case .background:
                 store.stopPresence()
             default:
                 break
             }
         }
+        // Approve, pressed on this thread's notification: whichever comes last,
+        // the card or the press.
+        .onChange(of: store.approval) { _, _ in answerIfPressed() }
+        .onChange(of: router.approvals) { _, _ in answerIfPressed() }
         // An empty thread's questions come from the server's Today when it has
         // one, and from the day the app knows.
         .task(id: showsStarters) {
@@ -816,11 +864,12 @@ struct ChatScreen: View {
 
         ForEach(Array(cards.enumerated()), id: \.element) { index, card in
             ChatRailRow(mark: card == .elsewhere || card == .working ? .working : .waiting, span: rail.after[index]) { draw(card) }
+                .id(card)
         }
     }
 
     /// What hangs off the last turn.
-    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify }
+    private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify, approval, key }
 
     private var waiting: [Waiting] {
         var out: [Waiting] = []
@@ -831,8 +880,13 @@ struct ChatScreen: View {
         if store.blocked != nil { out.append(.blocked) }
         if store.plan != nil { out.append(.plan) }
         if store.clarify != nil { out.append(.clarify) }
+        if store.approval != nil { out.append(.approval) }
+        if store.keyAsk != nil { out.append(.key) }
         return out
     }
+
+    /// The one with buttons to press, if one is up.
+    private var asking: Waiting? { waiting.last { $0 == .plan || $0 == .clarify || $0 == .approval } }
 
     @ViewBuilder
     private func draw(_ card: Waiting) -> some View {
@@ -857,7 +911,32 @@ struct ChatScreen: View {
                     Task { await store.answerClarify(answers) }
                 }
             }
+        case .approval:
+            if let approval = store.approval {
+                ApprovalCard(gate: approval, answering: store.answering) { yes in
+                    atBottom = true
+                    Task { await store.answerApproval(yes) }
+                }
+            }
+        case .key:
+            if let ask = store.keyAsk {
+                KeyAskCard(ask: ask, answering: store.answering) {
+                    keyForm = ask
+                } reject: {
+                    atBottom = true
+                    Task { await store.rejectKey() }
+                }
+            }
         }
+    }
+
+    /// Approve was pressed on this card's notification: ask for Face ID now
+    /// that the card is up. Not before the app is — iOS refuses the prompt.
+    private func answerIfPressed() {
+        guard scenePhase == .active, let approval = store.approval,
+              router.approvals.take(approval.confirmId) else { return }
+        atBottom = true
+        Task { await store.answerApproval(true) }
     }
 
     /// The answer a follow-up would be about: the last thing in the thread,
@@ -1039,7 +1118,7 @@ struct ChatScreen: View {
     /// A thread with nothing in it yet, and nothing on its way.
     private var showsStarters: Bool {
         store.messages.isEmpty && !store.loading && !store.sending
-            && store.blocked == nil && store.plan == nil && store.clarify == nil
+            && store.blocked == nil && store.plan == nil && store.clarify == nil && store.approval == nil && store.keyAsk == nil
     }
 
     // MARK: - Voice

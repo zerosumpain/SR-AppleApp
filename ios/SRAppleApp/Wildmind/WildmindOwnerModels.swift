@@ -9,6 +9,8 @@ import Foundation
 //   GET  api/native/wildmind/talk?before&since&limit&who&kinds
 //   GET  api/native/wildmind/chronicle?id=main|companion
 //   GET  api/native/wildmind/inventions
+//   GET  api/native/wildmind/stats, invention?id, pictures?ids&size
+//        (`WildmindDigest.swift`, `WildmindExplained.swift`)
 //   GET  api/native/wildmind/whispers?limit
 //   POST api/native/wildmind/whisper   {text} + Idempotency-Key: <uuid>
 //
@@ -513,6 +515,25 @@ struct WildmindInventionEntry: Decodable, Sendable, Equatable, Hashable, Identif
     var notes: [String]
     var rationale: String?
 
+    // What a valley that explains its inventions adds. All of it is missing
+    // from an older one, and the panel is then one plain list.
+
+    /// The problem it answers (`WildmindProblem.key`).
+    var solves: String? = nil
+    /// The main thing it does, in a sentence.
+    var does: String? = nil
+    /// How many times; nil for what only comes out of something else.
+    var made: Int? = nil
+    var standing: Int? = nil
+    /// "The first thing in this life that catches fish."
+    var first: String? = nil
+    /// Known from an earlier life.
+    var handedDown = false
+    /// How many later ones were made from it, at it, onto it or to better it.
+    var ledTo = 0
+    /// The valley can draw it.
+    var picture = false
+
     init(id: String, name: String, kind: String? = nil, description: String? = nil, inventor: String? = nil,
          day: Int? = nil, placed: Bool = false, summary: String? = nil, notes: [String] = [], rationale: String? = nil) {
         self.id = id
@@ -527,7 +548,10 @@ struct WildmindInventionEntry: Decodable, Sendable, Equatable, Hashable, Identif
         self.rationale = rationale
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, kind, description, inventor, day, placed, summary, notes, rationale }
+    private enum CodingKeys: String, CodingKey {
+        case id, name, kind, description, inventor, day, placed, summary, notes, rationale
+        case solves, does, made, standing, first, handedDown, ledTo, picture
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -544,6 +568,48 @@ struct WildmindInventionEntry: Decodable, Sendable, Equatable, Hashable, Identif
         summary = c.wmString(.summary).flatMap { $0.isEmpty ? nil : $0 }
         notes = (c.wmList(.notes) as [String]).filter { !$0.isEmpty }
         rationale = c.wmString(.rationale).flatMap { $0.isEmpty ? nil : $0 }
+        solves = c.wmText(.solves)
+        does = c.wmText(.does)
+        made = c.wmInt(.made)
+        standing = c.wmInt(.standing)
+        first = c.wmText(.first)
+        handedDown = c.wmBool(.handedDown) ?? false
+        ledTo = c.wmInt(.ledTo) ?? 0
+        picture = c.wmBool(.picture) ?? false
+    }
+}
+
+/// One of the problems a life meets, and why it matters here.
+struct WildmindProblem: Decodable, Sendable, Equatable, Hashable, Identifiable {
+    var key: String
+    /// "Keeping warm and dry".
+    var label: String
+    /// How many inventions answer it.
+    var count: Int
+    /// From this line's own records: "The cold has ended 22 of the 26 lives
+    /// before this one." Nil when they say nothing.
+    var why: String?
+
+    var id: String { key }
+
+    init(key: String, label: String, count: Int, why: String? = nil) {
+        self.key = key
+        self.label = label
+        self.count = count
+        self.why = why
+    }
+
+    private enum CodingKeys: String, CodingKey { case key, label, count, why }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let key = c.wmText(.key), let label = c.wmText(.label) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no problem"))
+        }
+        self.key = key
+        self.label = label
+        count = c.wmInt(.count) ?? 0
+        why = c.wmText(.why)
     }
 }
 
@@ -567,16 +633,22 @@ struct WildmindRefusal: Decodable, Sendable, Equatable, Hashable {
 struct WildmindInventions: Decodable, Sendable, Equatable {
     var offline: Bool
     var valley: WildmindValley?
+    /// How many there are; more than `inventions` holds, after a very long life.
+    var count: Int
     var inventions: [WildmindInventionEntry]
+    /// In the order a life meets them; empty from an older valley.
+    var problems: [WildmindProblem]
     var refused: [WildmindRefusal]
 
-    private enum CodingKeys: String, CodingKey { case state, valley, inventions, refused }
+    private enum CodingKeys: String, CodingKey { case state, valley, count, inventions, problems, refused }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         offline = WildmindLane.isOffline(c.wmString(.state))
         valley = try? c.decodeIfPresent(WildmindValley.self, forKey: .valley)
         inventions = c.wmList(.inventions)
+        count = max(c.wmInt(.count) ?? 0, inventions.count)
+        problems = c.wmList(.problems)
         refused = c.wmList(.refused)
     }
 }

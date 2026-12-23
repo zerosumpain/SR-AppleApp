@@ -68,6 +68,8 @@ struct WildmindTalkScreen: View {
         .onChange(of: draft) { _, _ in store.acknowledgeFailure() }
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
+            // Whether anybody can hear a whisper is the valley's to say, now.
+            Task { await valley.load() }
             await store.poll()
         }
         .task {

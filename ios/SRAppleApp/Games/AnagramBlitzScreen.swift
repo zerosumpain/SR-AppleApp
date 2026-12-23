@@ -256,7 +256,7 @@ struct AnagramPlaying: View {
                     .fill(LinearGradient(colors: [SR.accent, SR.accentDeep], startPoint: .top, endPoint: .bottom))
                 Text(letter)
                     .font(.system(size: side * 0.55, weight: .heavy, design: .rounded))
-                    .foregroundStyle(SR.cream)
+                    .foregroundStyle(SR.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             } else {

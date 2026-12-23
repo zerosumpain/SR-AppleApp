@@ -26,6 +26,7 @@ extension HubTone {
 /// has to remember when they slept to read their own chart.
 struct HeartRateDay: View {
     let timeline: HeartTimeline
+    @Environment(\.srPoster) private var poster
 
     private struct Span: Identifiable {
         let start: Date
@@ -82,7 +83,7 @@ struct HeartRateDay: View {
                 Chart {
                     ForEach(spans) { span in
                         RectangleMark(xStart: .value("From", span.start), xEnd: .value("To", span.end))
-                            .foregroundStyle((span.kind == "Sleep" ? Self.asleep : Self.workout).opacity(0.14))
+                            .foregroundStyle((span.kind == "Sleep" ? asleep : workout).opacity(poster == nil ? 0.14 : 0.24))
                     }
                     if let resting = timeline.restingHeartRate {
                         RuleMark(y: .value("Resting", resting.value))
@@ -96,7 +97,7 @@ struct HeartRateDay: View {
                     }
                     ForEach(points) { p in
                         LineMark(x: .value("Time", p.at), y: .value("bpm", p.bpm))
-                            .foregroundStyle(SR.Hue.health.base)
+                            .foregroundStyle(poster?.mark ?? SR.Hue.health.onPage)
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 1.8))
                     }
@@ -121,8 +122,8 @@ struct HeartRateDay: View {
                 .accessibilityLabel("Heart rate over the last 24 hours")
 
                 HStack(spacing: 14) {
-                    legend(Self.asleep.opacity(0.4), "Sleep")
-                    legend(Self.workout.opacity(0.4), "Workout")
+                    legend(asleep.opacity(poster == nil ? 0.4 : 0.6), "Sleep")
+                    legend(workout.opacity(poster == nil ? 0.4 : 0.6), "Workout")
                     Spacer()
                     Text("15-min averages").font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
                 }
@@ -132,8 +133,8 @@ struct HeartRateDay: View {
     }
 
     /// The colours those two are on the line either side of it.
-    private static var asleep: Color { SR.Hue.daydream.base }
-    private static var workout: Color { SR.Hue.steps.base }
+    private var asleep: Color { poster?.two ?? SR.Hue.daydream.onPage }
+    private var workout: Color { poster?.three ?? SR.Hue.steps.onPage }
 
     private func yDomain(_ points: [HeartTimeline.Point]) -> ClosedRange<Double> {
         var values = points.map(\.bpm)

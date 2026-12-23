@@ -583,7 +583,7 @@ struct OfflineChessCheckBadge: View {
         Text("CHECK")
             .font(SR.Text.label(11))
             .tracking(1)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.paper)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(Capsule().fill(SR.error))

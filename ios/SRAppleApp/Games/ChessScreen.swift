@@ -251,7 +251,7 @@ struct ChessTableCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(number)")
                 .font(SR.Text.label(13))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.paper)
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(SR.accent))
                 .accessibilityHidden(true)
@@ -785,7 +785,7 @@ struct ChessMoveStripView: View {
     private func chip(_ pair: ChessMovePair, latest: Bool) -> some View {
         Text(pair.text)
             .font(SR.Text.mono(14))
-            .foregroundStyle(latest ? Color.white : SR.ink)
+            .foregroundStyle(latest ? SR.paper : SR.ink)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 10)
@@ -998,7 +998,7 @@ struct ChessPlaying: View {
             Circle().fill(inCheck ? SR.error : turn.deep)
             Text(ChessPieceKind.king.glyph)
                 .font(.system(size: 26))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(inCheck ? SR.paper : Color.white)
         }
         .frame(width: 46, height: 46)
         .accessibilityHidden(true)
@@ -1228,7 +1228,7 @@ struct ChessFinished: View {
             Circle().fill(tone)
             Image(systemName: symbol)
                 .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(SR.on(tone))
         }
         .frame(width: 60, height: 60)
         .scaleEffect(appeared ? 1 : 0.5)

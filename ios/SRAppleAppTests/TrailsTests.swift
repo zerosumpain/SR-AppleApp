@@ -636,7 +636,7 @@ final class TrailSnapshotTests: XCTestCase {
                     .padding(.bottom, 34)
                     ForEach(stops) { SRStopRow(stop: $0.drawn) }
                 }
-                .srLine([SR.Hue.move.base])
+                .srLine([SR.Hue.move.onPage])
             }
             .srPaper()
             .navigationTitle("Health")

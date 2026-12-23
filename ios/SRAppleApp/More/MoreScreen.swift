@@ -51,6 +51,7 @@ struct MoreScreen: View {
     @ObservedObject private var captures = CaptureStore.shared
     @ObservedObject private var recorder = CaptureRecorder.shared
     @ObservedObject private var flows = FlowAttentionStore.shared
+    @ObservedObject private var jkai = WaitingStore.shared
     @EnvironmentObject private var router: Router
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The order this visit opened with. Counting a tap must not move the
@@ -80,6 +81,7 @@ struct MoreScreen: View {
             // it was estimated at loops at the bottom.
             VStack(alignment: .leading, spacing: SR.cardGap) {
                 line(entries)
+                    .srPoster(0)
                 Group {
                     if typeSize.isAccessibilitySize {
                         // One column at the accessibility sizes, each door as
@@ -93,12 +95,14 @@ struct MoreScreen: View {
                         grid(entries)
                     }
                 }
+                .srPoster(1, room: 20)
                 .padding(.horizontal, SR.gutter)
             }
             .padding(.bottom, 28)
+            .srPosterWall()
         }
         .accessibilityIdentifier("more-screen")
-        .srGround(.warm)
+        .srGround(.warm, page: .more)
         // The tray, with More lit: this is where it goes.
         .srTray(.more)
         .toolbar(.hidden, for: .tabBar)
@@ -137,6 +141,7 @@ struct MoreScreen: View {
             if AccessStore.ownerSite {
                 await captures.load()
                 if !flows.loaded { await flows.load() }
+                if jkai.held == nil { await jkai.load() }
             }
             guard !Task.isCancelled else { return }
             settled = true
@@ -152,6 +157,7 @@ struct MoreScreen: View {
             if AccessStore.ownerSite {
                 await captures.load()
                 await flows.load()
+                await jkai.load()
             }
             settled = true
             withAnimation(.snappy) { waiting = MoreLine.waiting(facts) }
@@ -175,7 +181,7 @@ struct MoreScreen: View {
             }
             end(MoreLine.rest(mine))
         }
-        .srLine([SR.accent, SR.Hue.trips.base])
+        .srLine([SR.accent, SR.Hue.trips.onPage])
     }
 
     private func stop(_ waiting: MoreLine.Waiting, door: HubEntry) -> some View {
@@ -218,14 +224,18 @@ struct MoreScreen: View {
     /// Whether nothing waiting is the truth, or only a read that failed.
     private var known: Bool {
         settled && (!access.familyBoards || (tasks.board != nil && backlog.board != nil))
-            && (!AccessStore.ownerSite || (flows.loaded && captures.error == nil))
+            && (!AccessStore.ownerSite || (flows.loaded && captures.error == nil && jkai.held != nil))
     }
 
     private var facts: MoreLine.Facts {
         var f = MoreLine.Facts()
         f.recording = recorder.recording
-        f.asking = flows.all.filter(\.hasQuestion).map(\.title)
-        f.failing = flows.all.filter { FlowStats.isFailing($0) && !$0.hasQuestion }.map(\.title)
+        f.jkai = jkai.summary
+        // Among what is waiting already, so they are said once.
+        if f.jkai?.flows != true {
+            f.asking = flows.all.filter(\.hasQuestion).map(\.title)
+            f.failing = flows.all.filter { FlowStats.isFailing($0) && !$0.hasQuestion }.map(\.title)
+        }
         if let summary = tasks.summary {
             // A parent's list is what is waiting for their yes; their own
             // tasks count once there is none.
@@ -308,7 +318,7 @@ struct MoreScreen: View {
 
     /// What sits in More, as doors.
     enum Item: Hashable {
-        case trips, news, report, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
+        case waiting, trips, news, report, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
         case place(Router.Tab)
 
         /// The door's identifier (`more-<id>`, which the UI tests find it
@@ -326,6 +336,8 @@ struct MoreScreen: View {
     /// install sees, and the tie-break for doors used equally.
     private var items: [Item] {
         var all: [Item] = []
+        // What jkai is holding for, and what has stopped: the owner's.
+        if AccessStore.ownerSite { all.append(.waiting) }
         if showsTrips { all.append(.trips) }
         if showsNews { all.append(.news) }
         // The morning report is on Home until it has been read; here always.
@@ -363,6 +375,9 @@ struct MoreScreen: View {
     /// One door: what it shows, and where it goes.
     private func entry(_ item: Item) -> HubEntry {
         switch item {
+        case .waiting:
+            return HubEntry(id: item.id, icon: "hand.raised.fill", title: "Waiting", status: jkai.summary.map { "\($0.count) to answer" },
+                            hint: "Everything jkai needs from you, answered here") { router.pushFromHub(WaitingRef()) }
         case .trips:
             let next = trips.upcoming()
             let questions = HomeTripWords.openQuestions(next.flatMap { trips.bundles[$0.id] })

@@ -11,6 +11,8 @@ import SwiftUI
 enum HubArt {
     static func hue(_ id: String) -> SR.Hue {
         switch id {
+        // The one hot colour no other door wears: somebody is waiting.
+        case "waiting": return .move
         case "trips": return .trips
         case "news": return .news
         // The report in the colour of early light, beside the news.
@@ -23,7 +25,7 @@ enum HubArt {
         // Captures in the red of a recording light.
         case "captures": return .alerts
         // Keynote mode in the slate of a stage before the lights go up.
-        case "keynote": return settings
+        case "keynote": return .settings
         case "steps": return .steps
         case "tasks": return .tasks
         case "backlog": return .backlog
@@ -36,20 +38,14 @@ enum HubArt {
         case "health": return .health
         case "family": return .family
         case "offline": return .health
-        case "settings": return settings
+        case "settings": return .settings
         default: return .flows
         }
     }
 
-    /// Settings is the one door with no feature of its own, so no feature's
-    /// hue: a deep slate, the same under every palette, that sits quietly
-    /// among the bright ones and still has a picture on it.
-    static var settings: SR.Hue {
-        SR.Hue(base: Color(hex: 0x2B2850), glow: Color(hex: 0x6C67A6), onFill: .white)
-    }
-
     static func motif(_ id: String) -> GamesTileMotif {
         switch id {
+        case "waiting": return .bubbles
         case "trips": return .map
         case "news": return .lines
         case "report": return .hills
@@ -110,7 +106,7 @@ struct HubTile: View {
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-                .shadow(color: entry.hue.base.opacity(0.26), radius: size == .small ? 8 : 12, y: 5)
+                .shadow(color: entry.hue.shade(0.26), radius: size == .small ? 8 : 12, y: 5)
                 .contentShape(shape)
         }
         .buttonStyle(SRPressStyle())
@@ -274,7 +270,7 @@ struct HubTile: View {
         let scaled = side * min(max(markScale, 1), size == nil ? 1.6 : 1.25)
         return Image(systemName: entry.icon)
             .font(.system(size: scaled * 0.44, weight: .bold))
-            .foregroundStyle(entry.hue.base)
+            .foregroundStyle(entry.hue.onDisc)
             .frame(width: scaled, height: scaled)
             .background(RoundedRectangle(cornerRadius: scaled * 0.3, style: .continuous).fill(entry.hue.onFill.opacity(0.94)))
             .shadow(color: Color.black.opacity(0.12), radius: 3, y: 1)
@@ -286,7 +282,7 @@ struct HubTile: View {
         if entry.count > 0 {
             Text("\(entry.count)")
                 .font(SR.Text.label(12))
-                .foregroundStyle(.white)
+                .foregroundStyle(SR.paper)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 22, minHeight: 22)
                 .background(Capsule().fill(SR.error))
@@ -354,11 +350,14 @@ struct HubSyncButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption) private var glyph: CGFloat = 13
 
-    /// The palette's three loudest hues, so it is vivid in every palette.
+    /// The palette's three loudest hues, so it is vivid in every palette; the
+    /// accent alone in a flat one. `ink` is what reads on the middle of it.
     private var fill: LinearGradient {
-        LinearGradient(colors: [SR.Hue.alerts.glow, SR.Hue.family.base, SR.Hue.games.base],
-                       startPoint: .leading, endPoint: .trailing)
+        let loud = SRPaint.current.isFlat ? [SR.accentDeep, SR.accentDeep] : [SR.Hue.alerts.base, SR.Hue.family.base, SR.Hue.games.base]
+        return LinearGradient(colors: loud, startPoint: .leading, endPoint: .trailing)
     }
+
+    private var ink: Color { SRPaint.current.isFlat ? SR.paper : SR.Hue.family.onFill }
 
     var body: some View {
         Button {
@@ -372,12 +371,12 @@ struct HubSyncButton: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(.horizontal, 13)
             .frame(minHeight: 32)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
-            .shadow(color: SR.Hue.family.base.opacity(0.45), radius: 7, y: 3)
+            .shadow(color: SR.Hue.family.shade(0.45), radius: 7, y: 3)
             // The capsule is drawn smaller than the 44-point target it sits in.
             .frame(minHeight: 44)
             .contentShape(Rectangle())

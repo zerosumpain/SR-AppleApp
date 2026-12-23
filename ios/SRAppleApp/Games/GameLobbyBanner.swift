@@ -89,7 +89,7 @@ private struct GameLobbyStrip: View {
                 HStack(spacing: 10) {
                     Image(systemName: GamesArt.icon(lobby.game))
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(hue.base)
+                        .foregroundStyle(hue.onDisc)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(hue.onFill.opacity(0.94)))
                         .accessibilityHidden(true)
@@ -107,13 +107,13 @@ private struct GameLobbyStrip: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Group {
                         if store.busy == lobby.roomId {
-                            ProgressView().tint(hue.base)
+                            ProgressView().tint(hue.onDisc)
                         } else {
                             Text(lobby.action)
                                 .font(SR.Text.title(15))
                         }
                     }
-                    .foregroundStyle(hue.base)
+                    .foregroundStyle(hue.onDisc)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 36)
                     .background(Capsule().fill(hue.onFill))
@@ -146,8 +146,10 @@ private struct GameLobbyStrip: View {
         .background {
             ZStack {
                 hue.gradient
-                RadialGradient(colors: [Color.white.opacity(0.22), Color.clear],
-                               center: .topLeading, startRadius: 0, endRadius: 260)
+                if !SRPaint.current.isFlat {
+                    RadialGradient(colors: [Color.white.opacity(0.22), Color.clear],
+                                   center: .topLeading, startRadius: 0, endRadius: 260)
+                }
             }
             .ignoresSafeArea(edges: .top)
         }

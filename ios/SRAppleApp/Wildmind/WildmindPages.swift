@@ -1,16 +1,36 @@
 import SwiftUI
 
-/// The pages the Wildmind page opens: Talk (with the whisper composer),
-/// Chronicle, Inventions and one invention. Pushed on More's stack, which
-/// registers `WildmindPageView` for them (`ContentView`).
+/// The pages the Wildmind page opens: Stats, Inventions and one invention,
+/// Talk (with the whisper composer), Chronicle, the map and the valley in 3D.
+/// Pushed on More's stack, which registers `WildmindPageView` for them
+/// (`ContentView`); an alert's link opens the same ones (`WildmindLink`).
 enum WildmindPage: Hashable {
-    /// The valley in 3D, full-screen (`WildmindWorldScreen`).
-    case world
+    case stats
+    case inventions
+    /// One invention, by the valley's id for it.
+    case invention(String)
     /// `compose`: open with the whisper composer focused.
     case talk(compose: Bool)
-    case chronicle
-    case inventions
-    case invention(WildmindInventionEntry)
+    /// `main` or `companion`: whose to open on.
+    case chronicle(String)
+    case map
+    /// The valley in 3D, full-screen (`WildmindWorldScreen`).
+    case world
+
+    /// The pages a link stacks on Wildmind's own, so Back goes where a reader
+    /// who walked there would go.
+    static func path(to link: WildmindLink) -> [WildmindPage] {
+        switch link.place {
+        case .valley: return []
+        case .stats: return [.stats]
+        case .inventions: return [.inventions]
+        case .invention(let id): return [.inventions, .invention(id)]
+        case .talk: return [.talk(compose: false)]
+        case .chronicle: return [.chronicle(WildmindWho.main)]
+        case .map: return [.map]
+        case .world: return [.world]
+        }
+    }
 }
 
 struct WildmindPageView: View {
@@ -18,11 +38,13 @@ struct WildmindPageView: View {
 
     var body: some View {
         switch page {
-        case .world: WildmindWorldScreen()
-        case .talk(let compose): WildmindTalkScreen(compose: compose)
-        case .chronicle: WildmindChronicleScreen()
+        case .stats: WildmindStatsScreen()
         case .inventions: WildmindInventionsScreen()
-        case .invention(let invention): WildmindInventionScreen(invention: invention)
+        case .invention(let id): WildmindInventionScreen(id: id)
+        case .talk(let compose): WildmindTalkScreen(compose: compose)
+        case .chronicle(let who): WildmindChronicleScreen(who: who)
+        case .map: WildmindMapScreen()
+        case .world: WildmindWorldScreen()
         }
     }
 }
@@ -131,7 +153,7 @@ struct WildmindStaleNote: View {
 }
 
 extension WildmindTone {
-    /// By id: JKai in the accent, Wren in the petrol ink, anyone else ochre.
+    /// By id: JKai in the accent, Wren in its ink, anyone else in grey.
     static func of(who: String?) -> Color {
         switch who {
         case "main"?: return SR.accent

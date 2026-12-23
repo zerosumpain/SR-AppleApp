@@ -1,71 +1,21 @@
 import SwiftUI
 
-// MARK: - The two gates the phone answers
+// MARK: - The gates the phone answers
 //
-// A turn can stop and ask for a plan approval or an answer to a question. Both
-// used to show "Needs the website". They are answered here now, through the
-// same `PATCH /api/workflows/orchestrator/chat` the web uses (`plan_ack`,
-// `clarify_ack`), which has always been on the device lane.
+// A turn can stop and ask for a plan approval, an answer to a question, or a
+// yes to something it wants to do (`Approval.swift`). All three used to show
+// "Needs the website". They are answered here, through the same
+// `PATCH /api/workflows/orchestrator/chat` the web uses (`plan_ack`,
+// `clarify_ack`, `confirm_ack`).
 //
-// The other three stay on the desk, on purpose: `confirm` approves a command
-// the agent wants to RUN, `approval` the same for a tool, and `secret_request`
-// asks for a credential. A thumb on a train is not where those get approved,
-// and an app that could would be one stolen phone from running anything.
+// A `confirm` sends, deletes, unlocks or spends, and stayed on the desk until
+// 2026-12 because an app that could approve one was one stolen phone from
+// running anything. Now that yes needs Face ID and the site checks it
+// (`Site/Presence.swift`), so a phone without its owner still cannot.
 //
 // The stream is still dropped the moment a gate opens — that is what lets the
 // site's WhatsApp escalation fire if nobody answers (see `ChatStore.handle`).
 // Answering picks the same job back up from its last event.
-
-struct PlanGate: Hashable {
-    struct Step: Hashable, Identifiable {
-        let id: String
-        let title: String
-        let detail: String
-    }
-    let planId: String
-    let summary: String?
-    let steps: [Step]
-    let files: [String]
-
-    init?(_ json: [String: Any]) {
-        guard let planId = json["planId"] as? String,
-              let plan = json["plan"] as? [String: Any] else { return nil }
-        self.planId = planId
-        summary = plan["summary"] as? String
-        steps = (plan["steps"] as? [[String: Any]] ?? []).enumerated().map { index, raw in
-            Step(
-                id: raw["id"] as? String ?? "\(index)",
-                title: raw["title"] as? String ?? "Step \(index + 1)",
-                detail: raw["detail"] as? String ?? ""
-            )
-        }
-        files = (plan["filesToTouch"] as? [[String: Any]] ?? []).compactMap { raw in
-            guard let path = raw["path"] as? String else { return nil }
-            return "\(raw["action"] as? String ?? "change") \(path)"
-        }
-    }
-}
-
-struct ClarifyGate: Hashable {
-    struct Question: Hashable, Identifiable {
-        let id: String
-        let text: String
-        let choices: [String]
-    }
-    let clarifyId: String
-    let questions: [Question]
-
-    init?(_ json: [String: Any]) {
-        guard let clarifyId = json["clarifyId"] as? String else { return nil }
-        self.clarifyId = clarifyId
-        questions = (json["questions"] as? [[String: Any]] ?? []).compactMap { raw in
-            guard let id = raw["id"] as? String, let text = raw["text"] as? String else { return nil }
-            let choices = (raw["kind"] as? String) == "choice" ? (raw["choices"] as? [String] ?? []) : []
-            return Question(id: id, text: text, choices: choices)
-        }
-        if questions.isEmpty { return nil }
-    }
-}
 
 /// A plan, waiting on a yes.
 struct PlanCard: View {
@@ -111,23 +61,23 @@ struct PlanCard: View {
                     .foregroundStyle(SR.inkMuted)
             }
 
-            HStack(spacing: 10) {
+            SRFlowLayout(spacing: 10) {
                 Button {
                     SRHaptic.ok()
                     answer("approved", nil)
                 } label: {
-                    SRButtonLabel(title: "Approve", icon: "checkmark")
+                    SRAnswer(title: "Approve", icon: "checkmark", ink: SR.paper, fill: SR.accent)
                 }
-                .srButton(.prominent)
 
                 Menu {
                     Button { adjusting = true } label: { Label("Suggest a change", systemImage: "pencil") }
                     Button(role: .destructive) { answer("rejected", nil) } label: { Label("Reject", systemImage: "xmark") }
                 } label: {
-                    SRButtonLabel(title: "Other", icon: "ellipsis")
+                    SRAnswer(title: "Other", icon: "ellipsis", fill: SR.paper)
                 }
-                .srButton(.regular)
             }
+            .buttonStyle(SRPressStyle())
+            .opacity(answering ? 0.45 : 1)
             .disabled(answering)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,10 +154,11 @@ struct ClarifyCard: View {
                 SRHaptic.ok()
                 answer(answers.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
             } label: {
-                SRButtonLabel(title: "Answer", icon: "arrow.up")
+                SRAnswer(title: "Answer", icon: "arrow.up", ink: SR.paper, fill: SR.accent)
             }
-            .srButton(.prominent)
+            .buttonStyle(SRPressStyle())
             .disabled(answering || !complete)
+            .opacity(answering || !complete ? 0.45 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)

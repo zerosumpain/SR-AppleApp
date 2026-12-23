@@ -11,10 +11,9 @@ import Foundation
 // north-east, and the explored patch an irregular blob round the camp.
 //
 // JKai and Wren are the names the public site uses for the two people; the
-// places are invented. Day five of the third life, spring, a cloudy
-// afternoon: JKai walking up to the lake from the camp, Wren at work by the
-// hearth. `?have=` with the current version is answered without the grid, as
-// the site does.
+// places are invented. Day 404 of the ninth life, spring, a cloudy afternoon:
+// JKai walking back from the lake, Wren at work by the hearth. `?have=` with
+// the current version is answered without the grid, as the site does.
 
 enum WildmindDemo {
     static let w = 46
@@ -161,7 +160,7 @@ enum WildmindDemo {
         let wrenTrail = [(21.2, 18.4), (21.6, 19.3), (22.0, 20.1)].map { point($0.0, $0.1) }.joined(separator: ",")
         return """
         {"v":1,"status":"running","terrainVersion":\(q(version)),\
-        "time":{"day":5,"season":"spring","dayOfSeason":5,"hour":15.5,"daylight":0.86,"weather":"cloudy","tempC":11},\
+        "time":{"day":404,"season":"spring","dayOfSeason":5,"hour":15.5,"daylight":0.86,"weather":"cloudy","tempC":11},\
         "people":[\
         {"id":"main","name":"JKai","x":\(n(jkai.x)),"z":\(n(jkai.z)),"heading":0.7,"activity":"walking","doing":"walking",\
         "alive":true,"thinking":false,"near":"Heron Lake","trail":[\(trail)],"morale":"good"},\
@@ -173,13 +172,15 @@ enum WildmindDemo {
         "structures":[[\(xz(21.0, 19.0)),1,0,"shelter"],[\(xz(23.0, 19.6)),1,0,"store"],\
         [\(xz(21.9, 17.7)),1,1,"fire"],[\(xz(19.4, 20.8)),0,0,"pen"]],\
         "fires":[[\(xz(21.9, 17.7))]],\
-        "stats":{"generation":3,"earlierLives":[{"n":2,"days":2.9,"cause":"starvation"},{"n":1,"days":32.3,"cause":"cold"}],\
-        "invented":2,"latest":[{"name":"Reed basket","kind":"container","day":4,"by":"companion"},\
-        {"name":"Fire drill","kind":"tool","day":2,"by":"main"}],\
+        "stats":{"generation":9,"earlierLives":[{"n":8,"days":236.6,"cause":"starvation"},{"n":7,"days":75.6,"cause":"starvation"},\
+        {"n":6,"days":352.3,"cause":"cold"},{"n":5,"days":31.4,"cause":"cold"},{"n":4,"days":151.1,"cause":"cold"},\
+        {"n":3,"days":33.1,"cause":"cold"},{"n":2,"days":113,"cause":"cold"},{"n":1,"days":29.7,"cause":"starvation"}],\
+        "invented":19,"latest":[{"name":"Many-hook set-line","kind":"structure","day":404,"by":"companion"},\
+        {"name":"Smoked fish","kind":"food","day":371,"by":"companion"},{"name":"Fish smoking rack","kind":"structure","day":371,"by":"companion"}],\
         "refused":3,"placesFound":\(places.count),"exploredTiles":\(explored),\
         "built":{"shelter":1,"store":1,"fire":1,"pen":0,"other":0},"tamed":0,\
         "milestones":{"met":true,"partners":false,"shelter":true,"fire":true,"store":true,"pen":false},\
-        "choices":{"thought":41,"habit":63},\
+        "choices":{"thought":3204,"habit":4711},\
         "models":{"mind":"claude-haiku-5-5","designer":"claude-sonnet-5-5"}}}
         """
     }

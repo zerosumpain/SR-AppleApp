@@ -442,7 +442,7 @@ final class WildmindOwnerTests: XCTestCase {
         let talk = try decode(WildmindTalkPage.self, try XCTUnwrap(demo("GET", "talk", ["limit": "60"], now: now)))
         XCTAssertFalse(talk.entries.isEmpty)
         XCTAssertEqual(talk.entries.map(\.id), talk.entries.map(\.id).sorted(by: >), "newest first")
-        XCTAssertEqual(talk.valley?.day, 5)
+        XCTAssertEqual(talk.valley?.day, 404)
         XCTAssertTrue(Set(talk.entries.map(\.kind)).isSuperset(of: [.speech, .thought, .whisper, .diary]))
 
         for id in ["main", "companion"] {
@@ -455,11 +455,24 @@ final class WildmindOwnerTests: XCTestCase {
         XCTAssertNil(demo("GET", "chronicle", ["id": "stranger"], now: now))
 
         let inventions = try decode(WildmindInventions.self, try XCTUnwrap(demo("GET", "inventions", now: now)))
-        XCTAssertEqual(inventions.inventions.map(\.name), ["Reed basket", "Fire drill"])
+        XCTAssertEqual(inventions.inventions.count, 19)
+        XCTAssertEqual(inventions.inventions.first?.name, "Many-hook set-line")
+        XCTAssertTrue(inventions.inventions.contains { $0.id == "reed_basket" })
         XCTAssertEqual(inventions.refused.count, 3)
 
         let whispers = try decode(WildmindWhispers.self, try XCTUnwrap(demo("GET", "whispers", now: now)))
         XCTAssertEqual(whispers.whispers.first?.status, .heard)
+        let stats = try decode(WildmindDigest.self, try XCTUnwrap(demo("GET", "stats", now: now)))
+        XCTAssertEqual(stats.life?.n, 9)
+        XCTAssertFalse(stats.offline)
+        // Every one on the list has a page, and the page says the same.
+        for entry in inventions.inventions {
+            let reply = try decode(WildmindExplainedReply.self, try XCTUnwrap(demo("GET", "invention", ["id": entry.id], now: now), entry.id))
+            XCTAssertEqual(reply.invention?.name, entry.name)
+            XCTAssertEqual(reply.invention?.ledTo.count, entry.ledTo)
+            XCTAssertEqual(reply.invention?.need?.key, entry.solves)
+        }
+        XCTAssertNil(demo("GET", "invention", ["id": "nothing"], now: now))
         XCTAssertNil(demo("GET", "nope", now: now))
         XCTAssertNil(demo("DELETE", "talk", now: now))
     }

@@ -102,7 +102,7 @@ struct BatPhoneConfirmSheet: View {
             VStack(spacing: 18) {
                 Image(systemName: BatPhoneLook.symbol)
                     .font(SR.Text.display(28))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(SR.paper)
                     .frame(width: 68, height: 68)
                     .background(Circle().fill(SR.error))
                     .accessibilityHidden(true)

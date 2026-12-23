@@ -68,7 +68,7 @@ struct FamilyScreen: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .srGround(.warm)
+        .srGround(.warm, page: .family)
         .onReceive(companion.$paired.removeDuplicates()) { companionPaired = $0 }
         .navigationTitle("Family")
         .navigationBarTitleDisplayMode(.inline)
@@ -145,18 +145,26 @@ struct FamilyScreen: View {
             if orbit == nil { mapPanel(view, focus: focus?.coordinates) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    SRLead(sentence: FamilyLine.sentence(FamilyLine.places(view)), identifier: "family-sentence")
+                    VStack(alignment: .leading, spacing: 0) {
+                        SRLead(sentence: FamilyLine.sentence(FamilyLine.places(view)), identifier: "family-sentence")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, SRLine.trailing)
+                            .padding(.top, 12)
+                            .padding(.bottom, 14)
+                        if let orbit { orbitPanel(view, classic: orbit, colours: colours) }
+                    }
+                    .srPoster(0)
+                    VStack(alignment: .leading, spacing: 0) { here(view) }
+                        .srPoster(1, room: 14, foot: 6)
+                    VStack(alignment: .leading, spacing: 0) { next(view) }
+                        .srPoster(2, foot: hasNext ? 14 : 0)
+                    VStack(alignment: .leading, spacing: 0) { dayAndNote(view, colours: colours) }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, SRLine.trailing)
-                        .padding(.top, 12)
-                        .padding(.bottom, 14)
-                    if let orbit { orbitPanel(view, classic: orbit, colours: colours) }
-                    stops(view)
-                    dayAndNote(view, colours: colours)
+                        .srPoster(3)
                 }
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .srLine([SR.Hue.family.base, SR.accent, SR.Hue.trips.base])
+                .srLine([SR.Hue.family.onPage, SR.accent, SR.Hue.trips.onPage])
             }
             .srRefreshable { await store.load(); await walks.load(); await gifts.load(); await forecast.load(force: true) }
         }
@@ -169,6 +177,7 @@ struct FamilyScreen: View {
             router.push(FamilyPersonRoute(subject: subject), on: .family)
         }
         .frame(height: 300)
+        .srLampHere()
         .padding(.horizontal, SR.gutter)
         .overlay(alignment: .bottom) {
             // Where that ring is: `FamilyOrbitView` keeps it this far in.
@@ -180,19 +189,27 @@ struct FamilyScreen: View {
         .padding(.bottom, 26)
     }
 
-    /// What needs a look, who is out on a route, where everyone is, and what
-    /// happens next.
+    /// What needs a look, who is out on a route, and where everyone is.
     @ViewBuilder
-    private func stops(_ view: HouseholdView) -> some View {
+    private func here(_ view: HouseholdView) -> some View {
         // The owner's own reminder that the family sees a held place.
         LocationHoldStop()
         if let items = forecast.forecast?.watch, !items.isEmpty { FamilyWatchStops(items: items) }
         LiveWalkStops(walks: walks.walks)
         FamilyPlaceStops(view: view)
+    }
+
+    /// What happens next, and the routes given to you.
+    @ViewBuilder
+    private func next(_ view: HouseholdView) -> some View {
         if let f = forecast.forecast, FamilyNextStops.hasContent(f) {
             FamilyNextStops(forecast: f, me: view.people.first(where: \.isSelf)?.subject, faces: FamilyFaces(view: view))
         }
         if !gifts.gifts.isEmpty { RouteGiftStops(store: gifts) }
+    }
+
+    private var hasNext: Bool {
+        forecast.forecast.map { FamilyNextStops.hasContent($0) } == true || !gifts.gifts.isEmpty
     }
 
     /// Each person's day as a ridge (how far from home, when), and what this

@@ -421,7 +421,7 @@ struct GameLobby<Store: GameRoomStoring>: View {
                         // On the header's colour: its own type colour, and
                         // solid, in the hue's ink, in the last half-minute.
                         .background(Capsule().fill(hue.onFill.opacity(left < 30 ? 0.95 : 0.22)))
-                        .foregroundStyle(left < 30 ? hue.base : hue.onFill)
+                        .foregroundStyle(left < 30 ? hue.onDisc : hue.onFill)
                         .accessibilityIdentifier("\(prefix)-lobby-closes")
                 }
             }
@@ -599,7 +599,7 @@ struct GameLobbyHeader: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: GamesArt.icon(room.game))
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(hue.base)
+                    .foregroundStyle(hue.onDisc)
                     .frame(width: 50, height: 50)
                     .background(Circle().fill(hue.onFill.opacity(0.94)))
                     .shadow(color: Color.black.opacity(0.14), radius: 4, y: 2)
@@ -624,7 +624,7 @@ struct GameLobbyHeader: View {
         .background { GamesTileBackdrop(game: room.game, hue: hue, symbolSide: 130) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        .shadow(color: hue.base.opacity(0.28), radius: 14, y: 6)
+        .shadow(color: hue.shade(0.28), radius: 14, y: 6)
     }
 
     private var kicker: String {
@@ -730,9 +730,11 @@ struct GameCountdownView<Store: GameRoomStoring>: View {
         let hue = GamesArt.hue(room.game)
         ZStack {
             SR.band.ignoresSafeArea()
-            RadialGradient(colors: [hue.glow.opacity(0.45), Color.clear], center: .center, startRadius: 10, endRadius: 360)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
+            if !SRPaint.current.isFlat {
+                RadialGradient(colors: [hue.glow.opacity(0.45), Color.clear], center: .center, startRadius: 10, endRadius: 360)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
             VStack(spacing: 18) {
                 HStack(spacing: 10) {
                     GameArtBadge(game: room.game, side: 34)
@@ -748,7 +750,7 @@ struct GameCountdownView<Store: GameRoomStoring>: View {
                 // A tenth of a second is close enough to the server's second,
                 // and a tenth of the work a twentieth was.
                 TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                    GameCountdownFigure(figure: figure, tint: hue.glow)
+                    GameCountdownFigure(figure: figure, tint: hue.onBand)
                 }
                 Text(note)
                     .font(SR.Text.secondary())

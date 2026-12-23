@@ -200,13 +200,14 @@ struct HomeInsightRow: View {
         case .diary, .trip, .weather: return SR.Hue.trips
         case .tasks, .rewards: return SR.Hue.tasks
         case .readiness, .vitals, .sleep, .calm: return SR.Hue.health
-        case .rings: return SR.Hue.move
+        case .rings: return SR.Hue.rings
         case .steps, .lead: return SR.Hue.steps
         case .flows: return SR.Hue.flows
         case .games, .turn: return SR.Hue.games
         case .messages, .mentions: return SR.Hue.messages
         case .daydream: return SR.Hue.daydream
         case .news: return SR.Hue.news
+        case .waiting: return SR.Hue.move
         }
     }
 
@@ -232,6 +233,7 @@ struct HomeInsightRow: View {
         case .rewards: return "sterlingsign.circle.fill"
         case .daydream: return "cloud.fill"
         case .news: return "newspaper.fill"
+        case .waiting: return "hand.raised.fill"
         case .calm: return "checkmark"
         }
     }

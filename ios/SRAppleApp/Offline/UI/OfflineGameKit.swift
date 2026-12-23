@@ -448,7 +448,7 @@ struct OfflineInitial: View {
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
             .font(.system(size: size * 0.45, weight: .bold, design: .rounded))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(SR.on(tone))
             .frame(width: size, height: size)
             .background(
                 Circle().fill(LinearGradient(colors: [tone.opacity(0.85), tone], startPoint: .top, endPoint: .bottom))
@@ -563,15 +563,17 @@ struct OfflineGameBadge: View {
                 OfflineGameArt.motif(category, in: &context, size: canvasSize)
             }
             .clipShape(shape)
-            shape.fill(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0)],
-                                      startPoint: .top, endPoint: .center))
+            if !SRPaint.current.isFlat {
+                shape.fill(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0)],
+                                          startPoint: .top, endPoint: .center))
+            }
             Image(systemName: info.symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(hue.onFill)
                 .shadow(color: Color.black.opacity(0.18), radius: size * 0.04, x: 0, y: size * 0.02)
         }
         .frame(width: size, height: size)
-        .shadow(color: hue.base.opacity(0.3), radius: size * 0.12, x: 0, y: size * 0.06)
+        .shadow(color: hue.shade(0.3), radius: size * 0.12, x: 0, y: size * 0.06)
         .accessibilityHidden(true)
     }
 }

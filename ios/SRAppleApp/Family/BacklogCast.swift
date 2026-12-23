@@ -364,6 +364,7 @@ struct BacklogCastSheet: View {
                     Label("Play on the TV", systemImage: "tv").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .srOnAccent()
                 .controlSize(.large)
                 .disabled(session.ready.isEmpty)
                 .accessibilityIdentifier("backlog-cast-play")

@@ -150,17 +150,36 @@ struct ConnectionsBanner: View {
 
     @ViewBuilder
     private func fixButton(_ lead: ConnectionItem) -> some View {
-        ConnectionFixButton(item: lead, store: store)
+        ConnectionFixButton(item: lead, store: store, brief: true)
     }
 }
 
-/// Fix: Safari for the site's connections, the app itself for the phone's own.
+/// Fix: a private form where a typed key or password repairs it, Safari where
+/// only a sign-in can, the app itself for the phone's own, and nothing at all
+/// where there is nothing to press.
 struct ConnectionFixButton: View {
     let item: ConnectionItem
     @ObservedObject var store: ConnectionsStore
+    /// Room for one word: the banner.
+    var brief = false
+    @State private var form: KeyAsk?
 
     var body: some View {
-        if let fix = item.localFix {
+        // Held by the stack and not the button, which is another view the
+        // moment the list is read again and says something else about this row.
+        ZStack { button }
+            .sheet(item: $form) { ask in
+                KeyForm(ask: ask) { outcome in
+                    guard case .saved = outcome else { return }
+                    Task { await store.refresh() }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var button: some View {
+        switch item.way {
+        case .here(let fix):
             Button {
                 SRHaptic.tap()
                 store.runLocalFix?(fix)
@@ -170,16 +189,29 @@ struct ConnectionFixButton: View {
             .srButton(.prominent)
             .accessibilityLabel("\(fix.buttonTitle): \(item.headline)")
             .accessibilityIdentifier("connection-fix-\(item.id)")
-        } else if let url = item.fixURL {
+        case .form(let ask):
+            Button {
+                SRHaptic.tap()
+                form = ask
+            } label: {
+                SRButtonLabel(title: "Fix", icon: "key.fill")
+            }
+            .srButton(.prominent)
+            .accessibilityLabel("Fix \(item.label)")
+            .accessibilityHint("Opens a private form")
+            .accessibilityIdentifier("connection-fix-\(item.id)")
+        case .page(let url, let label):
             Button {
                 SRHaptic.tap()
                 ConnectionFix.open(url)
             } label: {
-                SRButtonLabel(title: "Fix", icon: "safari")
+                SRButtonLabel(title: brief ? "Fix" : label ?? "Fix", icon: "safari")
             }
             .srButton(.prominent)
-            .accessibilityLabel("Fix \(item.label) in Safari")
+            .accessibilityLabel(label.map { "\($0), in Safari" } ?? "Fix \(item.label) in Safari")
             .accessibilityIdentifier("connection-fix-\(item.id)")
+        case .nothing:
+            EmptyView()
         }
     }
 }
@@ -207,8 +239,8 @@ struct ConnectionAttentionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SRRow(title: item.headline, subtitle: item.detail.isEmpty ? nil : item.detail, icon: item.icon, tone: SR.error)
-            if let hint = item.fixHint, !hint.isEmpty {
-                Text(hint)
+            if let words = item.whatToDo {
+                Text(words)
                     .font(SR.Text.secondary())
                     .foregroundStyle(SR.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -285,7 +317,7 @@ struct ConnectionsSheet: View {
                     } header: {
                         SRSectionLabel(text: "Needs you", trailing: "\(store.count)")
                     } footer: {
-                        ConnectionsFootnote(checkedAt: store.checkedAt)
+                        ConnectionsFootnote(items: store.items, checkedAt: store.checkedAt)
                     }
                 }
             }
@@ -307,14 +339,22 @@ struct ConnectionsSheet: View {
     }
 }
 
-/// What Fix does, and when the site last looked. Said under every list of
-/// these, because "why is this opening Safari" is the obvious question.
+/// Why some of these leave the app, and when the site last looked. Said under
+/// every list with one, because "why is this opening Safari" is the obvious
+/// question.
 struct ConnectionsFootnote: View {
+    let items: [ConnectionItem]
     let checkedAt: Date?
+
+    private var leaves: Bool {
+        items.contains { if case .page = $0.way { return true } else { return false } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Fix opens the site in Safari, where you are signed in — the account's consent screen needs that session.")
+            if leaves {
+                Text("A sign-in opens in Safari, where you are already signed in to the site. It cannot be done in the app.")
+            }
             if let checkedAt {
                 Text("Checked \(checkedAt.formatted(.relative(presentation: .named))).")
             }
@@ -353,7 +393,7 @@ struct SiteConnectionsSection: View {
                     .font(SR.Text.mono())
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
-                if !store.items.isEmpty { ConnectionsFootnote(checkedAt: store.checkedAt) }
+                if !store.items.isEmpty { ConnectionsFootnote(items: store.items, checkedAt: store.checkedAt) }
             }
             .padding(.vertical, 4)
         }

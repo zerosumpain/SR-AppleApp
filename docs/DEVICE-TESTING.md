@@ -62,6 +62,22 @@ This is not an emergency tracking service. The interface must display stale/miss
 
 - From the main Companion page, open JKAI, News, and Health; check the expected website and sign-in, then tap Back to SR Companion and reopen another link. Verify the native health pairing remains intact.
 
+## The private form
+
+Where a key or a password is typed. A simulator has no Secure Enclave prompt,
+no app switcher picture and no screen recording, so these need the phone.
+
+- Ask jkai for something that needs a key it does not hold. The thread should
+  show the card, and tapping the notification should open the thread with the
+  form already up.
+- Paste a key and tap **Save**. Face ID asks, the form says it was saved and
+  closes by itself, and the turn carries on. The key must not be in the thread.
+- With the form open, leave for the app that holds the key and come back. What
+  was typed is still there. The app switcher shows a padlock and not the form.
+- Start a screen recording with the form open. The form is hidden until it stops.
+- Tap **Reject** on another. jkai carries on without it, and nothing asks for
+  Face ID.
+
 ## Apple Watch
 
 Phase 0 of [the watch plan](WATCH.md): buttons on the alerts the phone already

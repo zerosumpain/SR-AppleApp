@@ -45,6 +45,13 @@ final class Router: ObservableObject {
     @Published var pendingRefs: [TurnRef] = []
     /// Files handed in from another app — "Open in SR" on a Share sheet.
     @Published var pendingFiles: [URL] = []
+    /// Approve, pressed on a notification, on its way to the card it is for.
+    @Published var approvals = ApprovalArrival()
+    /// A tapped "jkai needs a key", on its way to the thread that opens its form.
+    @Published var keyTapped: KeyLink?
+    /// When a tapped alert last put a question in front of him. What's new
+    /// waits for another time.
+    var asked = Date.distantPast
 
     /// What the What's new sheet shows, fixed when it is opened: the sheet
     /// marks them seen as it appears, and must not empty itself as it does.
@@ -71,7 +78,8 @@ final class Router: ObservableObject {
     /// Asked on every return to the foreground, so notes that lost the race
     /// to another modal are shown next time rather than next cold start.
     func offerWhatsNew(owner: Bool) {
-        guard sheet == nil, UIApplication.shared.applicationState == .active else { return }
+        guard sheet == nil, Date().timeIntervalSince(asked) > ApprovalArrival.goodFor,
+              UIApplication.shared.applicationState == .active else { return }
         let releases = WhatsNew.pending(owner: owner)
         guard !releases.isEmpty else { return }
         whatsNew = releases
@@ -115,10 +123,51 @@ final class Router: ObservableObject {
         }
     }
 
+    /// Everything waiting on the owner — theirs alone. From Home it goes on
+    /// the page in front. A tapped alert is `fresh`: Home is shown with this on
+    /// it, and only this.
+    func openWaiting(_ ref: WaitingRef = WaitingRef(), fresh: Bool = false) {
+        guard AccessStore.ownerSite else { show(.today); return }
+        // An alert closes whatever modal was up: the inbox it was read in.
+        sheet = nil
+        if tab == .today, !fresh {
+            today.append(ref)
+            return
+        }
+        var path = NavigationPath()
+        path.append(ref)
+        today = path
+        tab = .today
+    }
+
+    /// One workflow, on Home with the hub and the list beneath it, so Back
+    /// walks up through them.
+    func openFlow(_ ref: FlowRef) {
+        guard AccessStore.shared.allows(.flows) else { show(.today); return }
+        show(.flows)
+        push(ref, on: .flows)
+    }
+
     /// Wildmind, a page in the hub — the owner's alone, like Daydream.
     func openWildmind() {
         guard AccessStore.shared.current.owner else { return }
         openFromHub(MorePage.wildmind)
+    }
+
+    /// One of Wildmind's own pages: a tapped alert that JKai or Wren has died,
+    /// or that they made something new, or `sr://wildmind/…`. The valley's page
+    /// is beneath it, so Back walks up through it.
+    func openWildmind(_ link: WildmindLink) {
+        guard AccessStore.shared.current.owner else { show(.today); return }
+        // A link closes whatever modal was up: the alert it was read in.
+        sheet = nil
+        var path = NavigationPath()
+        path.append(HubRef())
+        path.append(MorePage.wildmind)
+        for page in WildmindPage.path(to: link) { path.append(page) }
+        today = path
+        hubHost = .today
+        tab = .today
     }
 
     /// Captures, a page in the hub — the owner's alone. `id`: one capture
@@ -385,6 +434,10 @@ final class Router: ObservableObject {
     /// pushed on Chat. Nil, or somebody without chat: Chat itself (which
     /// `show` turns into Today for them).
     func openThread(_ id: String?) {
+        // Whatever modal was up goes: the thread is behind it.
+        sheet = nil
+        // Already reading it, with the notification over the top: stay put.
+        if tab == .chat, let id, JkaiLive.shared.isOpen(id) { return }
         show(.chat)
         guard AccessStore.shared.allows(.chat), let id else { return }
         push(ThreadReference(id: id), on: .chat)
@@ -395,6 +448,16 @@ final class Router: ObservableObject {
         pendingRefs = refs
         pendingQuestion = question
         show(.chat)
+    }
+
+    /// The same, in a thread there already is: the words are in its box, to be
+    /// read and sent.
+    func ask(_ question: String, in thread: String) {
+        guard AccessStore.shared.allows(.chat) else { show(.today); return }
+        show(.chat)
+        pendingRefs = []
+        pendingQuestion = question
+        push(ThreadReference(id: thread), on: .chat)
     }
 
     func share(_ files: [URL]) {
@@ -557,9 +620,12 @@ struct ContentView: View {
         // built, so a fresh set of screens is the whole app in the new
         // colours. The paths live on the router, so the reader stays where
         // they were; the Colours sheet is attached outside this, so it stays
-        // open while the app redraws behind it.
+        // open while the app redraws behind it. Daylight changes the same way
+        // as the day goes on, but only while nothing would be lost by it
+        // (`srKeepsTime`).
         .id("\(access.viewingAs?.email ?? "self")#\(palette.epoch)")
         .tint(SR.accentDeep)
+        .srKeepsTime(router)
         // Viewing the app as somebody else: said on every screen, with the way
         // back one tap away, so a look never passes for the real thing.
         .overlay(alignment: .bottom) {
@@ -638,6 +704,7 @@ struct ContentView: View {
             // to another sheet, are offered now.
             router.offerWhatsNew(owner: access.current.owner)
             checkPersonal()
+            Task { await WaitingStore.shared.load() }
             Task {
                 await alerts.refresh()
                 // Back from Safari after pressing Fix is the commonest way in
@@ -647,7 +714,10 @@ struct ContentView: View {
         }
         // Disconnecting the site clears its connections; connecting fetches them.
         .onChange(of: site.paired) { _, _ in
-            if !AccessStore.ownerSite { CommissionStore.shared.clear() }
+            if !AccessStore.ownerSite {
+                CommissionStore.shared.clear()
+                WaitingStore.shared.clear()
+            }
             syncGamesPoll()
             syncFamilyWidgets()
             JkaiLive.shared.setForeground(scenePhase == .active)
@@ -660,7 +730,10 @@ struct ContentView: View {
         // The site changed its mind about this person, or sent the pairing
         // code a member's phone asked for.
         .onChange(of: access.current) { _, _ in
-            if !AccessStore.ownerSite { CommissionStore.shared.clear() }
+            if !AccessStore.ownerSite {
+                CommissionStore.shared.clear()
+                WaitingStore.shared.clear()
+            }
             // Also when a place is no longer on the bar: its old tab is gone.
             if !access.allows(router.tab) || router.inHub(router.tab) { router.tab = .today }
             syncGamesPoll()
@@ -743,6 +816,11 @@ struct ContentView: View {
             // "Open Drive" from a Shortcut, or a link.
             if let drive = DriveLink.from(url: url), url.scheme?.lowercased() == "sr" {
                 router.openDrive(drive)
+                return
+            }
+            // sr://wildmind[/stats, /invention?id=…] — an alert, or a link.
+            if let link = WildmindLink.from(url: url) {
+                router.openWildmind(link)
                 return
             }
             // sr://pair?join=…&server=… — "Open SR" on the install page: the
@@ -966,7 +1044,7 @@ struct ContentView: View {
                 case .wildmind: WildmindScreen()
                 }
             }
-            // Talk, Chronicle and Inventions, from the Wildmind page.
+            // Everything further in from the Wildmind page.
             .navigationDestination(for: WildmindPage.self) { WildmindPageView(page: $0) }
             .navigationDestination(for: FamilyPage.self) { familyPage($0) }
             // One person's moves looked back over, from a name under Next moves.
@@ -982,6 +1060,8 @@ struct ContentView: View {
             .navigationDestination(for: CaptureRef.self) { CaptureDetailScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureEntityRef.self) { CaptureEntityScreen(ref: $0).id($0.id) }
             .navigationDestination(for: CaptureSettingsRef.self) { _ in CaptureSettingsScreen() }
+            // What is waiting on the owner: from Home's line, Chat's and More.
+            .navigationDestination(for: WaitingRef.self) { WaitingScreen(target: $0.id).id($0) }
             // The morning report, the owner's: from Home's line, and from More.
             .navigationDestination(for: MorningReportRef.self) { MorningReportScreen(day: $0.day) }
             .placeDestinations()

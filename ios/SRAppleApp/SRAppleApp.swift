@@ -348,6 +348,16 @@ import Combine
         case .answer(let gate):
             await Self.answer(gate)
             return
+        case .approve(let link):
+            // The one button that opens the app: Face ID cannot be asked for
+            // from behind a notification. Its thread shows the card.
+            Self.pending.approve = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        case .key(let link):
+            Self.pending.key = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
         case .familyReply(let messageId, let body):
             await Self.replyToFamily(messageId, body)
             return
@@ -409,6 +419,20 @@ import Combine
         if category == "drive" || (content.userInfo["url"] as? String)?.lowercased().hasPrefix("sr://drive") == true,
            let link = DriveLink.from(userInfo: content.userInfo) {
             Self.pending.driveLink = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
+        // "Autopilot needs you", "Ready for you": the build, where it is
+        // answered. (The inbox, which is where these used to go, only says it again.)
+        if category == "build", let waiting = WaitingRef.build(content.userInfo["url"] as? String, title: content.title) {
+            Self.pending.waiting = waiting
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
+        // "JKai has died" (`url: sr://wildmind/stats`), "New from Wren: Reed
+        // fish net" (`url: sr://wildmind/invention?id=…`): the page it is about.
+        if let link = WildmindLink.from(category: category, userInfo: content.userInfo) {
+            Self.pending.wildmind = link
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
@@ -503,8 +527,16 @@ import Combine
     var capture: CaptureLink?
     /// A jkai thread, from a tapped chat push.
     var chatThread: String?
+    /// Approve, pressed on a chat push.
+    var approve: ApproveLink?
+    /// What is waiting on the owner, from a tapped "Autopilot needs you".
+    var waiting: WaitingRef?
+    /// "jkai needs a key", tapped.
+    var key: KeyLink?
     /// A Drive folder or file, from a tapped "Saved …" push or "Open Drive".
     var driveLink: DriveLink?
+    /// A page of Wildmind's, from a tapped death or discovery.
+    var wildmind: WildmindLink?
     var openAlerts = false
     var openConnections = false
     var daydreamCommission: String?
@@ -514,6 +546,7 @@ import Combine
     var sync = false
 
     func drain(into router: Router, companion: Companion?) {
+        if approve != nil || waiting != nil || key != nil || chatThread != nil { router.asked = Date() }
         if let question {
             router.ask(question)
             self.question = nil
@@ -541,6 +574,29 @@ import Combine
             self.capture = nil
             tab = nil
         }
+        if let approve {
+            router.approvals.arrived(approve)
+            // A turn with no thread has its card on the list of what is waiting.
+            if let thread = approve.conversationId { router.openThread(thread) } else {
+                router.openWaiting(.turn(approve.jobId, "confirm:\(approve.confirmId)"), fresh: true)
+            }
+            self.approve = nil
+            tab = nil
+        }
+        if let waiting {
+            router.openWaiting(waiting, fresh: true)
+            self.waiting = nil
+            tab = nil
+        }
+        if let key {
+            router.keyTapped = key
+            // A turn with no thread has its card on the list of what is waiting.
+            if let thread = key.conversationId { router.openThread(thread) } else {
+                router.openWaiting(.turn(key.jobId, "secret:\(key.requestId)"), fresh: true)
+            }
+            self.key = nil
+            tab = nil
+        }
         if let chatThread {
             router.openThread(chatThread)
             self.chatThread = nil
@@ -549,6 +605,11 @@ import Combine
         if let driveLink {
             router.openDrive(driveLink)
             self.driveLink = nil
+            tab = nil
+        }
+        if let wildmind {
+            router.openWildmind(wildmind)
+            self.wildmind = nil
             tab = nil
         }
         if let tab { router.show(tab) }
@@ -589,7 +650,7 @@ import Combine
                                 // than guessed at.
                                 battery.sample()
                                 if companion.paired { Task { await companion.sync(); await companion.continueBackfill() } }
-                                Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync() }
+                                Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync(); await Presence.shared.sync() }
                                 Task { await RecordingQueue.shared.flush() }
                                 Task { await CaptureStore.shared.drain() }
                             }

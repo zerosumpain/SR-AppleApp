@@ -234,12 +234,9 @@ struct TurnActivity: Hashable {
     var isEmpty: Bool { status == nil && thinking.isEmpty && steps.isEmpty }
 }
 
-/// A turn that opened a gate this app cannot answer.
-///
-/// Chat can ask for a plan approval, a dangerous-command confirmation, a
-/// clarification or a credential. All four are desk-shaped and out of scope for
-/// the phone — but a turn that opens one and gets no answer HANGS, so the app
-/// says so and offers the website rather than spinning forever.
+/// A turn that opened a gate this app cannot answer: a kind it does not know,
+/// or one whose frame it could not read. A turn that gets no answer HANGS, so
+/// the app says so and offers the website rather than spinning forever.
 struct BlockedTurn: Hashable {
     let kind: String
     let detail: String

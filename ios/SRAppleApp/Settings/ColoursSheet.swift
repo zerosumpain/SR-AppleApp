@@ -1,31 +1,45 @@
 import SwiftUI
 import UIKit
 
-/// Colours: the reader's palette, chosen while they watch the app change.
+/// Colours: how the app looks, chosen while the reader watches it change.
 ///
 /// A sheet at half height over whatever was open, with the page behind still
-/// live: pick a palette, or re-pick one feature's colour on its wheel, and the
-/// app behind redraws a moment later (`SRPaletteStore.epoch`). The sheet is
-/// outside what redraws, so the wheel the reader is dragging stays put.
+/// live: pick a look, or re-pick one feature's colour on its wheel, and the app
+/// behind redraws a moment later (`SRPaletteStore.epoch`). The sheet is outside
+/// what redraws, so the wheel the reader is dragging stays put.
+///
+/// The five looks come first and larger, then the fourteen palettes. Each is
+/// shown as a small drawing of a page in it (`SRLookPicture`), in the phone's
+/// own mode or, at a tap, the other one.
 struct SRPaletteSheet: View {
     @ObservedObject private var store = SRPaletteStore.shared
     @ObservedObject private var access = AccessStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    /// The cards are being looked at in the mode the phone is not in.
+    @State private var turned = false
+
+    private var dark: Bool { (scheme == .dark) != turned }
 
     var body: some View {
         let palette = store.palette
         NavigationStack {
             List {
                 Section {
-                    presets(selected: palette.id)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                    cards(SRLooks.all, chosen: palette.id, width: 128)
                 } header: {
-                    SRSectionLabel(text: "Palette")
+                    HStack(spacing: 8) {
+                        SRSectionLabel(text: "Looks")
+                        modeButton
+                    }
                 } footer: {
-                    Text(palette.blurb)
-                        .font(SR.Text.secondary(13))
-                        .foregroundStyle(SR.inkMuted)
+                    note(palette.blurb)
+                }
+
+                Section {
+                    cards(SRPalette.classics, chosen: palette.id, width: 92)
+                } header: {
+                    SRSectionLabel(text: "Palettes")
                 }
 
                 Section {
@@ -34,37 +48,14 @@ struct SRPaletteSheet: View {
                         hueRow(key, palette)
                     }
                 } header: {
-                    SRSectionLabel(text: "Colours")
+                    SRSectionLabel(text: "Change a colour")
                 } footer: {
-                    Text("Tap a colour to change it. The accent is darkened or lightened just enough for text to stay readable; tile text picks white or dark for you.")
-                        .font(SR.Text.secondary(13))
-                        .foregroundStyle(SR.inkMuted)
+                    note(Self.wheelNote(palette))
                 }
 
                 Section {
-                    Picker(selection: Binding(
-                        get: { store.choice.glow },
-                        set: { glow in store.update { $0.glow = glow } }
-                    )) {
-                        ForEach(SRPaletteChoice.Glow.allCases) { Text($0.title).tag($0) }
-                    } label: {
-                        SRRow(title: "Background glow", subtitle: "The soft colour behind each page", icon: "sparkles")
-                    }
-                    .pickerStyle(.menu)
-                    .tint(SR.accent)
-                    .srGlassRow()
-                    .accessibilityIdentifier("colours-glow")
-                    if UIApplication.shared.supportsAlternateIcons {
-                        Toggle(isOn: Binding(
-                            get: { store.choice.iconFollows },
-                            set: { follows in store.update { $0.iconFollows = follows } }
-                        )) {
-                            SRRow(title: "Matching app icon", subtitle: "Changed when you close this. iOS will tell you it changed.", icon: "app.badge")
-                        }
-                        .tint(SR.accent)
-                        .srGlassRow()
-                        .accessibilityIdentifier("colours-icon")
-                    }
+                    glowRow(palette)
+                    if UIApplication.shared.supportsAlternateIcons { iconRow(palette) }
                 }
 
                 if store.choice.customised {
@@ -100,46 +91,77 @@ struct SRPaletteSheet: View {
         .onDisappear { store.syncIcon() }
     }
 
-    // MARK: - Presets
-
-    /// One row of cards, scrolled to the chosen one when the sheet opens.
-    /// One row, not two: two rows of cards filled the half-height sheet, and
-    /// the colour rows under them — the point of watching Home change behind
-    /// it — went out of sight.
-    private func presets(selected: String) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(SRPalette.presets) { preset in
-                        Button {
-                            SRHaptic.select()
-                            store.update { $0.preset = preset.id }
-                        } label: {
-                            SRPaletteCard(palette: SRPalette.resolve(choiceFor(preset)), selected: preset.id == selected)
-                        }
-                        .buttonStyle(SRPressStyle())
-                        .accessibilityLabel(preset.name)
-                        .accessibilityHint(preset.blurb)
-                        .accessibilityAddTraits(preset.id == selected ? .isSelected : [])
-                        .accessibilityIdentifier("colours-preset-\(preset.id)")
-                        .id(preset.id)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
-            .scrollClipDisabled()
-            .onAppear { proxy.scrollTo(selected, anchor: .center) }
-        }
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(SR.Text.secondary(13))
+            .foregroundStyle(SR.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
+    // MARK: - Looks
 
-    /// The reader's choice as it would be with `preset` picked: each card
-    /// shows the palette WITH whatever the reader did to it.
-    private func choiceFor(_ preset: SRPalette) -> SRPaletteChoice {
+    /// One row of cards, scrolled to the chosen one when the sheet opens. One
+    /// row, so that at half height the looks, the start of the palettes and
+    /// Home changing behind them are all in sight at once.
+    private func cards(_ looks: [SRPalette], chosen: String, width: CGFloat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(looks) { look in
+                        Button {
+                            SRHaptic.select()
+                            store.update { $0.preset = look.id }
+                        } label: {
+                            SRLookCard(name: look.name, looks: pictures(of: look), dark: dark, glow: store.choice.glow.scale,
+                                       width: width, chosen: look.id == chosen)
+                        }
+                        .buttonStyle(SRPressStyle())
+                        .accessibilityLabel(look.name)
+                        .accessibilityHint(look.blurb)
+                        .accessibilityAddTraits(look.id == chosen ? .isSelected : [])
+                        .accessibilityIdentifier("colours-preset-\(look.id)")
+                        .id(look.id)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+            }
+            .scrollClipDisabled()
+            .onAppear { proxy.scrollTo(chosen, anchor: .center) }
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+    }
+
+    /// The look as it would be if it were picked now, WITH whatever the reader
+    /// did to it; and Daylight as it is all through the day.
+    private func pictures(of look: SRPalette) -> [SRPalette] {
         var choice = store.choice
-        choice.preset = preset.id
-        return choice
+        choice.preset = look.id
+        guard look.id == SRLooks.daylightID else { return [SRPalette.resolve(choice)] }
+        return SRDayPhase.allCases.map { SRPalette.resolve(choice, phase: $0) }
+    }
+
+    /// Every look has a light side and a dark one, and the phone is only ever
+    /// in one of them.
+    private var modeButton: some View {
+        Button {
+            SRHaptic.select()
+            turned.toggle()
+        } label: {
+            Label(dark ? "Dark" : "Light", systemImage: dark ? "moon.fill" : "sun.max.fill")
+                .font(SR.Text.secondary(13).weight(.semibold))
+                .foregroundStyle(SR.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Capsule().fill(SR.ink.opacity(0.08)))
+                .contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityLabel(dark ? "Shown as on a dark phone" : "Shown as on a light phone")
+        .accessibilityHint("Shows the other")
+        .accessibilityIdentifier("colours-mode")
     }
 
     // MARK: - Rows
@@ -151,12 +173,12 @@ struct SRPaletteSheet: View {
                 Rectangle().fill(SRRGB.color(palette.accent.light))
                 Rectangle().fill(SRRGB.color(palette.accent.dark))
             }
-            .frame(width: 32, height: 32)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .frame(width: 30, height: 30)
+            .clipShape(Circle())
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Accent").font(SR.Text.title(16)).foregroundStyle(SR.ink)
-                Text("Buttons, links and the one thing to press")
+                Text("Buttons, links, and whatever is waiting on you")
                     .font(SR.Text.secondary(13))
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -179,23 +201,18 @@ struct SRPaletteSheet: View {
         .accessibilityIdentifier("colours-accent")
     }
 
+    /// A feature, with the mark it has on the line.
     private func hueRow(_ key: SR.HueKey, _ palette: SRPalette) -> some View {
-        let hue = palette.hue(key)
         let picked = store.choice.picked(key)
         return HStack(spacing: 12) {
-            Image(systemName: Self.symbol(key))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(SRRGB.color(hue.onFill))
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hue.gradient))
-                .accessibilityHidden(true)
+            SRSymbolMark(symbol: Self.symbol(key), hue: SRPaint.current.hue(key), size: 30, glyph: 14)
             Text(key.title).font(SR.Text.title(16)).foregroundStyle(SR.ink)
             Spacer(minLength: 4)
             if picked != nil {
                 resetButton(key.title) { store.update { $0.pick(key, nil) } }
             }
             ColorPicker(key.title, selection: Binding(
-                get: { SRRGB.color(hue.base) },
+                get: { SRRGB.color(palette.hue(key).base) },
                 set: { colour in
                     let hex = SRRGB.hex(of: colour)
                     store.update { $0.pick(key, hex) }
@@ -218,7 +235,50 @@ struct SRPaletteSheet: View {
                 .foregroundStyle(SR.inkMuted)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Back to the palette's \(what)")
+        .accessibilityLabel("Back to the look's own \(what)")
+    }
+
+    private func glowRow(_ palette: SRPalette) -> some View {
+        Picker(selection: Binding(
+            get: { store.choice.glow },
+            set: { glow in store.update { $0.glow = glow } }
+        )) {
+            ForEach(SRPaletteChoice.Glow.allCases) { Text($0.title).tag($0) }
+        } label: {
+            SRRow(title: "Glow", subtitle: palette.scene.flat ? "\(palette.name) is flat, so it has none" : "The soft light round the house and the rings", icon: "sparkles")
+        }
+        .pickerStyle(.menu)
+        .tint(SR.accent)
+        .disabled(palette.scene.flat)
+        .srGlassRow()
+        .accessibilityIdentifier("colours-glow")
+    }
+
+    private func iconRow(_ palette: SRPalette) -> some View {
+        Toggle(isOn: Binding(
+            get: { store.choice.iconFollows },
+            set: { follows in store.update { $0.iconFollows = follows } }
+        )) {
+            HStack(spacing: 12) {
+                SRAppIconMark(palette: palette)
+                    .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Matching app icon").font(SR.Text.title(16)).foregroundStyle(SR.ink)
+                    note("Changed when you close this. iOS will tell you it changed.")
+                }
+            }
+        }
+        .tint(SRPaint.current.isGrey ? SR.accentDeep : SR.accent)
+        .srGlassRow()
+        .accessibilityIdentifier("colours-icon")
+    }
+
+    /// What changing a feature's colour does in this look. PURE.
+    static func wheelNote(_ palette: SRPalette) -> String {
+        let kept = "What you change stays with this look, and is there when you come back to it."
+        if !palette.scene.wall.isEmpty { return "A poster draws every mark in its own colour, until you pick one for a feature here. " + kept }
+        if palette.scene.hueMark != nil { return "\(palette.name) keeps features grey, until you pick a colour for one here. " + kept }
+        return "Its marks, its figures and its line follow, moved just far enough to be read on the page. " + kept
     }
 
     // MARK: - Which colours to offer
@@ -248,78 +308,51 @@ struct SRPaletteSheet: View {
     }
 }
 
-/// One palette in the picker: its own ground, a few of its tiles, its accent
-/// and its icon — drawn from the palette itself, not from the app's current
-/// one, so every card shows what it would be.
-struct SRPaletteCard: View {
-    let palette: SRPalette
-    let selected: Bool
-    @Environment(\.colorScheme) private var scheme
+/// One look in the picker: a page in it, and its name.
+struct SRLookCard: View {
+    let name: String
+    let looks: [SRPalette]
+    let dark: Bool
+    let glow: Double
+    let width: CGFloat
+    let chosen: Bool
 
     var body: some View {
-        let dark = scheme == .dark
-        let ink = SRRGB.color(dark ? palette.ink.dark : palette.ink.light)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                SRAppIconMark(palette: palette)
-                    .frame(width: 30, height: 30)
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(SRRGB.color(dark ? palette.accent.dark : palette.accent.light))
-                    .frame(width: 12, height: 12)
-            }
-            VStack(spacing: 4) {
-                tile(.family).frame(height: 26)
-                HStack(spacing: 4) {
-                    tile(.health)
-                    tile(.steps)
+        let corner = width * 0.15
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        VStack(spacing: 5) {
+            SRLookPicture(looks: looks, dark: dark, glow: glow)
+                .equatable()
+                .frame(width: width)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(SR.ink.opacity(0.14), lineWidth: 1))
+                // The ring is round the picture, not on it: it has to be seen
+                // whatever the picture is of.
+                .padding(4)
+                .overlay {
+                    if chosen {
+                        RoundedRectangle(cornerRadius: corner + 4, style: .continuous)
+                            .strokeBorder(SR.accent, lineWidth: 2.5)
+                    }
                 }
-                .frame(height: 22)
-                HStack(spacing: 4) {
-                    tile(.trips)
-                    tile(.tasks)
+                .overlay(alignment: .topTrailing) {
+                    if chosen {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 19, weight: .bold))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(SR.paper, SR.accent)
+                            .offset(x: 3, y: -3)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
-                .frame(height: 22)
-            }
-            HStack(spacing: 3) {
-                ForEach(Array(palette.people.prefix(6).enumerated()), id: \.offset) { _, person in
-                    Circle().fill(SRRGB.color(person)).frame(width: 7, height: 7)
-                }
-            }
-            Text(palette.name)
-                .font(SR.Text.title(14))
-                .foregroundStyle(ink)
+            Text(name)
+                .font(SR.Text.title(width > 110 ? 15 : 13))
+                .foregroundStyle(SR.ink)
                 .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: width + 8)
         }
-        .padding(10)
-        .frame(width: 118)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(SRRGB.color(dark ? palette.paper.dark : palette.paper.light))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(
-                    selected ? SRRGB.color(dark ? palette.accent.dark : palette.accent.light) : ink.opacity(0.12),
-                    lineWidth: selected ? 3 : 1
-                )
-        )
-        .overlay(alignment: .topTrailing) {
-            if selected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(Color.white, SRRGB.color(dark ? palette.accent.dark : palette.accent.light))
-                    .offset(x: 6, y: -6)
-                    .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .animation(.snappy, value: selected)
-    }
-
-    private func tile(_ key: SR.HueKey) -> some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(palette.hue(key).gradient)
+        .animation(.snappy, value: chosen)
     }
 }
 
@@ -367,11 +400,22 @@ struct SRAppIconMark: View {
         .accessibilityHidden(true)
     }
 
-    /// The four corners blended, as the icon's own ground is.
+    /// Where a flat icon's two blocks meet: between the letters and the bar.
+    private static let split: CGFloat = 700 / 1024
+
+    /// The four corners blended, as the icon's own ground is; or, flat, the
+    /// first over the third.
     @ViewBuilder
     private var ground: some View {
         let corners = palette.iconGround.map { SRRGB.color($0) }
-        if #available(iOS 18.0, *) {
+        if palette.iconFlat {
+            GeometryReader { geo in
+                VStack(spacing: 0) {
+                    corners[0].frame(height: geo.size.height * Self.split)
+                    corners[2]
+                }
+            }
+        } else if #available(iOS 18.0, *) {
             MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: corners)
         } else {
             LinearGradient(colors: [corners[0], corners[1], corners[2], corners[3]], startPoint: .topLeading, endPoint: .bottomTrailing)

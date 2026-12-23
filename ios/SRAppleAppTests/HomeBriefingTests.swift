@@ -35,6 +35,16 @@ final class HomeBriefingTests: XCTestCase {
         XCTAssertEqual(lines.map(\.source), [.tasks, .flows, .steps], "overdue, failing, then the race")
     }
 
+    func testWhatJkaiHoldsForOutranksALateTask() {
+        var f = facts()
+        f.tasks = .init(toDo: 3, overdue: 1, awaiting: 0, parent: true, owedPence: 0, overdueTitle: "Bins", nextTitle: nil, nextDue: nil)
+        f.waiting = .init(title: "Send this email?", detail: "jkai is holding for your answer", holding: true, count: 1)
+        XCTAssertEqual(HomeBriefing.rank(f).map(\.source), [.waiting, .tasks])
+        XCTAssertEqual(HomeBriefing.rank(f).first?.text, "Send this email?")
+        f.waiting = .init(title: "Heating alarm", detail: "Which room?", holding: false, count: 1)
+        XCTAssertEqual(HomeBriefing.rank(f).map(\.source), [.tasks, .waiting])
+    }
+
     func testTimeBoundThingsOutrankHealth() {
         var f = facts()
         f.vitals = [.init(key: "hrv", label: "HRV", value: 80, shown: "80 ms", delta: 20, deltaDisplay: "+20 vs 7d", improving: true)]

@@ -22,29 +22,34 @@ import UserNotifications
 /// So the notification carries one of two FIXED identifiers and the site's own
 /// category travels in `userInfo`, where the tap handler reads it.
 ///
-/// ## Why no action opens the app
+/// ## Why only one action opens the app
 ///
 /// A `.foreground` action means "unlock the phone and bring the app up", which
-/// from a wrist is a request the Watch can only pass on, not honour. Every
-/// button here does its whole job in the background, so it works the same from
-/// the Watch as from a lock-screen banner. Opening the app stays the default
-/// tap, as before.
+/// from a wrist is a request the Watch can only pass on, not honour. So every
+/// button does its whole job in the background and works the same from the
+/// Watch as from a lock-screen banner, except Approve on a confirmation.
+/// Opening the app stays the default tap, as before.
 ///
 /// ## Answering a stalled chat turn
 ///
 /// A jkai turn that stops at a plan, a confirmation or a single question is
 /// PUSHED (SR-Main's dispatcher, `sr.gate.<gate>`) with the ids its answer
-/// needs. Approve, Reject and Reply send the same `PATCH …/chat?jobId=` the
-/// chat screen sends (`GateAnswer`). Approve and Reply are
-/// `.authenticationRequired`: a destructive tool approved from a locked phone
-/// in somebody else's hand is the one thing this must never allow. Reject is
-/// not — stopping something is always safe.
+/// needs. Reject, Reply and a plan's Approve send the same `PATCH …/chat?jobId=`
+/// the chat screen sends (`GateAnswer`). A plan's Approve and Reply are
+/// `.authenticationRequired`: neither is for somebody else holding the phone.
+/// Reject is not — stopping something is always safe.
+///
+/// Approving a CONFIRMATION is different: it sends, deletes, unlocks or spends,
+/// and the site takes that yes only with a signature Face ID opened
+/// (`Presence`). iOS shows no Face ID prompt from behind a notification, so the
+/// button opens the app on the card and asks there (`ApproveLink`).
 enum AlertActions {
     /// Every alert but a lapsed connection.
     static let alertCategory = "sr.alert"
-    /// A lapsed connection. Registered with NO buttons: the only fix is
-    /// re-authorising in a browser, which a wrist cannot do, and clearing it
-    /// would hide the one alert that means something has stopped working.
+    /// A lapsed connection. Registered with NO buttons: the fix is a sign-in in
+    /// a browser or a password typed into the app, a wrist can do neither, and
+    /// clearing it would hide the one alert that means something has stopped
+    /// working.
     static let connectionsCategory = "sr.connections"
 
     /// Mark this alert read on the site, as opening it on the phone does
@@ -93,7 +98,7 @@ enum AlertActions {
             UNNotificationCategory(
                 identifier: confirmCategory,
                 actions: [
-                    UNNotificationAction(identifier: approve, title: "Approve", options: [.authenticationRequired]),
+                    UNNotificationAction(identifier: approve, title: "Approve", options: [.foreground, .authenticationRequired]),
                     UNNotificationAction(identifier: reject, title: "Reject", options: [.destructive]),
                 ],
                 intentIdentifiers: [],
@@ -151,6 +156,10 @@ enum AlertActions {
         case clear(id: String)
         /// Answer a stalled chat turn.
         case answer(GateAnswer)
+        /// Say yes to something jkai wants to do: open its card, and Face ID.
+        case approve(ApproveLink)
+        /// "jkai needs a key", tapped: its thread, and the private form.
+        case key(KeyLink)
         /// Reply to a family message with an emoji or a line of text.
         case familyReply(messageId: String, body: String)
         /// v8: answer a trip question from one of its buttons
@@ -194,6 +203,10 @@ enum AlertActions {
             let body = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard let messageId = userInfo["messageId"] as? String, !messageId.isEmpty, !body.isEmpty else { return .ignore }
             return .familyReply(messageId: messageId, body: body)
+        case approve where (userInfo["gate"] as? String) == "confirm":
+            // The app is on its way up either way, so a press that names no
+            // card opens Chat rather than nothing.
+            return ApproveLink(userInfo: userInfo).map(Outcome.approve) ?? .open(category: category)
         case approve, reject, reply:
             guard let answer = GateAnswer(action: action, userInfo: userInfo, text: text) else { return .ignore }
             return .answer(answer)
@@ -207,6 +220,7 @@ enum AlertActions {
             if let commissionId = userInfo["commissionId"] as? String, UUID(uuidString: commissionId) != nil {
                 return .openCommission(id: commissionId)
             }
+            if let key = KeyLink(userInfo: userInfo) { return .key(key) }
             // "Off the plan?", "A booking is at risk", a booking nudge, a
             // family suggestion: the day it names, or the trip.
             if category == TripLink.category {
@@ -243,9 +257,10 @@ struct GateAnswer: Equatable {
         guard let gate = userInfo["gate"] as? String,
               let job = userInfo["jobId"] as? String, !job.isEmpty else { return nil }
         switch (action, gate) {
-        case (AlertActions.approve, "confirm"), (AlertActions.reject, "confirm"):
+        case (AlertActions.reject, "confirm"):
+            // Only ever a no: a yes needs Face ID (`ApproveLink`).
             guard let id = userInfo["confirmId"] as? String else { return nil }
-            self.init(jobId: job, kind: .confirm(id: id, approved: action == AlertActions.approve))
+            self.init(jobId: job, kind: .confirm(id: id, approved: false))
         case (AlertActions.approve, "plan"), (AlertActions.reject, "plan"):
             guard let id = userInfo["planId"] as? String else { return nil }
             self.init(jobId: job, kind: .plan(id: id, approved: action == AlertActions.approve))

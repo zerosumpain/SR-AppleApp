@@ -149,6 +149,26 @@ final class HomeLineTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "ids are unique, or the list draws one twice")
     }
 
+    /// jkai holding for an answer comes before a late task, and after a family
+    /// alert. Something that gave up earlier does not jump the day.
+    func testWhatIsWaitingOnYouIsAStop() {
+        var f = busy()
+        f.waiting = .init(title: "3 things need you", detail: "Send this email?", holding: true, count: 3)
+        f.watch = [.init(title: "Sam is somewhere new", detail: "Since 14:10.", alert: true)]
+        let stops = HomeLine.stops(f, limit: 2)
+        XCTAssertEqual(stops.map(\.id), ["watch", "waiting"])
+        XCTAssertEqual(stops[1].title, "3 things need you")
+        XCTAssertEqual(stops[1].trailing, "3")
+        XCTAssertEqual(stops[1].tone, .bad)
+
+        f.waiting = .init(title: "Heating alarm", detail: "Which room?", holding: false, count: 1)
+        XCTAssertFalse(HomeLine.stops(f).contains { $0.id == "waiting" }, "the day has four things sooner than a build that paused")
+        let quiet = HomeLine.stops({ var q = facts(); q.waiting = f.waiting; return q }())
+        XCTAssertEqual(quiet.map(\.title), ["Heating alarm"])
+        XCTAssertNil(quiet[0].trailing)
+        XCTAssertEqual(quiet[0].tone, .plain)
+    }
+
     func testAQuietDayHasNoStops() {
         var f = facts()
         f.tasks = .init(toDo: 3, overdue: 0, awaiting: 0, parent: true, owedPence: 500, overdueTitle: nil, nextTitle: "Wash the car", nextDue: nil)

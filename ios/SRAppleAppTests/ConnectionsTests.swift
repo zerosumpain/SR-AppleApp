@@ -76,6 +76,59 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertNil(ConnectionItem(id: "e", label: "E", status: "expired", detail: "").fixURL)
     }
 
+    // MARK: - How each is repaired
+
+    private func dropped(_ fix: String) throws -> ConnectionItem {
+        try decode(ConnectionItem.self, """
+        {"id": "x", "label": "X", "status": "auth_expired", "detail": "d", "fixHint": "Open Admin and paste it there",
+         "fixUrl": "https://strangeramblings.com/admin/connections", "fix": \(fix)}
+        """)
+    }
+
+    func testATypedPasswordIsFixedInTheAppsOwnForm() throws {
+        let item = try dropped(#"{"form": {"id": "x", "title": "New X password", "fields": [{"name": "password", "label": "Password", "secret": true}], "connection": "x"}}"#)
+        guard case .form(let ask) = item.way else { return XCTFail("\(item.way)") }
+        XCTAssertEqual(ask.subject, "x")
+        XCTAssertNil(item.whatToDo, "the old hint sends them to the website, which is no longer the way")
+    }
+
+    func testASignInOpensItsOwnPageAndSaysWhat() throws {
+        let item = try dropped(#"{"web": {"url": "https://strangeramblings.com/api/gmail/connect", "label": "Sign in to Google"}, "note": "Use the same address."}"#)
+        XCTAssertEqual(item.way, .page(try XCTUnwrap(URL(string: "https://strangeramblings.com/api/gmail/connect")), "Sign in to Google"))
+        XCTAssertEqual(item.whatToDo, "Use the same address.")
+    }
+
+    func testWhatNobodyCanPressSaysSoAndOffersNothing() throws {
+        let item = try dropped(#"{"note": "It clears by itself once the site can reach it."}"#)
+        XCTAssertEqual(item.way, .nothing)
+        XCTAssertEqual(item.whatToDo, "It clears by itself once the site can reach it.")
+        // A page this app would not open is not a button either.
+        XCTAssertEqual(try dropped(#"{"web": {"url": "http://x.test", "label": "Go"}}"#).way, .nothing)
+    }
+
+    func testASiteThatDoesNotSayYetIsFixedAsBefore() throws {
+        // No `fix` at all, or one this build cannot read.
+        for fix in ["null", "7", #"{"form": {"title": "half a form"}}"#] {
+            let item = try dropped(fix)
+            XCTAssertNil(item.fix)
+            XCTAssertEqual(item.way, .page(try XCTUnwrap(item.fixURL), nil), fix)
+            XCTAssertEqual(item.whatToDo, "Open Admin and paste it there")
+        }
+    }
+
+    func testThePhonesOwnHealthLinkIsFixedHere() throws {
+        let stale = PersonalHealthCheck.items(paired: true, healthEnabled: true, reviewNeeded: false, lastUpload: Date().addingTimeInterval(-3 * 86_400))
+        XCTAssertEqual(stale.map(\.way), [.here(.syncNow)])
+    }
+
+    /// The list is kept between launches, so the form is there with no signal.
+    func testAFormSurvivesTheStateFile() throws {
+        let item = try decode(ConnectionItem.self, SRDemoFixtures.demoCalendarItem(.init(now: Date())))
+        guard case .form = item.way else { return XCTFail("the demo's calendar has no form") }
+        let kept = try JSONDecoder().decode(ConnectionsSnapshot.self, from: JSONEncoder().encode(ConnectionsSnapshot(items: [item])))
+        XCTAssertEqual(kept.items, [item])
+    }
+
     func testTodayWithoutConnectionsDecodes() throws {
         // An older server: no `connections` key at all.
         let payload = try decode(TodayPayload.self, #"{"generatedAt": "2026-09-25T08:00:00Z"}"#)
@@ -257,6 +310,7 @@ final class ConnectionsTests: XCTestCase {
             SRDemoFixtures.reply(method: "GET", url: URL(string: base + "api/native/connections")!, body: nil).body)
         XCTAssertEqual(feed.needsAttention.map(\.label), ["Gmail"])
         XCTAssertNotNil(feed.needsAttention.first?.fixURL)
+        XCTAssertEqual(feed.needsAttention.first?.fix?.web?.label, "Sign in to Google")
         let today = try JSONDecoder().decode(TodayPayload.self, from:
             SRDemoFixtures.reply(method: "GET", url: URL(string: base + "api/native/today")!, body: nil).body)
         XCTAssertEqual(today.connections?.needsAttention, 1)

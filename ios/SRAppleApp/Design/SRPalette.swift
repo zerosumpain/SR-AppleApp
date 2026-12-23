@@ -1,106 +1,117 @@
-import SwiftUI
-import UIKit
-import WidgetKit
+import Foundation
 
 /// The reader's colours.
 ///
 /// Prism (2026-10-18) gave the app one bright palette. John liked the layout
-/// and not every colour in it, so the palette is now a CHOICE: fourteen whole
-/// palettes (six at first, eight more on 2026-10-27), each tuned so every
-/// reading token holds WCAG AA on its grounds in both modes, and on top of
-/// whichever is chosen the reader may re-pick any feature's hue and the
-/// accent. A re-picked accent is nudged darker (light mode) or lighter (dark
-/// mode) until it reads; a re-picked hue picks its own type colour. So no
-/// choice the reader makes can produce an unreadable screen — `PaletteTests`
-/// holds every preset to the same floors.
+/// and not every colour in it, so the palette is a CHOICE: fourteen whole
+/// palettes at first, and since 2026-12-22 five LOOKS before them
+/// (`SRLooks.swift`), of which Daylight is what a new phone wears. On top of
+/// whichever is chosen the reader may re-pick any feature's hue and the accent.
 ///
-/// How a change reaches the screen: `SR`'s tokens read `SRPaint.current`, and
-/// the store bumps `epoch`, which `ContentView` uses as the tab view's
-/// identity — a fresh set of screens in the new colours, with the router's
-/// paths (and so wherever the reader was) kept. The Colours sheet sits OUTSIDE
-/// that identity, so it stays put while the app redraws behind it.
-extension SR {
-    /// Which feature a hue belongs to.
-    enum HueKey: String, CaseIterable, Codable, Identifiable {
-        case family, health, steps, trips, tasks, backlog, messages, games, chat, news, daydream, flows, alerts, wildmind, move
+/// A palette here is only values. What it draws with is worked out from them in
+/// one place (`SRInks`), against that palette's own grounds, so nothing the
+/// reader picks can produce an unreadable screen: a re-picked accent is nudged
+/// darker (light mode) or lighter (dark mode) until it reads, a re-picked hue
+/// picks its own type colour, and any hue drawn on the page is moved until it
+/// can be read there. `LookTests` holds every look to the same floors, on
+/// Linux: this file imports Foundation and nothing else.
+///
+/// How a change reaches the screen: `SR`'s tokens read `SRPaint.current`
+/// (`SRPaint.swift`), and the store bumps `epoch`, which `ContentView` uses as
+/// the tab view's identity — a fresh set of screens in the new colours, with
+/// the router's paths (and so wherever the reader was) kept. The Colours sheet
+/// sits OUTSIDE that identity, so it stays put while the app redraws behind it.
 
-        var id: String { rawValue }
+/// Which feature a hue belongs to. Written `SR.HueKey` in the app.
+enum SRHueKey: String, CaseIterable, Codable, Identifiable {
+    case family, health, steps, trips, tasks, backlog, messages, games, chat, news, daydream, flows, alerts, wildmind, move
 
-        var title: String {
-            switch self {
-            case .family: return "Family"
-            case .health: return "Health"
-            case .steps: return "Steps"
-            case .trips: return "Trips"
-            case .tasks: return "Tasks"
-            case .backlog: return "Backlog"
-            case .messages: return "Messages"
-            case .games: return "Games"
-            case .chat: return "Ask jkai"
-            case .news: return "News"
-            case .daydream: return "Daydream"
-            case .flows: return "Flows"
-            case .alerts: return "Alerts"
-            case .wildmind: return "Wildmind"
-            case .move: return "Move ring"
-            }
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .family: return "Family"
+        case .health: return "Health"
+        case .steps: return "Steps"
+        case .trips: return "Trips"
+        case .tasks: return "Tasks"
+        case .backlog: return "Backlog"
+        case .messages: return "Messages"
+        case .games: return "Games"
+        case .chat: return "Ask jkai"
+        case .news: return "News"
+        case .daydream: return "Daydream"
+        case .flows: return "Flows"
+        case .alerts: return "Alerts"
+        case .wildmind: return "Wildmind"
+        case .move: return "Move ring"
         }
     }
 }
 
 /// One whole palette: grounds, type, accents, a hue per feature, a colour per
-/// person, and the app icon that goes with it.
+/// person, how its pages are lit, and the app icon that goes with it.
 struct SRPalette: Identifiable, Equatable {
     let id: String
     let name: String
     let blurb: String
-    let paper: SRTone
-    let surface: SRTone
-    let ink: SRTone
-    let inkSecondary: SRTone
-    let accent: SRTone
-    let accentDeep: SRTone
-    let accentInk: SRTone
-    let good: SRTone
-    let warn: SRTone
-    let error: SRTone
-    let hues: [SR.HueKey: SRHueSpec]
-    let people: [UInt32]
+    var paper: SRTone
+    var surface: SRTone
+    var ink: SRTone
+    var inkSecondary: SRTone
+    var accent: SRTone
+    var accentDeep: SRTone
+    var accentInk: SRTone
+    var good: SRTone
+    var warn: SRTone
+    var error: SRTone
+    var hues: [SRHueKey: SRHueSpec]
+    var people: [UInt32]
     /// The alternate icon's name in the asset catalogue; nil is the primary.
-    let icon: String?
+    var icon: String?
     /// The icon's ground, corner by corner (top-left, top-right, bottom-left,
     /// bottom-right) — the picker draws it rather than shipping a thumbnail.
-    let iconGround: [UInt32]
+    var iconGround: [UInt32]
     /// The mark and the bar under it on that icon.
     var iconInk: UInt32 = SRRGB.white
     var iconBar: UInt32 = SRRGB.white
+    /// The icon's ground as two flat blocks, top and foot, split where the mark
+    /// ends: Posters. Otherwise the four corners run into one another.
+    var iconFlat = false
+    /// How its pages are drawn, beyond the reading colours.
+    var scene = SRScene()
+    /// The hues the reader picked for themselves.
+    var picked: Set<SRHueKey> = []
 
-    func hue(_ key: SR.HueKey) -> SRHueSpec {
+    func hue(_ key: SRHueKey) -> SRHueSpec {
         hues[key] ?? SRHueSpec(base: accent.light, glow: SRRGB.mix(SRRGB.white, accent.light, 0.38), dark: ink.light)
     }
 
     // MARK: - Resolving a choice
 
     /// The chosen preset with the reader's own colours laid over it. PURE.
-    static func resolve(_ choice: SRPaletteChoice) -> SRPalette {
+    /// `phase` is Daylight's part of the day; every other look ignores it.
+    static func resolve(_ choice: SRPaletteChoice, phase: SRDayPhase = .midday) -> SRPalette {
+        preset(choice.preset, phase: phase).wearing(choice)
+    }
+
+    /// The same, for something that cannot follow the sun (`SRLooks.still`).
+    static func resolveStill(_ choice: SRPaletteChoice) -> SRPalette {
         let base = preset(choice.preset)
-        var hues = base.hues
-        for (raw, picked) in choice.hues[base.id] ?? [:] {
-            guard let key = SR.HueKey(rawValue: raw) else { continue }
-            hues[key] = SRHueSpec.from(picked, ink: base.ink.light)
+        return (base.id == SRLooks.daylightID ? SRLooks.still : base).wearing(choice)
+    }
+
+    private func wearing(_ choice: SRPaletteChoice) -> SRPalette {
+        var palette = self
+        for (raw, picked) in choice.hues[id] ?? [:] {
+            guard let key = SRHueKey(rawValue: raw) else { continue }
+            palette.hues[key] = SRHueSpec.from(picked, ink: ink.light)
+            palette.picked.insert(key)
         }
-        var accent = base.accent, deep = base.accentDeep
-        if let picked = choice.accent[base.id] {
-            (accent, deep) = derivedAccent(picked, in: base)
+        if let picked = choice.accent[id] {
+            (palette.accent, palette.accentDeep) = Self.derivedAccent(picked, in: self)
         }
-        return SRPalette(
-            id: base.id, name: base.name, blurb: base.blurb,
-            paper: base.paper, surface: base.surface, ink: base.ink, inkSecondary: base.inkSecondary,
-            accent: accent, accentDeep: deep, accentInk: base.accentInk,
-            good: base.good, warn: base.warn, error: base.error,
-            hues: hues, people: base.people, icon: base.icon, iconGround: base.iconGround,
-            iconInk: base.iconInk, iconBar: base.iconBar
-        )
+        return palette
     }
 
     /// A picked accent made legible: darker on the light grounds, lighter on
@@ -113,39 +124,28 @@ struct SRPalette: Identifiable, Equatable {
         return (SRTone(light, dark), SRTone(deepLight, dark))
     }
 
-    static func preset(_ id: String) -> SRPalette {
-        presets.first { $0.id == id } ?? prism
-    }
+    /// Every palette on offer, in the order the picker shows them: the five
+    /// looks, then the fourteen. Daylight stands here as it is at midday.
+    static let presets: [SRPalette] = SRLooks.all + classics
 
-    /// What the Watch needs of this palette: always dark, so the dark page,
-    /// the lifted partners, and a bright stop for each of Today's rings.
-    var watch: WatchPalette {
-        WatchPalette(
-            ground: paper.dark, cream: paper.light, accent: accent.dark, good: good.dark, warn: warn.dark,
-            bad: error.dark, move: hue(.move).glow, recovery: hue(.health).glow, readiness: accent.dark
-        )
-    }
-
-    /// What a widget or Live Activity needs of this palette.
-    var widget: SRWidgetPalette {
-        SRWidgetPalette(
-            paper: paper, ink: ink, accent: accent, good: good, error: error,
-            steps: hue(.steps), tasks: hue(.tasks), family: hue(.family), trips: hue(.trips),
-            games: hue(.games), health: hue(.health), people: people
-        )
+    /// The one a phone wears until its owner chooses, and the one an id this
+    /// build does not have falls back to.
+    static func preset(_ id: String, phase: SRDayPhase = .midday) -> SRPalette {
+        guard id != SRLooks.daylightID, let found = presets.first(where: { $0.id == id }) else { return SRLooks.daylight(phase) }
+        return found
     }
 }
 
-// MARK: - The presets
+// MARK: - The first fourteen
 
 extension SRPalette {
-    static let presets: [SRPalette] = [
+    static let classics: [SRPalette] = [
         prism, sherbet, ocean, sunset, meadow, classic,
         candy, citrus, berry, lavender, arctic, forest, terracotta, graphite,
     ]
 
-    private static func hues(_ ink: UInt32, _ list: [(SR.HueKey, UInt32, UInt32)]) -> [SR.HueKey: SRHueSpec] {
-        var out: [SR.HueKey: SRHueSpec] = [:]
+    static func hues(_ ink: UInt32, _ list: [(SRHueKey, UInt32, UInt32)]) -> [SRHueKey: SRHueSpec] {
+        var out: [SRHueKey: SRHueSpec] = [:]
         for (key, base, glow) in list {
             out[key] = SRHueSpec(base: base, glow: glow, dark: ink)
         }
@@ -206,7 +206,8 @@ extension SRPalette {
             (.alerts, 0xE11D48, 0xFB7185), (.wildmind, 0x15803D, 0x86EFAC), (.move, 0x0270B0, 0x7DD3FC),
         ]),
         people: [0xFF6B5B, 0x1E88E5, 0x00A884, 0xF2A900, 0x7E57C2, 0x00ACC1, 0xD81B60, 0x7CB342],
-        icon: "AppIcon-Ocean", iconGround: [0x5EEAD4, 0x60A5FA, 0x0B8EA0, 0x1D4ED8]
+        icon: "AppIcon-Ocean", iconGround: [0x5EEAD4, 0x60A5FA, 0x0B8EA0, 0x1D4ED8],
+        scene: SRScene(light: SRTone(0x2F8CF0, 0x3E9BFF))
     )
 
     /// Pinks, oranges and violets: the evening sky.
@@ -244,7 +245,8 @@ extension SRPalette {
             (.alerts, 0xC0392B, 0xF28B82), (.wildmind, 0x55822A, 0xB5D86B), (.move, 0xC43E52, 0xF28C9C),
         ]),
         people: [0xE76F51, 0x457B9D, 0x2A9D8F, 0xE9C46A, 0x8E7DBE, 0x4D9DE0, 0xD1495B, 0x8AB17D],
-        icon: "AppIcon-Meadow", iconGround: [0xB5D86B, 0xF2CC5C, 0x23887C, 0x3E6F8E]
+        icon: "AppIcon-Meadow", iconGround: [0xB5D86B, 0xF2CC5C, 0x23887C, 0x3E6F8E],
+        scene: SRScene(light: SRTone(0x7DB85A, 0x7CC45A), everywhere: true)
     )
 
     /// The website's own: cream paper, burnt orange, ink. The app before Prism,
@@ -265,7 +267,8 @@ extension SRPalette {
         ]),
         people: [0xC4570A, 0x0E5B66, 0x55663A, 0xB0892A, 0x6B4E8C, 0x3D7A8A, 0x9C3D54, 0x7A8B3A],
         icon: "AppIcon-Classic", iconGround: [0x1A1008, 0x1A1008, 0x1A1008, 0x1A1008],
-        iconInk: 0xEDE4D4, iconBar: 0xE8863A
+        iconInk: 0xEDE4D4, iconBar: 0xE8863A,
+        scene: SRScene(everywhere: true)
     )
 
     /// Sweet-shop colours, light and sugary: one for the children.
@@ -285,7 +288,8 @@ extension SRPalette {
         ]),
         people: [0xFF5FA2, 0x3AA0F5, 0x1FC795, 0xFFB31F, 0xA066F0, 0x16C0D0, 0xFF7A45, 0x8BD12E],
         icon: "AppIcon-Candy", iconGround: [0xFF9CCB, 0xFFE76A, 0x8FD8FF, 0x7DF2C9],
-        iconInk: 0x2A1235, iconBar: 0xF2559A
+        iconInk: 0x2A1235, iconBar: 0xF2559A,
+        scene: SRScene(light: SRTone(0xFF7DB8, 0xFF5CA8))
     )
 
     /// Lemon, lime, orange and grapefruit on a fresh white: zesty.
@@ -304,7 +308,8 @@ extension SRPalette {
             (.alerts, 0xE0261E, 0xFF7058), (.wildmind, 0xB5C800, 0xEEF57A), (.move, 0xE83E8C, 0xFF9AC8),
         ]),
         people: [0xF5586E, 0x2D8FE0, 0x2EB060, 0xFF9500, 0x9A5BE0, 0x10B5A0, 0xE8C400, 0x86C21A],
-        icon: "AppIcon-Citrus", iconGround: [0xFFC400, 0x7CB518, 0xFF7A00, 0xE63E62]
+        icon: "AppIcon-Citrus", iconGround: [0xFFC400, 0x7CB518, 0xFF7A00, 0xE63E62],
+        scene: SRScene(light: SRTone(0xB4DC3C, 0x9ED02E))
     )
 
     /// Plum, raspberry, blackcurrant and blueberry: rich and deep.
@@ -342,7 +347,8 @@ extension SRPalette {
             (.alerts, 0xF07466, 0xFFBCAE), (.wildmind, 0xA6CF6A, 0xE0F2BC), (.move, 0xE0659C, 0xFFB3D3),
         ]),
         people: [0xF07A96, 0x6F8EEA, 0x4CC29A, 0xF2B24D, 0xB088EE, 0x5EBFD9, 0xD884C8, 0x9CC764],
-        icon: "AppIcon-Lavender", iconGround: [0xEE8FAE, 0xA98BEB, 0x7F95F0, 0x5CC9A6]
+        icon: "AppIcon-Lavender", iconGround: [0xEE8FAE, 0xA98BEB, 0x7F95F0, 0x5CC9A6],
+        scene: SRScene(light: SRTone(0xB58CF0, 0x9B72E0))
     )
 
     /// Ice, slate and a pale aurora: cool and calm, with a rose family to stand out.
@@ -361,7 +367,8 @@ extension SRPalette {
             (.alerts, 0xC94545, 0xF09A8C), (.wildmind, 0x6C9A62, 0xBADBAA), (.move, 0xB0488C, 0xE39AC9),
         ]),
         people: [0xE0607F, 0x2F7FD0, 0x2EA585, 0xE0A93A, 0x7A6BC8, 0x1AA0B8, 0xE5824F, 0x8DBF6A],
-        icon: "AppIcon-Arctic", iconGround: [0x7FDDBA, 0x8EC2F0, 0x3E86D0, 0x1E3F6E]
+        icon: "AppIcon-Arctic", iconGround: [0x7FDDBA, 0x8EC2F0, 0x3E86D0, 0x1E3F6E],
+        scene: SRScene(light: SRTone(0x5FB6DA, 0x3FA6D4), everywhere: true)
     )
 
     /// Pine, moss, bark and amber: darker and woodier than Meadow.
@@ -381,7 +388,8 @@ extension SRPalette {
         ]),
         people: [0xC0502E, 0x3A6F96, 0x4F8A3A, 0xD09A2A, 0x7A5A9E, 0x2E8A7A, 0xA8456A, 0x8A6A45],
         icon: "AppIcon-Forest", iconGround: [0x4F7D2A, 0xC07A10, 0x1F5E45, 0x4A3424],
-        iconBar: 0xE8B04A
+        iconBar: 0xE8B04A,
+        scene: SRScene(light: SRTone(0x5FAE86, 0x3F9E70), everywhere: true)
     )
 
     /// Sand, clay and terracotta with sage and dusty blue: earthy and warm.
@@ -400,7 +408,8 @@ extension SRPalette {
             (.alerts, 0xB03A2E, 0xE58A78), (.wildmind, 0x7A8A3A, 0xBDC77E), (.move, 0xC8506A, 0xEE9AA8),
         ]),
         people: [0xC8603F, 0x4F7FA6, 0x6E9A68, 0xD4A040, 0x8A6A9E, 0x3F8F88, 0xB85A6E, 0x8A9A45],
-        icon: "AppIcon-Terracotta", iconGround: [0xE8BF72, 0xC2593A, 0x8FAF8A, 0x5A7FA0]
+        icon: "AppIcon-Terracotta", iconGround: [0xE8BF72, 0xC2593A, 0x8FAF8A, 0x5A7FA0],
+        scene: SRScene(everywhere: true)
     )
 
     /// Greys and slate, so the one signal orange is what you notice.
@@ -420,7 +429,9 @@ extension SRPalette {
         ]),
         people: [0xE5531A, 0x4A6585, 0x5F8A6E, 0xB08D3E, 0x7D6A9E, 0x3E8A92, 0xA35D6A, 0x9AA0A8],
         icon: "AppIcon-Graphite", iconGround: [0x4A4F57, 0x3B4048, 0x2A2D33, 0x1C1E22],
-        iconInk: 0xF2F2F1, iconBar: 0xFF5A1F
+        iconInk: 0xF2F2F1, iconBar: 0xFF5A1F,
+        scene: SRScene(light: SRTone(0xFF8A50, 0xFF6B2C), everywhere: true, strength: 0.18,
+                       house: SRPair(SRHouse(0xFF8A50, 0xC93000), SRHouse(0xFF9A62, 0xD8420C)))
     )
 }
 
@@ -429,7 +440,9 @@ extension SRPalette {
 /// What the reader chose. Stored as JSON under one key; lenient on the way
 /// back in, so a value from a later build never throws away the rest.
 struct SRPaletteChoice: Codable, Equatable {
-    var preset = SRPalette.prism.id
+    /// Daylight for anybody who has not chosen. What somebody chose is kept as
+    /// they left it, whatever the default becomes.
+    var preset = SRLooks.daylightID
     /// Per preset: the hues the reader re-picked, by feature. Per preset so
     /// going back to a palette brings back what was done to it.
     var hues: [String: [String: UInt32]] = [:]
@@ -439,7 +452,7 @@ struct SRPaletteChoice: Codable, Equatable {
     /// The app icon follows the palette.
     var iconFollows = true
 
-    /// How strongly the page's ground is lit by the screen's hues.
+    /// How strongly the page is lit.
     enum Glow: String, Codable, CaseIterable, Identifiable {
         case vivid, soft, off
         var id: String { rawValue }
@@ -465,7 +478,7 @@ struct SRPaletteChoice: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        preset = ((try? c.decodeIfPresent(String.self, forKey: .preset)) ?? nil) ?? SRPalette.prism.id
+        preset = ((try? c.decodeIfPresent(String.self, forKey: .preset)) ?? nil) ?? SRLooks.daylightID
         hues = ((try? c.decodeIfPresent([String: [String: UInt32]].self, forKey: .hues)) ?? nil) ?? [:]
         accent = ((try? c.decodeIfPresent([String: UInt32].self, forKey: .accent)) ?? nil) ?? [:]
         glow = ((try? c.decodeIfPresent(Glow.self, forKey: .glow)) ?? nil) ?? .vivid
@@ -483,24 +496,10 @@ struct SRPaletteChoice: Codable, Equatable {
         (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
-    /// What this phone chose. The screenshot harness always starts on Prism,
-    /// or on `-SRPalette <id>` when a run asks for one.
-    static var stored: SRPaletteChoice {
-        #if DEBUG
-        if SRDemo.isShowcase {
-            var choice = SRPaletteChoice()
-            let args = ProcessInfo.processInfo.arguments
-            if let at = args.firstIndex(of: "-SRPalette"), at + 1 < args.count { choice.preset = args[at + 1] }
-            return choice
-        }
-        #endif
-        return decode(UserDefaults.standard.string(forKey: key))
-    }
-
     /// The reader's own colour for a feature on the current preset, if any.
-    func picked(_ key: SR.HueKey) -> UInt32? { hues[preset]?[key.rawValue] }
+    func picked(_ key: SRHueKey) -> UInt32? { hues[preset]?[key.rawValue] }
 
-    mutating func pick(_ key: SR.HueKey, _ hex: UInt32?) {
+    mutating func pick(_ key: SRHueKey, _ hex: UInt32?) {
         var mine = hues[preset] ?? [:]
         mine[key.rawValue] = hex
         hues[preset] = mine.isEmpty ? nil : mine
@@ -512,157 +511,5 @@ struct SRPaletteChoice: Codable, Equatable {
     mutating func resetCurrent() {
         hues[preset] = nil
         accent[preset] = nil
-    }
-}
-
-// MARK: - Paint: the resolved palette, as colours
-
-/// The resolved palette as the `Color`s every screen paints with. Built once
-/// per change, so a token is a field read, and NEW colour objects per change,
-/// so nothing built after a change can be holding the old one.
-final class SRPaint {
-    /// What `SR`'s tokens read. Set by `SRPaletteStore`; main thread only.
-    static var current = SRPaint(SRPaletteChoice.stored)
-
-    let palette: SRPalette
-    let glow: Double
-
-    let paper: Color
-    let surface: Color
-    let ink: Color
-    let inkSecondary: Color
-    let inkMuted: Color
-    let inkGhost: Color
-    let band: Color
-    let cream: Color
-    let accent: Color
-    let accentDeep: Color
-    let accentOnDark: Color
-    let accentInk: Color
-    let accentInkOnDark: Color
-    let good: Color
-    let goodOnDark: Color
-    let warn: Color
-    let error: Color
-    let errorOnDark: Color
-    let line: Color
-    let divider: Color
-    let lineOnDark: Color
-    let creamOnDark: Color
-
-    /// Glass over the ground: the surface, lifted a touch in dark mode so a
-    /// panel reads as a sheet rather than a hole.
-    let lifted: SRTone
-    let hues: [SR.HueKey: SR.Hue]
-    let people: [Color]
-
-    convenience init(_ choice: SRPaletteChoice) {
-        self.init(SRPalette.resolve(choice), glow: choice.glow.scale)
-    }
-
-    init(_ p: SRPalette, glow: Double = 1) {
-        palette = p
-        self.glow = glow
-        paper = p.paper.color()
-        surface = p.surface.color()
-        ink = p.ink.color()
-        inkSecondary = p.inkSecondary.color()
-        inkMuted = SRTone(p.ink.light, p.ink.dark).color(alpha: 0.65)
-        inkGhost = SRTone(p.ink.light, p.ink.dark).color(alpha: 0.45)
-        band = SRRGB.color(p.ink.light)
-        cream = SRRGB.color(p.paper.light)
-        accent = p.accent.color()
-        accentDeep = p.accentDeep.color()
-        accentOnDark = SRRGB.color(p.accent.dark)
-        accentInk = p.accentInk.color()
-        accentInkOnDark = SRRGB.color(p.accentInk.dark)
-        good = p.good.color()
-        goodOnDark = SRRGB.color(p.good.dark)
-        warn = p.warn.color()
-        error = p.error.color()
-        errorOnDark = SRRGB.color(p.error.dark)
-        line = p.ink.color(alpha: 0.18)
-        divider = p.ink.color(alpha: 0.08)
-        lineOnDark = SRRGB.color(p.paper.light, alpha: 0.14)
-        creamOnDark = SRRGB.color(p.paper.light, alpha: 0.72)
-        lifted = SRTone(p.surface.light, SRRGB.mix(p.ink.dark, p.surface.dark, 0.05))
-        var hues: [SR.HueKey: SR.Hue] = [:]
-        for key in SR.HueKey.allCases { hues[key] = SR.Hue(p.hue(key)) }
-        self.hues = hues
-        people = p.people.map { SRRGB.color($0) }
-    }
-
-    func hue(_ key: SR.HueKey) -> SR.Hue {
-        hues[key] ?? SR.Hue(palette.hue(key))
-    }
-}
-
-// MARK: - The store
-
-/// Holds the choice, persists it, and tells the app when to redraw.
-@MainActor
-final class SRPaletteStore: ObservableObject {
-    static let shared = SRPaletteStore()
-
-    @Published private(set) var choice: SRPaletteChoice
-    /// Bumped a moment after the last change: the app's tab view takes it as
-    /// part of its identity, so every screen is rebuilt in the new colours.
-    /// Debounced, because a colour wheel changes the choice on every frame of
-    /// a drag and a rebuild per frame would reload every tab's data.
-    @Published private(set) var epoch = 0
-    private var pending: Task<Void, Never>?
-
-    private init() {
-        choice = SRPaletteChoice.stored
-    }
-
-    var palette: SRPalette { SRPaint.current.palette }
-
-    func update(_ change: (inout SRPaletteChoice) -> Void) {
-        var next = choice
-        change(&next)
-        guard next != choice else { return }
-        choice = next
-        UserDefaults.standard.set(next.raw, forKey: SRPaletteChoice.key)
-        SRPaint.current = SRPaint(next)
-        pending?.cancel()
-        pending = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            guard !Task.isCancelled, let self else { return }
-            self.epoch += 1
-            self.shareWithWidgets()
-        }
-    }
-
-    /// Leave the widgets' colours on the shelf, and reload them if those
-    /// changed. Also at launch, so a phone updated to this build gets its
-    /// palette onto the Home Screen without visiting the sheet.
-    func shareWithWidgets() {
-        if FamilyShelf.save(SRPaint.current.palette.widget, .palette) {
-            WidgetCenter.shared.reloadAllTimelines()
-        }
-    }
-
-    /// The icon the choice asks for: the palette's own, or the primary.
-    var wantedIcon: String? {
-        choice.iconFollows ? SRPaint.current.palette.icon : nil
-    }
-
-    /// Change the Home Screen icon to match. Only when the Colours sheet
-    /// closes: iOS says so in an alert every time, and one alert per palette
-    /// tapped through would be a nuisance. Never in the screenshot harness,
-    /// where that alert would sit over every later shot.
-    func syncIcon() {
-        guard !SRDemo.isShowcase else { return }
-        let app = UIApplication.shared
-        guard app.supportsAlternateIcons, app.applicationState == .active,
-              app.alternateIconName != wantedIcon else { return }
-        app.setAlternateIconName(wantedIcon) { _ in }
-    }
-}
-
-extension SR.Hue {
-    init(_ spec: SRHueSpec) {
-        self.init(base: SRRGB.color(spec.base), glow: SRRGB.color(spec.glow), onFill: SRRGB.color(spec.onFill))
     }
 }
