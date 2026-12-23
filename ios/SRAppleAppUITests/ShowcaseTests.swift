@@ -757,11 +757,17 @@ final class ShowcaseTests: XCTestCase {
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
         openTab(app, "Steps")
         settle(app, on: byId(app, "steps-hero"), seconds: 2)
-        attach(app, "Showcase — Steps")
+        walk(app, "Steps", screens: 5)
+    }
 
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Steps, scrolled")
+    /// The same page in the looks that treat it most differently.
+    @MainActor func testShowcaseFamilyStepsLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            openTab(app, "Steps")
+            settle(app, on: byId(app, "steps-hero"), seconds: 2)
+            walk(app, "Steps, \(look), \(mode)", screens: 5)
+        }
     }
 
     /// Landgrab under the step board: the family's ground all time (the
@@ -807,13 +813,11 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Landgrab map, the week")
 
         let run = byId(app, "landgrab-change-workout:demo-sam-run")
-        if scroll(app, to: run) {
+        for _ in 0..<4 where !(run.exists && run.isHittable) { pastTheMap(app) }
+        if run.exists, run.isHittable {
+            // The page takes itself back up to the map.
             run.tap()
-            settle(app, seconds: 2)
-            // Scroll back up by dragging the row, not the screen: a swipe that
-            // lands on the map pans it away from the camera the app just fitted.
-            run.swipeDown()
-            settle(app, on: byId(app, "landgrab-show-all"))
+            settle(app, on: byId(app, "landgrab-show-all"), seconds: 2)
             attach(app, "Showcase — Landgrab map, Sam's run selected")
             let all = byId(app, "landgrab-show-all")
             if all.exists { all.tap() }
@@ -821,41 +825,43 @@ final class ShowcaseTests: XCTestCase {
             soft(false, "no change row for Sam's run")
         }
 
-        app.swipeUp()
+        pastTheMap(app)
         settle(app)
         attach(app, "Showcase — Landgrab map, what changed")
 
         app.swipeDown()
-        let picker = byId(app, "landgrab-week-picker")
-        if picker.waitForExistence(timeout: 5) {
-            picker.tap()
-            // The third week back is the demo's quiet one.
-            let quiet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Week of")).element(boundBy: 0)
-            if quiet.waitForExistence(timeout: 5) {
-                quiet.tap()
-                settle(app, on: byId(app, "landgrab-quiet"), seconds: 2)
-                attach(app, "Showcase — Landgrab map, a quiet week")
-            } else {
-                soft(false, "no earlier week in the picker")
-            }
+        settle(app)
+        // The third week back is the demo's quiet one.
+        let quiet = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "landgrab-week-picker-", "Week of"))
+            .element(boundBy: 0)
+        if quiet.waitForExistence(timeout: 5), quiet.isHittable {
+            quiet.tap()
+            settle(app, on: byId(app, "landgrab-quiet"), seconds: 2)
+            attach(app, "Showcase — Landgrab map, a quiet week")
         } else {
-            soft(false, "no week picker")
+            soft(false, "no earlier week to choose")
         }
 
         // The same map, switched to the family: everything explored, solid,
         // opened on the demo's trip with today's ground lit up.
-        app.swipeDown()
         let familyMap = app.segmentedControls.buttons["Family"]
         if familyMap.waitForExistence(timeout: 5) {
             familyMap.tap()
             settle(app, on: byId(app, "landgrab-family-map"), seconds: 3)
             attach(app, "Showcase — Landgrab map, the family")
-            app.swipeUp()
+            pastTheMap(app)
             settle(app)
             attach(app, "Showcase — Landgrab map, everyone's part and the places")
         } else {
             soft(false, "no Family switch on the map")
         }
+    }
+
+    /// Up the page from near its foot: a swipe from the middle of the screen
+    /// lands on the map, and moves that.
+    @MainActor private func pastTheMap(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.84))
+            .press(forDuration: 0.03, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)))
     }
 
     /// The task list: Open (waiting for a parent, to do), Completed, Owed,

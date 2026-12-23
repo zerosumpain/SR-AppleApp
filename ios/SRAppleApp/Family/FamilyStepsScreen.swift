@@ -1,83 +1,45 @@
+import Charts
 import SwiftUI
 
-/// The keys for Today's optional cards. Off unless the person turns one on —
-/// here, in Settings → Today, or with "Show on Today" on the page itself.
-/// The family step board: your place, the race, everyone ranked.
+/// Steps, on the line: where you stand, the day climbing against the days
+/// behind it, everyone on the board, how lately has gone, where today is
+/// heading, and the ground it has covered.
 ///
 /// The site refreshes the board every fifteen minutes from each person's
 /// companion uploads and pushes whoever is knocked off the top; this page is
 /// where that push lands. Your own row takes this iPhone's Apple Health count
 /// when it is ahead of the board's, and says so ("live").
+///
+/// What it says is decided in `StepsLine.swift`. The owner's site has a page
+/// about steps as well, with the year, what goes with it and four weeks ahead,
+/// and this opens it; anybody else's year is their own phone's, and is here.
 struct FamilyStepsScreen: View {
     @ObservedObject private var store = FamilyStepsStore.shared
     @ObservedObject private var landgrab = LandgrabStore.shared
+    @StateObject private var own = StepsOwn()
     @AppStorage(HomeLayout.key) private var homeLayout = ""
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var router: Router
 
     /// Re-read while the page is open: the board moves every fifteen minutes.
     static let refreshInterval: Duration = .seconds(120)
+    private let hue = SR.Hue.steps
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SR.sectionGap) {
-                if let asking = store.asking {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small).tint(SR.accent)
-                        Text("Asking \(asking == 1 ? "1 phone" : "\(asking) phones") for their steps and where they are…")
-                            .font(SR.Text.secondary(13))
-                            .foregroundStyle(SR.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 4)
-                    .transition(.opacity)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("steps-asking")
-                }
-                if let board = store.shown {
-                    FamilyStepsHero(board: board)
-                    if !board.people.isEmpty {
-                        ranking(board)
-                    }
-                    if let line = FamilySteps.yesterdayLine(board) {
-                        Label(line, systemImage: "trophy")
-                            .font(SR.Text.secondary())
-                            .foregroundStyle(SR.inkSecondary)
-                            .padding(.horizontal, 4)
-                            .accessibilityIdentifier("steps-yesterday")
-                    }
-                } else if store.loaded {
-                    SREmpty(
-                        title: "No board yet",
-                        icon: "figure.walk",
-                        message: store.message ?? "Nobody in the family has steps on the board today. It fills in from each phone's Apple Health uploads."
-                    )
-                } else {
-                    ProgressView().tint(SR.accent).frame(maxWidth: .infinity).padding(.top, 80)
-                }
-
-                // Under the ranking. It reads its own endpoint and draws
-                // nothing until it has a board, so it can never hold up or
-                // break the steps above it.
-                LandgrabSection()
-
-                FamilyShowOnToday(isOn: HomeShowsBinding.binding(.steps, raw: $homeLayout), what: "Your steps so far, in the line at the top.")
+        ReadPage(title: "Steps", ramp: [hue.onPage], identifier: "family-steps-screen", refresh: { await pull() }) {
+            if store.shown == nil, !store.loaded {
+                ReadWaiting(state: .loading, what: "The step board", retry: again)
+            } else {
+                let climb = own.climb(count: count)
+                head(climb).srPoster(0)
+                race.srPoster(1, room: 10, foot: 8)
+                lately(climb).srPoster(2, foot: own.days.isEmpty && !hasYear ? 0 : 8)
+                ground.srPoster(3, foot: 8)
             }
-            .padding(.horizontal, SR.gutter)
-            .padding(.top, 8)
-            .padding(.bottom, 28)
-        }
-        .accessibilityIdentifier("family-steps-screen")
-        .srGround(.vital)
-        .navigationTitle("Steps")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { SRBarMark() } }
-        .srRefreshable {
-            // Not awaited: the pull ends when the step board is back.
-            Task { await LandgrabStore.shared.load() }
-            await store.load()
         }
         // Its own task, so it runs beside the step board's, never after it.
         .task { await landgrab.load() }
+        .task { await own.load() }
         // Every other phone in the family, asked for its count and place now.
         .task { await store.askEveryone() }
         .animation(.snappy, value: store.asking)
@@ -89,142 +51,319 @@ struct FamilyStepsScreen: View {
                 try? await Task.sleep(for: Self.refreshInterval)
                 guard !Task.isCancelled else { break }
                 await store.load()
+                await own.refresh()
             }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task { await landgrab.load() }
+            Task { await own.refresh() }
         }
     }
 
-    private func ranking(_ board: FamilyStepsBoard) -> some View {
-        let leader = max(board.people.map(\.steps).max() ?? 0, 1)
-        return VStack(alignment: .leading, spacing: SR.cardGap) {
-            SRSectionLabel(text: "Today", trailing: FamilyStepsFormat.updated(board))
-                .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(board.people.enumerated()), id: \.element.id) { index, person in
-                    if index > 0 { Divider().overlay(SR.divider).padding(.leading, 52) }
-                    FamilyStepsRow(person: person, leader: leader)
+    private func pull() async {
+        // Not awaited: the pull ends when the step board is back.
+        Task { await LandgrabStore.shared.load() }
+        async let board: Void = store.load()
+        async let mine: Void = own.load()
+        _ = await (board, mine)
+    }
+
+    private func again() {
+        Task { await store.load() }
+    }
+
+    /// Yours, as the sentence says it, so the picture under it says no other.
+    private var count: Int {
+        guard let board = store.shown, FamilySteps.isToday(board) else { return 0 }
+        return board.mine?.steps ?? 0
+    }
+
+    /// The site keeps a page about the owner's own steps, and nobody else's.
+    private var hasYear: Bool {
+        AccessStore.ownerSite && AccessStore.shared.viewingAs == nil && AccessStore.shared.allows(.health)
+    }
+
+    // MARK: Where you stand
+
+    private var sentence: LineSentence {
+        guard store.shown == nil, let message = store.message else { return StepsLine.sentence(store.shown) }
+        return LineSentence(runs: [.init("The step board didn\u{2019}t come.", .bad), .init(" \(message)")])
+    }
+
+    private func head(_ climb: StepsClimb?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ReadTop(sentence: sentence, identifier: "steps-hero")
+            if let climb { StepsClimbHead(climb: climb, hue: hue) }
+        }
+    }
+
+    // MARK: Everyone
+
+    private var race: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let board = store.shown {
+                if !board.people.isEmpty {
+                    let faces = FamilyFaces()
+                    SRLineHeading(text: ["Today", StepsLine.updated(board)?.lowercased()].compactMap { $0 }.joined(separator: ", "))
+                    if let asking = store.asking { waking(asking) }
+                    ForEach(StepsLine.race(board, now: Date())) { racer($0, faces) }
+                }
+                if let won = StepsLine.yesterday(board, mine: own.days.last ?? nil) {
+                    SRStopRow(stop: SRStop(mark: .symbol("trophy.fill", hue), title: won.title, detail: won.detail, figure: won.figure, tint: hue.onPage))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(won.spoken)
+                        .accessibilityIdentifier("steps-yesterday")
+                }
+                if board.mine == nil {
+                    ReadSays(text: "Your steps reach the board from this app\u{2019}s Apple Health upload. Turn on Activity in Settings, Apple Health.",
+                             identifier: "steps-join")
                 }
             }
-            .padding(.vertical, 4)
-            .srGlassCard(.paper)
+        }
+    }
+
+    private func racer(_ racer: StepsLine.Racer, _ faces: FamilyFaces) -> some View {
+        ReadShareRow(mark: .face(id: racer.id, subject: faces.subject(named: racer.name), name: racer.name, faces: faces), title: racer.title,
+                     detail: racer.detail, figure: racer.figure, share: racer.share, hue: hue, quiet: !racer.me)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(racer.spoken)
+            .accessibilityIdentifier("steps-row-\(racer.id)")
+    }
+
+    private func waking(_ asking: Int) -> some View {
+        SRLineRow(mark: nil) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Asking \(asking == 1 ? "1 phone" : "\(asking) phones") for their steps and where they are")
+                    .font(SR.Text.secondary(14))
+                    .foregroundStyle(SR.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("steps-asking")
+    }
+
+    // MARK: Yours
+
+    @ViewBuilder
+    private func lately(_ climb: StepsClimb?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let stops = StepsLine.lately(own.days, today: own.today)
+            if !stops.isEmpty {
+                SRLineHeading(text: "Yours, lately")
+                ForEach(stops) { ReadStopRow(stop: $0, hue: hue, symbol: "figure.walk") }
+            }
+            if !hasYear { year }
+            if let midnight = climb?.stop {
+                SRLineHeading(text: "What\u{2019}s ahead")
+                ReadStopRow(stop: midnight, hue: hue, symbol: "figure.walk", later: true)
+            }
+            if hasYear {
+                SRLineHeading(text: "Further in")
+                ReadDoor(title: "Your year in steps", detail: "Month by month, what goes with a good day, and four weeks ahead", symbol: "chart.xyaxis.line",
+                         hue: hue, identifier: "steps-year", open: openYear)
+            }
+        }
+    }
+
+    /// Off this phone, for somebody the site keeps no page about.
+    @ViewBuilder
+    private var year: some View {
+        let kept = StepsLine.months(own.days, today: own.today), week = StepsLine.weekdays(own.days, today: own.today)
+        let months = ReadColumns.months(kept, format: .steps, fromZero: true), days = ReadColumns.weekdays(week, format: .steps, fromZero: true)
+        if months.drawable || days.drawable {
+            SRLineHeading(text: "The long view")
+            if months.drawable {
+                ReadColumnsStop(stop: ReadStop(key: "months", title: "Month by month", detail: StepsLine.ends(kept) ?? "Your average day in each"), columns: months, hue: hue)
+            }
+            if days.drawable {
+                ReadColumnsStop(stop: ReadStop(key: "weekdays", title: "Days of the week", detail: StepsLine.ends(week)), columns: days, hue: hue)
+            }
+        }
+    }
+
+    /// On Health's own stack, where everything further in from it opens.
+    private func openYear() {
+        if router.tab != .health { router.show(.health) }
+        router.push(HealthRoute.measure("steps"), on: .health)
+    }
+
+    // MARK: The ground
+
+    /// Landgrab reads its own endpoint and draws nothing until it has a board,
+    /// so it can never hold up or break the steps above it.
+    private var ground: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LandgrabSection()
+            FamilyShowOnToday(isOn: HomeShowsBinding.binding(.steps, raw: $homeLayout), what: "Your steps so far, in the line at the top.", onLine: true)
+                .padding(.top, 14)
         }
     }
 }
 
-enum FamilyStepsFormat {
-    /// "Updated 14:05", from when the site last refreshed the board.
-    static func updated(_ board: FamilyStepsBoard) -> String? {
-        guard let raw = board.updatedAt, let date = isoDate(raw) else { return nil }
-        return "Updated \(date.formatted(date: .omitted, time: .shortened))"
+/// What this iPhone knows of its own steps: eight weeks by the hour, and a year
+/// by the day. Only ever whoever is holding it, so nothing at all while the
+/// owner is looking at the app as somebody else.
+@MainActor
+final class StepsOwn: ObservableObject {
+    /// 24 to a day, oldest first; the last is today.
+    @Published private(set) var hours: [[Double]] = []
+    /// Oldest first and ending yesterday; nil where the phone had none.
+    @Published private(set) var days: [Double?] = []
+    /// When they were read.
+    @Published private(set) var at = Date()
+
+    private static let year = 365
+
+    var today: ReadWords.Day { StepsLine.day(at) }
+
+    func load() async {
+        guard AccessStore.shared.viewingAs == nil else {
+            hours = []
+            days = []
+            return
+        }
+        let now = Date()
+        async let hourly = LiveSteps.hours(days: StepsClimb.window, now: now)
+        async let daily = LiveSteps.before(days: Self.year, now: now)
+        let read = await hourly, counted = await daily
+        guard !Task.isCancelled else { return }
+        hours = read
+        days = StepsLine.days(counted)
+        at = now
+    }
+
+    /// Today again; the days behind it only once it is another day.
+    func refresh() async {
+        let now = Date()
+        guard !hours.isEmpty, AccessStore.shared.viewingAs == nil, Calendar.current.isDate(now, inSameDayAs: at) else { return await load() }
+        guard let today = await LiveSteps.hours(days: 0, now: now).last, !hours.isEmpty else { return }
+        hours[hours.count - 1] = today
+        at = now
+    }
+
+    /// `count`: what the page says today comes to.
+    func climb(count: Int) -> StepsClimb? {
+        guard let today = hours.last else { return nil }
+        // By the clock: a day the clocks change is not 24 hours long.
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: at)
+        let climb = StepsClimb(today: today, at: Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60, count: count, past: Array(hours.dropLast()))
+        return climb.drawable ? climb : nil
     }
 }
 
-/// Your place, big; your steps; the gap to the next person.
-struct FamilyStepsHero: View {
-    let board: FamilyStepsBoard
+// MARK: - The day's climb
+
+/// The day at the head of the page, whose own line goes on to be the page's.
+private struct StepsClimbHead: View {
+    let climb: StepsClimb
+    let hue: SR.Hue
+    @State private var touched: Double?
 
     var body: some View {
-        SRCard(accented: true) {
-            if let mine = board.mine {
-                VStack(alignment: .leading, spacing: 8) {
-                    SRSectionLabel(text: "Your place", trailing: FamilySteps.tied(board) ? "Joint" : nil)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(FamilySteps.ordinal(mine.rank))
-                            .font(SR.Text.hero(56))
-                            .foregroundStyle(mine.rank == 1 ? SR.accent : SR.ink)
-                        Text("of \(board.people.count)")
-                            .font(SR.Text.label(15))
-                            .foregroundStyle(SR.inkMuted)
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(FamilySteps.figure(mine.steps))
-                            .font(SR.Text.figure(30))
-                            .foregroundStyle(SR.ink)
-                        Text("steps")
-                            .font(SR.Text.mono(13))
-                            .foregroundStyle(SR.inkMuted)
-                        if mine.live {
-                            SRGlassChip(text: "Live", icon: "iphone", tone: SR.good)
-                                .accessibilityLabel("Live from this iPhone")
-                        }
-                    }
-                    if let gap = FamilySteps.gap(board) {
-                        Text(gap)
-                            .font(SR.Text.bodyMedium(15))
-                            .foregroundStyle(SR.inkSecondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("steps-hero")
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    SRSectionLabel(text: "Your place")
-                    Text("You're not on the board yet")
-                        .font(SR.Text.display(20))
-                        .foregroundStyle(SR.ink)
-                    Text("Your steps reach it from this app's Apple Health upload. Turn on Activity in Settings → Apple Health.")
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            ReadReading(reading: climb.reading(touched))
+                .padding(.bottom, 6)
+            StepsClimbView(climb: climb, ramp: [hue.onPage], touched: $touched)
+                .srLampHere()
+            Color.clear.frame(height: ReadDraw.sweep)
         }
+        .padding(.horizontal, SRLine.trailing)
     }
 }
 
-/// One person on the board: place, name, a bar against the leader, steps.
-struct FamilyStepsRow: View {
-    let person: FamilyStepsPerson
-    let leader: Int
-    @ObservedObject private var photos = FamilyPhotos.shared
+/// Today climbing against your usual day, and dotted on to midnight: the shape
+/// Activities draws a year in (`YearChartView`).
+struct StepsClimbView: View {
+    let climb: StepsClimb
+    var ramp: [Color] = []
+    @Binding var touched: Double?
+    @Environment(\.srPoster) private var poster
+    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text("\(person.rank)")
-                .font(SR.Text.label(15))
-                .foregroundStyle(person.rank == 1 ? SR.accent : SR.inkMuted)
-                .frame(width: 28)
-            if let image = photos.image(id: person.id, subject: nil) {
-                FamilyPhotoCircle(image: image, size: 32)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(person.me ? "You" : person.name)
-                        .font(person.me ? SR.bodyBold(16) : SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                        .lineLimit(1)
-                    if person.live {
-                        Text("LIVE")
-                            .font(SR.Text.mono())
-                            .tracking(0.8)
-                            .foregroundStyle(SR.good)
-                    }
+        let ink = SRThread.first(ramp, on: poster), behind = poster?.ground ?? SR.paper, later = poster?.line ?? SR.Hue.trips.onPage
+        VStack(alignment: .leading, spacing: 3) {
+            Chart {
+                ReadGrid(scale: climb.scale, format: .steps)
+                usual
+                ahead(later)
+                today(ink)
+                RuleMark(x: .value("Hour", climb.at), yStart: .value("Foot", climb.scale.floor), yEnd: .value("Now", climb.reached))
+                    .foregroundStyle(ink)
+                    .lineStyle(StrokeStyle(lineWidth: SRThread.width))
+                PointMark(x: .value("Hour", climb.at), y: .value("Steps", climb.reached))
+                    .symbol { ReadEnd(colour: ink, behind: behind) }
+                if let touched {
+                    RuleMark(x: .value("Hour", min(24, max(0, touched))))
+                        .foregroundStyle(SR.inkGhost)
+                        .lineStyle(StrokeStyle(lineWidth: 1))
                 }
+            }
+            .modifier(ReadPlot(x: 0...24, scale: climb.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
+            .chartXSelection(value: $touched)
+            .overlay {
+                // Now is wherever in the day it is.
                 GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(SR.line)
-                        Capsule()
-                            .fill(person.me ? SR.accent : SR.accentInk)
-                            .frame(width: max(6, geo.size.width * CGFloat(person.steps) / CGFloat(leader)))
-                    }
+                    ReadLeave()
+                        .position(x: gutter + CGFloat(climb.across) * max(0, geo.size.width - gutter - ReadDraw.end), y: geo.size.height)
                 }
-                .frame(height: 6)
-                .accessibilityHidden(true)
+                .allowsHitTesting(false)
             }
-            Text(FamilySteps.figure(person.steps))
-                .font(SR.Text.figure(19))
-                .foregroundStyle(SR.ink)
-                .monospacedDigit()
+            ReadFoot(words: climb.letters.map { .init(id: $0.day, text: $0.text, across: Double($0.day) / 24) }, lead: gutter)
         }
-        .padding(.horizontal, SR.cardPadding)
-        .padding(.vertical, 10)
-        .frame(minHeight: SR.tapTarget + 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(FamilySteps.ordinal(person.rank)), \(person.me ? "you" : person.name), \(FamilySteps.figure(person.steps)) steps\(person.live ? ", live" : "")")
-        .accessibilityIdentifier("steps-row-\(person.id)")
+        .animation(nil, value: touched)
+        .readAloud("Steps today", touched == nil ? climb.spoken : climb.reading(touched).spoken, identifier: "steps-climb") { step in
+            touched = min(24, max(0, (touched ?? climb.at) + Double(step)))
+        }
+    }
+
+    /// The middle of the days behind it, quiet, with its name on it.
+    @ChartContentBuilder
+    private var usual: some ChartContent {
+        ForEach(climb.usual) { rung in
+            LineMark(x: .value("Hour", Double(rung.hour)), y: .value("Steps", rung.middle), series: .value("Day", "usual"))
+                .foregroundStyle(SR.inkMuted)
+                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        }
+        if let named = climb.named {
+            PointMark(x: .value("Hour", Double(named.rung.hour)), y: .value("Steps", named.rung.middle))
+                .symbolSize(0)
+                .annotation(position: named.under ? .bottomTrailing : .topLeading, spacing: 2) {
+                    Text("usual")
+                        .font(SR.mono(11))
+                        .foregroundStyle(SR.inkMuted)
+                }
+        }
+    }
+
+    @ChartContentBuilder
+    private func ahead(_ later: Color) -> some ChartContent {
+        if let ahead = climb.ahead {
+            AreaMark(x: .value("Hour", climb.at), yStart: .value("Low", climb.reached), yEnd: .value("High", climb.reached), series: .value("Day", "reach"))
+                .foregroundStyle(later.opacity(ReadDraw.shade(poster)))
+            AreaMark(x: .value("Hour", 24.0), yStart: .value("Low", ahead.low), yEnd: .value("High", ahead.high), series: .value("Day", "reach"))
+                .foregroundStyle(later.opacity(ReadDraw.shade(poster)))
+            LineMark(x: .value("Hour", climb.at), y: .value("Steps", climb.reached), series: .value("Day", "ahead"))
+                .foregroundStyle(later)
+                .lineStyle(StrokeStyle(lineWidth: SRThread.width, lineCap: .round, dash: [0.1, 7]))
+            LineMark(x: .value("Hour", 24.0), y: .value("Steps", ahead.value), series: .value("Day", "ahead"))
+                .foregroundStyle(later)
+                .lineStyle(StrokeStyle(lineWidth: SRThread.width, lineCap: .round, dash: [0.1, 7]))
+        }
+    }
+
+    @ChartContentBuilder
+    private func today(_ ink: Color) -> some ChartContent {
+        ForEach(climb.now) { dot in
+            LineMark(x: .value("Hour", dot.hour), y: .value("Steps", dot.value), series: .value("Day", "today"))
+                .foregroundStyle(ink)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
     }
 }
 
@@ -233,8 +372,24 @@ struct FamilyStepsRow: View {
 struct FamilyShowOnToday: View {
     @Binding var isOn: Bool
     let what: String
+    /// On a page drawn on the line there is no card for it to sit in.
+    var onLine = false
 
     var body: some View {
+        Group {
+            if onLine {
+                SRLineRow(mark: .symbol("house.fill", .steps), tint: SR.Hue.steps.onPage) { toggle }
+            } else {
+                toggle
+                    .padding(.horizontal, SR.cardPadding)
+                    .padding(.vertical, 12)
+                    .srGlassCard(.paper)
+            }
+        }
+        .accessibilityIdentifier("show-on-today")
+    }
+
+    private var toggle: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Show on Home")
@@ -247,67 +402,5 @@ struct FamilyShowOnToday: View {
             }
         }
         .tint(SR.accent)
-        .padding(.horizontal, SR.cardPadding)
-        .padding(.vertical, 12)
-        .srGlassCard(.paper)
-        .accessibilityIdentifier("show-on-today")
-    }
-}
-
-/// Today's step card: the top three, in order — nothing else. The title sits
-/// above the card like Family tracking's, and your own place rides on its
-/// right; one tap opens the board.
-struct TodayStepsCard: View {
-    @ObservedObject private var store = FamilyStepsStore.shared
-    let open: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SRSectionLabel(text: "Family steps", trailing: store.shown.flatMap(FamilySteps.place), prominent: true)
-            Button {
-                SRHaptic.tap()
-                open()
-            } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let board = store.shown, !board.people.isEmpty {
-                        let top = FamilySteps.top(board, 3)
-                        ForEach(Array(top.enumerated()), id: \.element.id) { index, person in
-                            if index > 0 { Rectangle().fill(SR.divider).frame(height: 1) }
-                            HStack(spacing: 10) {
-                                Text("\(person.rank)")
-                                    .font(SR.Text.label())
-                                    .foregroundStyle(SR.inkMuted)
-                                    .frame(width: 18, alignment: .leading)
-                                Text(person.me ? "You" : person.name)
-                                    .font(SR.Text.bodyMedium(15))
-                                    .foregroundStyle(person.me ? SR.accentDeep : SR.ink)
-                                    .lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(FamilySteps.figure(person.steps))
-                                    .font(SR.Text.mono(14))
-                                    .foregroundStyle(SR.ink)
-                                    .monospacedDigit()
-                            }
-                            .padding(.vertical, 9)
-                        }
-                    } else {
-                        Text(store.loaded ? (store.message ?? "No steps on the board yet today.") : "Reading the board…")
-                            .font(SR.Text.secondary())
-                            .foregroundStyle(SR.inkMuted)
-                            .padding(.vertical, 9)
-                    }
-                }
-                .padding(.horizontal, SR.cardPadding)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .srGlassCard(.paper, interactive: true)
-                .contentShape(RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens the step board")
-            .accessibilityIdentifier("today-steps")
-        }
     }
 }

@@ -316,7 +316,8 @@ struct HealthScreen: View {
         switch kind {
         case .sleep: router.push(HealthRoute.sleep, on: .health)
         case .week: router.push(HealthRoute.activities, on: .health)
-        case .steps: router.openFamilyPage(.steps)
+        // On this stack, so Back comes back here.
+        case .steps: if access.familyBoards { router.push(FamilyPage.steps, on: .health) } else { open("steps") }
         case .recovery: open("recovery")
         case .hrv: open("hrv")
         case .heart: open("rhr")

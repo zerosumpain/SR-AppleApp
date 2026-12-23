@@ -69,6 +69,31 @@ enum ReadDemo {
                     spark: (of["spark"] as? [Double]) ?? [], goes: goes)
     }
 
+    // MARK: - The phone's own steps
+
+    /// Steps a day, oldest first and ending yesterday: the year the demo's page
+    /// about steps is drawn from, so the two agree.
+    static let steps: [Double] = steps(in: answers)
+
+    static func steps(in answers: [String: Any]) -> [Double] {
+        let days = ((answers["measures/steps"] as? [String: Any])?["days"] as? [String: Any])?["values"] as? [Any]
+        return (days ?? []).map { (($0 as? Double) ?? ($0 as? Int).map(Double.init) ?? 0).rounded() }
+    }
+
+    /// A day's steps over its hours, as a made-up day goes: out, lunch, home and
+    /// a walk after tea, no two alike. `until`: as much of it as there has been.
+    static func hours(_ total: Double, seed: Int, until: Double = 24) -> [Double] {
+        let usual: [Double] = [0, 0, 0, 0, 0, 0, 1, 4, 9, 6, 4, 4, 8, 7, 5, 5, 6, 9, 8, 5, 3, 2, 1, 0]
+        let each = usual.enumerated().map { hour, share -> Double in
+            let mixed = UInt64(truncatingIfNeeded: seed &* 97 &+ hour &* 31 &+ 1) &* 0x9E37_79B9_7F4A_7C15
+            return share * (0.35 + 1.3 * Double((mixed >> 40) & 0xFF) / 255) * min(1, max(0, until - Double(hour)))
+        }
+        let sum = each.reduce(0, +)
+        // Before anybody is up: what there is, over the hours there have been.
+        guard sum > 0 else { return usual.indices.map { Double($0) < max(1, until) ? total / max(1, until.rounded(.up)) : 0 } }
+        return each.map { $0 / sum * total }
+    }
+
     // MARK: - An answer
 
     static func all(_ data: Data) -> [String: Any] {

@@ -753,17 +753,19 @@ enum Landgrab {
         return text.replacingOccurrences(of: " m", with: " metres")
     }
 
-    /// "won 18 hexes, 9 from John" / "won 6 hexes, none from anyone" — the
-    /// ground taken from people, by name; unclaimed ground is in the total.
+    /// "won 18 hexes, 9 from John" / "won 6 hexes": the ground taken from
+    /// people, by name; unclaimed ground is in the total.
     static func wonLine(_ change: LandgrabChange, name: (String?) -> String) -> String {
+        ["won \(hexes(change.won))", taken(change, name: name)].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// "9 from John and Sam", "9 from others"; nil when nobody held any of it.
+    static func taken(_ change: LandgrabChange, name: (String?) -> String) -> String? {
         let fromPeople = change.from.filter { $0.id != nil && $0.hexes > 0 }
-        let takenTotal = fromPeople.isEmpty ? change.taken : fromPeople.reduce(0) { $0 + $1.hexes }
-        var line = "won \(hexes(change.won))"
-        if takenTotal > 0 {
-            let names = fromPeople.sorted { $0.hexes > $1.hexes }.map { name($0.id) }
-            line += names.isEmpty ? ", \(figure(takenTotal)) from others" : ", \(figure(takenTotal)) from \(list(names))"
-        }
-        return line
+        let total = fromPeople.isEmpty ? change.taken : fromPeople.reduce(0) { $0 + $1.hexes }
+        guard total > 0 else { return nil }
+        let names = fromPeople.sorted { $0.hexes > $1.hexes }.map { name($0.id) }
+        return "\(figure(total)) from \(names.isEmpty ? "others" : list(names))"
     }
 
     /// "Lee's walk · Sat 09:12 · 3.4 km · won 18 hexes, 9 from John".
@@ -1247,6 +1249,8 @@ extension Landgrab {
     /// "18.4 km²", "2.31 km²", "112 km²", "0 km²".
     static func area(_ km2: Double) -> String {
         guard km2.isFinite, km2 > 0 else { return "0 km²" }
+        // A hex is about 0.002 km²: one or two of them are not none.
+        if km2 < 0.005 { return "<0.01 km²" }
         if km2 < 1 { return String(format: "%.2f km²", km2) }
         if km2 < 100 { return String(format: "%.1f km²", km2) }
         return "\(figure(Int(km2.rounded()))) km²"
@@ -1292,13 +1296,13 @@ extension Landgrab {
         return text
     }
 
-    /// "Since 4 Jan 2025 · new ground today", "Since 24 Oct 2026 · newest 26 Oct".
+    /// "Since 4 Jan 2025, new ground today", "Since 24 Oct 2026, newest 26 Oct".
     static func placeDetail(_ place: LandgrabPlace, today: String) -> String? {
         guard let first = day(place.first) else { return nil }
         let since = "Since \(dayMonth(first)) \(calendar.component(.year, from: first))"
-        if place.last == today { return "\(since) · new ground today" }
+        if place.last == today { return "\(since), new ground today" }
         guard let last = day(place.last), place.last != place.first else { return since }
-        return "\(since) · newest \(dayMonth(last))"
+        return "\(since), newest \(dayMonth(last))"
     }
 
     /// "+1.31 km² new today", "+2.0 km² this week"; nil when nothing was new.

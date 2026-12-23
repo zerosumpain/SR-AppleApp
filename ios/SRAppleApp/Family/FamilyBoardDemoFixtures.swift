@@ -94,7 +94,7 @@ extension SRDemoFixtures {
           {"id":"f_sam","name":"Sam","steps":11204,"rank":1,"me":false,"updatedAt":"\(updated)"},
           {"id":"f_alex","name":"Alex","steps":8412,"rank":2,"me":true,"updatedAt":"\(updated)"},
           {"id":"f_robin","name":"Robin","steps":6530,"rank":3,"me":false,"updatedAt":"\(updated)"},
-          {"id":"f_kit","name":"Kit","steps":3020,"rank":4,"me":false,"updatedAt":"\(clock.iso(minutesAgo: 40))"},
+          {"id":"f_kit","name":"Kit","steps":3020,"rank":4,"me":false,"updatedAt":"\(clock.iso(minutesAgo: 190))"},
           {"id":"f_pat","name":"Pat","steps":0,"rank":5,"me":false,"updatedAt":null}
         ],"yesterday":{"leaderName":"Robin","steps":14210}}
         """

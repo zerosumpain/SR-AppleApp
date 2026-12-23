@@ -1,21 +1,24 @@
 import SwiftUI
 import MapKit
 
-// Landgrab on the steps page, and its map.
+// Landgrab, on the line: under the step board, and its map.
 //
 // Two views of one ledger, switched at the top of the section and the map
 // (`LandgrabMode`, remembered on the phone):
 //
 // - Family (the default): everything the family has explored, all time, as
-//   one — the total, the day's new ground, everyone's part, the places it
+//   one: the total, the day's new ground, everyone's part, the places it
 //   spans, and a solid map with the newest ground lit up.
 // - This week: the game. This week's ground, won and lost, by person; "See
 //   what changed" pushes the map of the hexes that changed owner and the
 //   outings that took them.
 //
 // The family view needs the site's explored answer; without it (an older
-// site, Health down) the section is the weekly game exactly as before. Rules
-// and words are in `LandgrabModels.swift`; this file only draws.
+// site, Health down) the section is the weekly game alone. Rules are in
+// `LandgrabModels.swift` and words in `LandgrabLine.swift`; this file draws.
+//
+// Somebody on the line is their face, as they are everywhere else. A map is
+// filled in Landgrab's own colours, whatever the look, so its key is as well.
 
 /// Pushes the map for one week.
 struct LandgrabMapRef: Hashable {
@@ -23,10 +26,15 @@ struct LandgrabMapRef: Hashable {
     let week: String
 }
 
+private extension Landgrab {
+    /// Ground is somewhere been, so it is drawn as Trips and a route are.
+    static let hue = SR.Hue.trips
+}
+
 // MARK: - The section on the steps page
 
 /// Landgrab under the step board: the family's ground (the default) or this
-/// week's game. Draws nothing at all until there is something to show —
+/// week's game. Draws nothing at all until there is something to show:
 /// never a spinner, never an error on the steps page.
 struct LandgrabSection: View {
     @ObservedObject private var store = LandgrabStore.shared
@@ -38,54 +46,21 @@ struct LandgrabSection: View {
         let week = board.flatMap(Landgrab.currentWeek)
         if explored != nil || week != nil {
             let mode = LandgrabMode.effective(modeRaw, hasFamily: explored != nil, hasWeek: week != nil)
-            VStack(alignment: .leading, spacing: SR.cardGap) {
-                if mode == .family, let explored {
-                    SRSectionLabel(text: "Landgrab · all time", trailing: Landgrab.sinceLabel(explored))
-                        .padding(.horizontal, 4)
-                } else if let week {
-                    SRSectionLabel(text: "Landgrab · this week", trailing: Landgrab.weekRange(start: week.start, end: week.end))
-                        .padding(.horizontal, 4)
-                }
+            let when = mode == .family ? explored.flatMap(Landgrab.sinceLabel) : week.flatMap { Landgrab.weekRange(start: $0.start, end: $0.end) }
+            VStack(alignment: .leading, spacing: 0) {
+                SRLineHeading(text: ["Landgrab", when].compactMap { $0 }.joined(separator: ", "))
                 if explored != nil, week != nil {
-                    LandgrabModePicker(mode: mode) { modeRaw = $0.rawValue }
+                    SRLineRow(mark: nil) { LandgrabModePicker(mode: mode) { modeRaw = $0.rawValue } }
+                        .padding(.vertical, 4)
                 }
                 if mode == .family, let explored {
-                    LandgrabFamilyCard(explored: explored, mapWeek: week?.start ?? explored.weekStart)
+                    LandgrabFamilyStops(explored: explored, mapWeek: week?.start ?? explored.weekStart)
                 } else if let board, let week {
-                    weekContent(board, week)
+                    LandgrabWeekStops(board: board, week: week)
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("landgrab-section")
-        }
-    }
-
-    private func weekContent(_ board: LandgrabBoard, _ week: LandgrabWeek) -> some View {
-        let people = Landgrab.ranked(week.people)
-        return VStack(alignment: .leading, spacing: SR.cardGap) {
-            VStack(spacing: 0) {
-                ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                    if index > 0 { Divider().overlay(SR.divider).padding(.leading, 64) }
-                    LandgrabRow(person: person, tied: Landgrab.tied(person, in: people))
-                }
-                Divider().overlay(SR.divider)
-                NavigationLink(value: LandgrabMapRef(week: week.start)) {
-                    LandgrabLinkRow(icon: "map", title: "See what changed")
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens a map of the ground that changed hands, and the outings that took it")
-                .accessibilityIdentifier("landgrab-see-changes")
-            }
-            .padding(.vertical, 4)
-            .srGlassCard(.paper)
-
-            if let line = Landgrab.lastWeekLine(board) {
-                Label(line, systemImage: "flag.checkered")
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkSecondary)
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("landgrab-last-week")
-            }
         }
     }
 }
@@ -110,75 +85,30 @@ struct LandgrabModePicker: View {
     }
 }
 
-/// A row that pushes a screen: icon, title, chevron.
-struct LandgrabLinkRow: View {
-    let icon: String
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(SR.accent)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(SR.Text.title())
-                .foregroundStyle(SR.ink)
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(SR.inkMuted)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, SR.cardPadding)
-        .padding(.vertical, 12)
-        .frame(minHeight: SR.tapTarget + 4)
-        .contentShape(Rectangle())
-    }
-}
-
-/// The family's ground on the steps page: the big total, the day's and the
-/// week's new ground, everyone's part, the places, and the way to the map.
-struct LandgrabFamilyCard: View {
+/// The family's ground under the step board: the total and what is new,
+/// everyone's part, the places, and the way to the map.
+private struct LandgrabFamilyStops: View {
     let explored: LandgrabExplored
     /// The week the map shows if it is switched to the game there.
     let mapWeek: String
     @ObservedObject private var names = LandgrabPlaceNames.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            LandgrabFamilyHeadline(explored: explored, size: 40)
-                .padding(.horizontal, SR.cardPadding)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
-            Divider().overlay(SR.divider)
-            let people = Landgrab.rankedParts(explored.people)
-            ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                if index > 0 { Divider().overlay(SR.divider).padding(.leading, 56) }
-                LandgrabPartRow(person: person, explored: explored)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            SRStopRow(stop: SRStop(mark: .symbol("hexagon.fill", Landgrab.hue), title: Landgrab.exploredLead(explored), detail: Landgrab.news(explored),
+                                   figure: Landgrab.area(explored.total.km2), titleLines: 2, detailLines: 2, tint: Landgrab.hue.onPage))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Landgrab.spokenHeadline(explored))
+                .accessibilityIdentifier("landgrab-family-total")
+            LandgrabParts(explored: explored)
             if let line = placesLine {
-                Divider().overlay(SR.divider)
-                Label(line, systemImage: "mappin.and.ellipse")
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, SR.cardPadding)
-                    .padding(.vertical, 10)
+                SRStopRow(stop: SRStop(mark: .symbol("mappin.and.ellipse", Landgrab.hue), title: line, titleLines: 3, tint: Landgrab.hue.onPage))
+                    .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("landgrab-places-line")
             }
-            Divider().overlay(SR.divider)
-            NavigationLink(value: LandgrabMapRef(week: mapWeek)) {
-                LandgrabLinkRow(icon: "map", title: "See the map")
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens a map of everywhere the family has explored, with the newest ground lit up")
-            .accessibilityIdentifier("landgrab-see-map")
+            LandgrabMapDoor(week: mapWeek, title: "See the map", detail: "Everywhere explored, with the newest ground lit up")
+                .accessibilityIdentifier("landgrab-see-map")
         }
-        .padding(.vertical, 4)
-        .srGlassCard(.paper)
         .onAppear { names.ask(explored.places) }
     }
 
@@ -190,193 +120,64 @@ struct LandgrabFamilyCard: View {
     }
 }
 
-/// "The Kellys have explored" over the big figure, and the new ground.
-struct LandgrabFamilyHeadline: View {
+/// Everyone's part of the family's ground, biggest first.
+private struct LandgrabParts: View {
     let explored: LandgrabExplored
-    var size: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(Landgrab.exploredLead(explored))
-                .font(SR.Text.secondary())
-                .foregroundStyle(SR.inkSecondary)
-            Text(Landgrab.area(explored.total.km2))
-                .font(SR.Text.hero(size))
-                .foregroundStyle(SR.ink)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            let today = Landgrab.newGround(explored.todayNew, "new today")
-            let week = explored.weekNew.cells > explored.todayNew.cells ? Landgrab.newGround(explored.weekNew, "this week") : nil
-            if today != nil || week != nil {
-                HStack(spacing: 8) {
-                    if let today { LandgrabChipText(text: today, dot: Color(landgrab: LandgrabColour.fresh)) }
-                    if let week { LandgrabChipText(text: week, dot: nil) }
-                }
-            } else {
-                Text("Nothing new today yet")
-                    .font(SR.Text.mono(12))
-                    .foregroundStyle(SR.inkMuted)
-            }
+        let faces = FamilyFaces()
+        ForEach(Landgrab.rankedParts(explored.people)) { person in
+            let share = Landgrab.share(person, of: explored.total)
+            ReadShareRow(mark: .face(id: person.id, subject: faces.subject(named: person.name), name: person.name, faces: faces),
+                         title: person.me ? "You" : person.name, detail: Landgrab.area(person.km2), figure: Landgrab.percent(share),
+                         share: share, hue: Landgrab.hue, quiet: !person.me)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Landgrab.spokenPart(person, of: explored))
+                .accessibilityIdentifier("landgrab-part-\(person.id)")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Landgrab.spokenHeadline(explored))
-        .accessibilityIdentifier("landgrab-family-total")
     }
 }
 
-/// "+1.3 km² new today", in a quiet capsule, with an optional key dot.
-struct LandgrabChipText: View {
-    let text: String
-    let dot: Color?
+/// This week's ground, won and lost, by person: the figure is what they are up.
+private struct LandgrabWeekStops: View {
+    let board: LandgrabBoard
+    let week: LandgrabWeek
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true) }
-            Text(text)
-                .font(SR.Text.mono(12))
-                .foregroundStyle(SR.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        let people = Landgrab.ranked(week.people), faces = FamilyFaces()
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(people) { person in
+                let tied = Landgrab.tied(person, in: people)
+                ReadShareRow(mark: .face(id: person.id, subject: faces.subject(named: person.name), name: person.name, faces: faces),
+                             title: person.me ? "You" : person.name, detail: Landgrab.standing(person, tied: tied), figure: Landgrab.signed(person.net),
+                             share: Landgrab.share(person, in: people), hue: Landgrab.hue, quiet: !person.me)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Landgrab.spoken(person, tied: tied))
+                    .accessibilityIdentifier("landgrab-row-\(person.id)")
+            }
+            if let line = Landgrab.lastWeekLine(board) {
+                SRStopRow(stop: SRStop(mark: .symbol("flag.checkered", Landgrab.hue), title: line, titleLines: 3, tint: Landgrab.hue.onPage))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("landgrab-last-week")
+            }
+            LandgrabMapDoor(week: week.start, title: "See what changed", detail: "The ground that changed hands, and the outings that took it")
+                .accessibilityIdentifier("landgrab-see-changes")
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(SR.surface))
-        .overlay(Capsule().stroke(SR.line, lineWidth: 1))
     }
 }
 
-/// One person's part of the family's ground: colour, name, area, share.
-struct LandgrabPartRow: View {
-    let person: LandgrabExploredPerson
-    let explored: LandgrabExplored
-    @Environment(\.dynamicTypeSize) private var typeSize
+/// The way to the map. A link and not a button, so it opens on whichever stack
+/// the steps page is on.
+private struct LandgrabMapDoor: View {
+    let week: String
+    let title: String
+    let detail: String
 
     var body: some View {
-        let share = Landgrab.share(person, of: explored.total)
-        HStack(spacing: 12) {
-            LandgrabSwatch(name: person.name, colour: person.colour, id: person.id)
-            VStack(alignment: .leading, spacing: 6) {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                    : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    Text(person.me ? "You" : person.name)
-                        .font(person.me ? SR.bodyBold(16) : SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                        .lineLimit(1)
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                    HStack(spacing: 8) {
-                        Text(Landgrab.area(person.km2))
-                            .font(SR.Text.mono(14))
-                            .foregroundStyle(SR.inkSecondary)
-                        Text(Landgrab.percent(share))
-                            .font(SR.Text.figure(17))
-                            .foregroundStyle(SR.ink)
-                            .frame(minWidth: 44, alignment: .trailing)
-                    }
-                }
-                ProgressView(value: share)
-                    .tint(LandgrabPaint(person.colour, id: person.id).fill)
-                    .accessibilityHidden(true)
-            }
+        NavigationLink(value: LandgrabMapRef(week: week)) {
+            SRStopRow(stop: SRStop(mark: .symbol("map.fill", Landgrab.hue), title: title, detail: detail, detailLines: 2, tint: Landgrab.hue.onPage))
         }
-        .padding(.horizontal, SR.cardPadding)
-        .padding(.vertical, 10)
-        .frame(minHeight: SR.tapTarget + 8)
-        .background {
-            if person.me { SR.accent.opacity(0.08) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Landgrab.spokenPart(person, of: explored))
-        .accessibilityIdentifier("landgrab-part-\(person.id)")
-    }
-}
-
-/// A person's colour as a disc with their initial on it.
-struct LandgrabSwatch: View {
-    let name: String
-    let colour: String?
-    let id: String
-    var size: CGFloat = 30
-    var icon: String? = nil
-
-    var body: some View {
-        let paint = LandgrabPaint(colour, id: id)
-        ZStack {
-            Circle().fill(paint.fill)
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: size * 0.45, weight: .semibold))
-                    .foregroundStyle(paint.onFill)
-            } else {
-                Text(String(name.prefix(1)).uppercased())
-                    .font(SR.Text.label(13))
-                    .foregroundStyle(paint.onFill)
-            }
-        }
-        .frame(width: size, height: size)
-        // A rim, so a dark colour on the dark ground still has an edge.
-        .overlay(Circle().stroke(SR.line, lineWidth: 1))
-        .accessibilityHidden(true)
-    }
-}
-
-/// One person's week: place, colour, name, won ▲, lost ▼, net.
-struct LandgrabRow: View {
-    let person: LandgrabPerson
-    let tied: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text("\(person.rank)")
-                .font(SR.Text.label(15))
-                .foregroundStyle(person.rank == 1 ? SR.accent : SR.inkMuted)
-                .frame(width: 18)
-            LandgrabSwatch(name: person.name, colour: person.colour, id: person.id)
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                Text(person.me ? "You" : person.name)
-                    .font(person.me ? SR.bodyBold(16) : SR.Text.title())
-                    .foregroundStyle(SR.ink)
-                    .lineLimit(1)
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                HStack(spacing: 10) {
-                    figure("▲", person.won, tone: SR.good)
-                    figure("▼", person.lost, tone: SR.error)
-                    Text(Landgrab.signed(person.net))
-                        .font(SR.Text.figure(19))
-                        .foregroundStyle(SR.ink)
-                        .monospacedDigit()
-                        .frame(minWidth: 44, alignment: .trailing)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, SR.cardPadding)
-        .padding(.vertical, 10)
-        .frame(minHeight: SR.tapTarget + 8)
-        .background {
-            if person.me { SR.accent.opacity(0.08) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Landgrab.spoken(person, tied: tied))
-        .accessibilityIdentifier("landgrab-row-\(person.id)")
-    }
-
-    /// "▲ 41" — the arrow carries the meaning, the colour only repeats it.
-    private func figure(_ arrow: String, _ value: Int, tone: Color) -> some View {
-        HStack(spacing: 3) {
-            Text(arrow).font(SR.Text.mono(11)).foregroundStyle(tone)
-            Text(Landgrab.figure(value))
-                .font(SR.Text.mono(14))
-                .foregroundStyle(SR.inkSecondary)
-                .monospacedDigit()
-        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -384,10 +185,10 @@ struct LandgrabRow: View {
 
 /// Landgrab's map, in the mode the section was in. Family: everywhere the
 /// family has explored, solid, with the newest ground lit up
-/// (`LandgrabFamilyMapView`). This week: the hexes that changed hands,
-/// filled in the winner's colour, and the outings that took them listed
-/// under it — tapping an outing lights its hexes, draws its trace and fits
-/// the camera to it.
+/// (`LandgrabFamilyPage`). This week: the hexes that changed hands, filled in
+/// the winner's colour, and the outings that took them down the line under it.
+/// Tapping an outing lights its hexes, draws its trace and fits the camera to
+/// it, back up at the map.
 struct LandgrabMapScreen: View {
     @ObservedObject private var boardStore = LandgrabStore.shared
     @StateObject private var store = LandgrabChangesStore()
@@ -415,81 +216,96 @@ struct LandgrabMapScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SR.sectionGap) {
-                if family != nil {
-                    LandgrabModePicker(mode: mode) { modeRaw = $0.rawValue }
-                        .padding(.horizontal, 4)
-                }
+        ScrollViewReader { page in
+            ReadPage(title: "Landgrab", ramp: [Landgrab.hue.onPage], identifier: "landgrab-map-screen", refresh: { await pull() }) {
                 if mode == .family, let family {
-                    LandgrabFamilyMapView(explored: family.explored, layer: family.layer)
+                    LandgrabFamilyPage(explored: family.explored, layer: family.layer, toMap: { toMap(page) }) { modes }
                 } else {
-                    weekContent
+                    top.srPoster(0, foot: 8)
+                    changed(page).srPoster(1, foot: 8)
                 }
-            }
-            .padding(.horizontal, SR.gutter)
-            .padding(.top, 8)
-            .padding(.bottom, 28)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("landgrab-map-screen")
-        .srGround(.vital)
-        .navigationTitle("Landgrab")
-        .navigationBarTitleDisplayMode(.inline)
-        .srRefreshable {
-            if mode == .family {
-                await boardStore.load()
-            } else {
-                await store.load(week: week, force: true)
             }
         }
         // The week's changes are read only when the week is on screen.
         .task(id: "\(mode.rawValue)|\(week)") {
             guard mode == .week else { return }
-            clearSelection(animated: false)
+            clearSelection()
             await store.load(week: week)
             fitWeek(animated: false)
         }
     }
 
-    @ViewBuilder
-    private var weekContent: some View {
-        weekPicker
-        if let shown = store.shown {
-            mapCard(shown)
-            if shown.changes.changes.isEmpty {
-                SREmpty(
-                    title: "A quiet week",
-                    icon: "map",
-                    message: "No ground changed hands \(Landgrab.phrase(label(week))). It moves when someone walks, runs or rides somewhere new."
-                )
-                .accessibilityIdentifier("landgrab-quiet")
-            } else {
-                changeList(shown)
-            }
-        } else if let message = store.message {
-            SREmpty(title: "No map", icon: "map", message: message,
-                    actionLabel: "Try again", action: { Task { await store.load(week: week, force: true) } })
+    private func pull() async {
+        if mode == .family {
+            await boardStore.load()
         } else {
-            ProgressView().tint(SR.accent).frame(maxWidth: .infinity).padding(.top, 80)
+            await store.load(week: week, force: true)
         }
     }
 
-    // MARK: Week
+    private func again() {
+        Task { await store.load(week: week, force: true) }
+    }
 
-    private struct WeekOption: Hashable {
-        let start: String
-        let label: String
+    /// A row that moves the map takes the page back to it.
+    private func toMap(_ page: ScrollViewProxy) {
+        withAnimation(.easeInOut(duration: 0.4)) { page.scrollTo(LandgrabMapFrame.top, anchor: .top) }
+    }
+
+    @ViewBuilder
+    private var modes: some View {
+        if family != nil {
+            LandgrabModePicker(mode: mode) { modeRaw = $0.rawValue }
+                .padding(.horizontal, SRLine.trailing)
+                .padding(.bottom, 8)
+        }
+    }
+
+    // MARK: The week
+
+    private var top: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sentence
+            modes
+            SRChipStrip(chips: weeks, selected: week, identifier: "landgrab-week-picker") { week = $0.id }
+                .padding(.bottom, 8)
+            if let shown = store.shown {
+                map(shown)
+            } else if store.message != nil {
+                Button("Try again", action: again)
+                    .srButton()
+                    .padding(.horizontal, SRLine.trailing)
+                    .accessibilityIdentifier("read-retry")
+            } else {
+                RoundedRectangle(cornerRadius: LandgrabMapFrame.corner, style: .continuous)
+                    .fill(SR.line)
+                    .frame(height: LandgrabMapFrame.tall)
+                    .padding(.horizontal, SRLine.trailing)
+                    .accessibilityHidden(true)
+            }
+        }
+        .id(LandgrabMapFrame.top)
+    }
+
+    @ViewBuilder
+    private var sentence: some View {
+        if let shown = store.shown {
+            ReadTop(sentence: Landgrab.lead(shown.changes, weekLabel: label(week)) { name(for: $0, in: shown.changes) }, identifier: "landgrab-week-total")
+        } else if let message = store.message {
+            ReadTop(sentence: LineSentence(runs: [.init("The map didn\u{2019}t come.", .bad), .init(" \(message)")]), identifier: "read-refused")
+        } else {
+            ReadTop(sentence: LineSentence(runs: [.init("120 hexes changed hands this week, and Sam won the most.")]), identifier: "read-waiting")
+                .redacted(reason: .placeholder)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Loading")
+        }
     }
 
     /// The weeks the board has, newest first; the asked-for week even when
     /// the board has not loaded.
-    private var weeks: [WeekOption] {
-        let listed = (board?.weeks ?? []).map {
-            WeekOption(start: $0.start, label: Landgrab.weekLabel(start: $0.start, current: $0.current))
-        }
-        if listed.contains(where: { $0.start == week }) { return listed }
-        return [WeekOption(start: week, label: label(week))] + listed
+    private var weeks: [SRChip] {
+        let listed = (board?.weeks ?? []).map { SRChip(id: $0.start, title: label($0.start)) }
+        return listed.contains { $0.id == week } ? listed : [SRChip(id: week, title: label(week))] + listed
     }
 
     private func label(_ start: String) -> String {
@@ -497,39 +313,13 @@ struct LandgrabMapScreen: View {
         return Landgrab.weekLabel(start: start, current: current)
     }
 
-    private var weekPicker: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label(week))
-                    .font(SR.Text.display(20))
-                    .foregroundStyle(SR.ink)
-                if let range = Landgrab.weekRange(start: week, end: "") {
-                    Text(range)
-                        .font(SR.Text.mono(13))
-                        .foregroundStyle(SR.inkMuted)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            Picker("Week", selection: $week) {
-                ForEach(weeks, id: \.start) { item in
-                    Text(item.label).tag(item.start)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(SR.accent)
-            .accessibilityIdentifier("landgrab-week-picker")
-        }
-        .padding(.horizontal, 4)
-    }
-
     // MARK: Map
 
-    private func mapCard(_ shown: LandgrabChangesStore.Week) -> some View {
+    private func map(_ shown: LandgrabChangesStore.Week) -> some View {
         let layer = shown.layer
         let trace: [CLLocationCoordinate2D] = selected.flatMap { layer.traces[$0] } ?? []
         let lineColour = traceColour(in: shown.changes)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 Map(position: $camera, interactionModes: [.pan, .zoom]) {
                     ForEach(layer.hexes) { hex in
@@ -548,37 +338,33 @@ struct LandgrabMapScreen: View {
                             .stroke(lineColour, lineWidth: 3)
                     }
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-                .frame(height: 360)
-                .clipShape(RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous))
+                .modifier(LandgrabMapFrame(leaves: !shown.ordered.isEmpty))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Landgrab.mapSummary(shown.changes, weekLabel: label(week)) { name(for: $0, in: shown.changes) })
                 .accessibilityIdentifier("landgrab-map")
 
-                if selected != nil {
-                    Button {
-                        SRHaptic.tap()
-                        clearSelection(animated: true)
-                        fitWeek(animated: true)
-                    } label: {
-                        Label(store.shown?.layer.homeRegion == nil ? "Show all" : "Home area",
-                              systemImage: store.shown?.layer.homeRegion == nil ? "arrow.up.left.and.arrow.down.right" : "house")
-                            .font(SR.Text.label(13))
-                    }
-                    .srButton(.regular)
-                    .padding(10)
-                    .accessibilityHint("Shows the home area's changes on the map")
-                    .accessibilityIdentifier("landgrab-show-all")
-                }
+                if selected != nil { showAll(layer) }
             }
-            legend(shown.changes)
-            if shown.changes.truncated {
-                Text("A big week: only the largest changes are on the map.")
-                    .font(SR.Text.secondary(13))
-                    .foregroundStyle(SR.inkMuted)
-                    .padding(.horizontal, 4)
-            }
+            .padding(.horizontal, SRLine.trailing)
+            key(shown.changes)
+            if shown.changes.truncated { ReadSays(text: "A big week, so only the largest changes are on the map.", identifier: "landgrab-truncated") }
         }
+    }
+
+    private func showAll(_ layer: LandgrabMapLayer) -> some View {
+        Button {
+            SRHaptic.tap()
+            clearSelection()
+            fitWeek(animated: true)
+        } label: {
+            Label(layer.homeRegion == nil ? "Show all" : "Home area",
+                  systemImage: layer.homeRegion == nil ? "arrow.up.left.and.arrow.down.right" : "house")
+                .font(SR.Text.label(13))
+        }
+        .srButton(.regular)
+        .padding(10)
+        .accessibilityHint("Shows the home area\u{2019}s changes on the map")
+        .accessibilityIdentifier("landgrab-show-all")
     }
 
     /// The selected outing's winner's colour, for its trace.
@@ -604,113 +390,66 @@ struct LandgrabMapScreen: View {
         return selectedHexes.contains(id) ? 2.5 : 1
     }
 
-    /// Who won ground on the map, by colour — the map's key.
-    private func legend(_ changes: LandgrabChanges) -> some View {
-        var counts: [String: Int] = [:]
-        for hex in changes.hexes { if let owner = hex.owner { counts[owner, default: 0] += 1 } }
-        let people = changes.people.filter { counts[$0.id] != nil }.sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(people) { person in
-                    HStack(spacing: 6) {
-                        LandgrabSwatch(name: person.name, colour: person.colour, id: person.id, size: 14)
-                        Text("\(name(for: person.id, in: changes)) \(Landgrab.figure(counts[person.id] ?? 0))")
-                            .font(SR.Text.mono(12))
-                            .foregroundStyle(SR.inkSecondary)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(name(for: person.id, in: changes)), \(Landgrab.hexes(counts[person.id] ?? 0)) won")
-                }
-            }
-            .padding(.horizontal, 4)
+    /// Who won ground on the map, by colour.
+    @ViewBuilder
+    private func key(_ changes: LandgrabChanges) -> some View {
+        let won = Dictionary(grouping: changes.hexes.compactMap(\.owner), by: { $0 }).mapValues(\.count)
+        let people = changes.people.filter { won[$0.id] != nil }.sorted { (won[$0.id] ?? 0) > (won[$1.id] ?? 0) }
+        if !people.isEmpty {
+            LandgrabMapKey(entries: people.map { person -> LandgrabMapKey.Entry in
+                let who = name(for: person.id, in: changes), count = won[person.id] ?? 0
+                return .init(id: person.id, colour: LandgrabPaint(person.colour, id: person.id).fill, text: "\(who) \(Landgrab.figure(count))",
+                             spoken: "\(who), \(Landgrab.hexes(count)) won")
+            })
         }
     }
 
     // MARK: Changes
 
-    private func changeList(_ shown: LandgrabChangesStore.Week) -> some View {
-        VStack(alignment: .leading, spacing: SR.cardGap) {
-            SRSectionLabel(text: "What changed", trailing: shown.ordered.count == 1 ? "1 change" : "\(shown.ordered.count) changes")
-                .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(shown.ordered.enumerated()), id: \.element.id) { index, change in
-                    if index > 0 { Divider().overlay(SR.divider).padding(.leading, 62) }
-                    changeRow(change, in: shown)
+    @ViewBuilder
+    private func changed(_ page: ScrollViewProxy) -> some View {
+        if let shown = store.shown {
+            VStack(alignment: .leading, spacing: 0) {
+                if shown.ordered.isEmpty {
+                    ReadSays(text: "It moves when somebody walks, runs or rides somewhere new.", identifier: "landgrab-quiet")
+                        .padding(.top, 10)
+                } else {
+                    let faces = FamilyFaces()
+                    SRLineHeading(text: ["What changed", Landgrab.weekRange(start: week, end: "")].compactMap { $0 }.joined(separator: ", "))
+                    ForEach(shown.ordered) { change($0, in: shown, faces, page) }
                 }
             }
-            .padding(.vertical, 4)
-            .srGlassCard(.paper)
         }
     }
 
-    private func changeRow(_ change: LandgrabChange, in shown: LandgrabChangesStore.Week) -> some View {
-        let changes = shown.changes
+    private func change(_ change: LandgrabChange, in shown: LandgrabChangesStore.Week, _ faces: FamilyFaces, _ page: ScrollViewProxy) -> some View {
+        let changes = shown.changes, lit = selected == change.id
         let person = change.personId.flatMap { id in changes.people.first { $0.id == id } }
-        let isMe = change.personId.map(isMine) ?? false
-        let label = Landgrab.activityLabel(change, name: person?.name, me: isMe)
+        let title = Landgrab.activityLabel(change, name: person?.name, me: change.personId.map(isMine) ?? false)
         let namer: (String?) -> String = { name(for: $0, in: changes) }
-        let isSelected = selected == change.id
-        let detail = [Landgrab.shortTime(change.activity?.startedAt ?? change.at), Landgrab.distance(change.activity?.distanceM)]
-            .compactMap { $0 }
+        let mark: SRStopMark = person.map { SRStopMark.face(id: $0.id, subject: faces.subject(named: $0.name), name: $0.name, faces: faces) }
+            ?? SRStopMark.symbol("square.dashed", Landgrab.hue)
         return Button {
             SRHaptic.tap()
             select(change, in: shown.layer)
+            toMap(page)
         } label: {
-            HStack(alignment: .top, spacing: 12) {
-                LandgrabSwatch(name: person?.name ?? "", colour: person?.colour, id: change.personId ?? change.id,
-                               size: 34, icon: icon(for: change))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(label)
-                        .font(SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                    if !detail.isEmpty || change.activity?.loop == true {
-                        Text((detail + (change.activity?.loop == true ? ["closed a loop"] : [])).joined(separator: " · "))
-                            .font(SR.Text.mono(12))
-                            .foregroundStyle(SR.inkMuted)
-                    }
-                    Text(Landgrab.wonLine(change, name: namer).capitalizedFirst)
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(SR.accent)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, SR.cardPadding)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { if isSelected { SR.accent.opacity(0.08) } }
-            .contentShape(Rectangle())
+            SRStopRow(stop: SRStop(mark: mark, title: title, badge: lit ? "checkmark.circle.fill" : nil, detail: Landgrab.outing(change, name: namer),
+                                   figure: Landgrab.hexes(change.won), titleLines: 2, detailLines: 3, tint: Landgrab.hue.onPage))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Landgrab.spokenChange(change, label: label, name: namer))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint(isSelected ? "Shows the map again" : "Shows it on the map")
+        .accessibilityLabel(Landgrab.spokenChange(change, label: title, name: namer))
+        .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(lit ? "Shows the whole map again" : "Shows it on the map")
         .accessibilityIdentifier("landgrab-change-\(change.id)")
-    }
-
-    private func icon(for change: LandgrabChange) -> String {
-        guard let activity = change.activity else { return "square.dashed" }
-        switch activity.typeValue {
-        case .walk?: return "figure.walk"
-        case .run?: return "figure.run"
-        case .ride?: return "bicycle"
-        case .hike?: return "figure.hiking"
-        case nil: return activity.kind == "trail" ? "point.topleft.down.to.point.bottomright.curvepath" : "figure.mixed.cardio"
-        }
     }
 
     // MARK: Selection and camera
 
     private func select(_ change: LandgrabChange, in layer: LandgrabMapLayer) {
         if selected == change.id {
-            clearSelection(animated: true)
+            clearSelection()
             fitWeek(animated: true)
             return
         }
@@ -721,7 +460,7 @@ struct LandgrabMapScreen: View {
         }
     }
 
-    private func clearSelection(animated: Bool) {
+    private func clearSelection() {
         selected = nil
         selectedHexes = []
     }
@@ -757,22 +496,87 @@ struct LandgrabMapScreen: View {
     }
 }
 
+/// How a map stands at the head of its page: inside the margins, with the
+/// page's line coming out from under it.
+private struct LandgrabMapFrame: ViewModifier {
+    static let tall: CGFloat = 320
+    static let corner: CGFloat = 16
+    /// What a row that moves the map scrolls back to.
+    static let top = "landgrab-top"
+
+    /// Whether there is anything under it for the line to go to.
+    let leaves: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+            .frame(height: Self.tall)
+            .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                if leaves { ReadLeave().padding(.leading, SRLine.rail - SRLine.trailing) }
+            }
+    }
+}
+
+/// What a map's colours are, beside the line as it leaves it.
+private struct LandgrabMapKey: View {
+    struct Entry: Identifiable {
+        let id: String
+        let colour: Color
+        let text: String
+        var spoken: String?
+    }
+
+    let entries: [Entry]
+
+    var body: some View {
+        SRLineRow(mark: nil) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(entries) { entry in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(entry.colour)
+                                // A rim, so a dark colour on a dark page still has an edge.
+                                .overlay(Circle().stroke(SR.line, lineWidth: 1))
+                                .frame(width: 12, height: 12)
+                                .accessibilityHidden(true)
+                            Text(entry.text)
+                                .font(SR.Text.label(13))
+                                .foregroundStyle(SR.inkSecondary)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(entry.spoken ?? entry.text)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: - The family map
 
 /// Everywhere the family has explored, on the map screen: the total, a solid
 /// map with the newest day's ground lit up over the rest, a chip for each
-/// place to fly to, everyone's part and the places listed.
-struct LandgrabFamilyMapView: View {
+/// place to fly to, then everyone's part and the places down the line.
+private struct LandgrabFamilyPage<Modes: View>: View {
     let explored: LandgrabExplored
     let layer: LandgrabExploredLayer
+    /// Takes the page back up to the map.
+    let toMap: () -> Void
+    let modes: Modes
     @ObservedObject private var names = LandgrabPlaceNames.shared
     @State private var camera: MapCameraPosition
     /// The chip the camera was last sent to: "fresh", "all" or a place id.
     @State private var focused: String?
 
-    init(explored: LandgrabExplored, layer: LandgrabExploredLayer) {
+    init(explored: LandgrabExplored, layer: LandgrabExploredLayer, toMap: @escaping () -> Void, @ViewBuilder modes: () -> Modes) {
         self.explored = explored
         self.layer = layer
+        self.toMap = toMap
+        self.modes = modes()
         _camera = State(initialValue: layer.opening.map { MapCameraPosition.region($0) } ?? .automatic)
         let home = explored.places.first(where: \.home)?.id
         _focused = State(initialValue: layer.freshRegion != nil ? "fresh" : home)
@@ -782,210 +586,134 @@ struct LandgrabFamilyMapView: View {
     private var freshColour: Color { Color(landgrab: LandgrabColour.fresh) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SR.sectionGap) {
-            LandgrabFamilyHeadline(explored: explored)
-                .padding(.horizontal, 4)
-            mapCard
-            parts
-            places
-        }
-        .onAppear { names.ask(explored.places) }
+        top
+            .srPoster(0, foot: 8)
+            .onAppear { names.ask(explored.places) }
+        parts.srPoster(1, foot: 8)
+        places.srPoster(2, foot: explored.places.isEmpty ? 0 : 8)
     }
 
     // MARK: Map
 
-    private var mapCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Map(position: $camera, interactionModes: [.pan, .zoom]) {
-                ForEach(layer.areas) { area in
-                    MapPolygon(area.polygon)
-                        .foregroundStyle(exploredColour.opacity(0.5))
-                        .stroke(exploredColour, lineWidth: 1)
-                }
-                // The newest ground over the rest, with a pale rim so it reads
-                // on the teal and on the bare map alike.
-                ForEach(layer.fresh) { area in
-                    MapPolygon(area.polygon)
-                        .foregroundStyle(freshColour.opacity(0.85))
-                        .stroke(Color.white.opacity(0.9), lineWidth: 1.5)
-                }
-            }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-            .frame(height: 380)
-            .clipShape(RoundedRectangle(cornerRadius: SR.Glass.radius, style: .continuous))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Landgrab.familyMapSummary(explored))
-            .accessibilityIdentifier("landgrab-family-map")
-
-            chips
-            legend
+    private var top: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ReadTop(sentence: Landgrab.lead(explored), identifier: "landgrab-family-lead")
+            modes
+            SRChipStrip(chips: chips, selected: focused, identifier: "landgrab-chip") { fly(to: $0.id) }
+                .padding(.bottom, 8)
+            map
+            LandgrabMapKey(entries: key)
+                .padding(.top, 6)
             if explored.shape.truncated {
-                Text("So much ground that the smallest of it is left off the map. The figures count all of it.")
-                    .font(SR.Text.secondary(13))
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                ReadSays(text: "So much ground that the smallest of it is left off the map. The figures count all of it.", identifier: "landgrab-truncated")
             }
         }
+        .id(LandgrabMapFrame.top)
+    }
+
+    private var map: some View {
+        Map(position: $camera, interactionModes: [.pan, .zoom]) {
+            ForEach(layer.areas) { area in
+                MapPolygon(area.polygon)
+                    .foregroundStyle(exploredColour.opacity(0.5))
+                    .stroke(exploredColour, lineWidth: 1)
+            }
+            // The newest ground over the rest, with a pale rim so it reads
+            // on the teal and on the bare map alike.
+            ForEach(layer.fresh) { area in
+                MapPolygon(area.polygon)
+                    .foregroundStyle(freshColour.opacity(0.85))
+                    .stroke(Color.white.opacity(0.9), lineWidth: 1.5)
+            }
+        }
+        .modifier(LandgrabMapFrame(leaves: !explored.people.isEmpty || !explored.places.isEmpty))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Landgrab.familyMapSummary(explored))
+        .accessibilityIdentifier("landgrab-family-map")
+        .padding(.horizontal, SRLine.trailing)
+    }
+
+    /// Where a chip or a place's row sends the map.
+    private func region(_ id: String) -> MKCoordinateRegion? {
+        switch id {
+        case "fresh": return layer.freshRegion
+        case "all": return layer.everything
+        default: return layer.placeRegions[id]
+        }
+    }
+
+    private func fly(to id: String) {
+        guard let region = region(id) else { return }
+        focused = id
+        withAnimation(.easeInOut(duration: 0.6)) { camera = .region(region) }
     }
 
     /// One chip per place to fly to, the newest ground first.
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if let fresh = explored.fresh, let region = layer.freshRegion {
-                    chip(id: "fresh", icon: "sparkles",
-                         label: "\(Landgrab.freshLabel(fresh, today: explored.today)) · \(Landgrab.area(fresh.figure.km2))",
-                         region: region)
-                }
-                ForEach(explored.places) { place in
-                    if let region = layer.placeRegions[place.id] {
-                        chip(id: place.id, icon: place.home ? "house" : "mappin", label: placeName(place), region: region)
-                    }
-                }
-                if let region = layer.everything, explored.places.count > 1 || explored.otherPlaces > 0 {
-                    chip(id: "all", icon: "globe.europe.africa", label: "Everywhere", region: region)
-                }
-            }
-            .padding(.horizontal, 4)
+    private var chips: [SRChip] {
+        var chips: [SRChip] = []
+        if let fresh = explored.fresh, layer.freshRegion != nil {
+            chips.append(SRChip(id: "fresh", title: "\(Landgrab.freshLabel(fresh, today: explored.today)), \(Landgrab.area(fresh.figure.km2))", icon: "sparkles"))
         }
-    }
-
-    private func chip(id: String, icon: String, label: String, region: MKCoordinateRegion) -> some View {
-        let on = focused == id
-        return Button {
-            SRHaptic.tap()
-            focused = id
-            withAnimation(.easeInOut(duration: 0.6)) { camera = .region(region) }
-        } label: {
-            Label(label, systemImage: icon)
-                .font(SR.Text.label(13))
-                .foregroundStyle(on ? SR.ink : SR.inkSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(minHeight: SR.tapTarget)
-                .background(Capsule().fill(on ? SR.accent.opacity(0.18) : SR.surface))
-                .overlay(Capsule().stroke(on ? SR.accent : SR.line, lineWidth: 1))
-                .contentShape(Capsule())
+        chips += explored.places.filter { layer.placeRegions[$0.id] != nil }
+            .map { SRChip(id: $0.id, title: placeName($0), icon: $0.home ? "house.fill" : "mappin") }
+        if layer.everything != nil, explored.places.count > 1 || explored.otherPlaces > 0 {
+            chips.append(SRChip(id: "all", title: "Everywhere", icon: "globe.europe.africa.fill"))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityHint("Shows it on the map")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("landgrab-chip-\(id)")
+        return chips
     }
 
     /// What the two colours mean.
-    private var legend: some View {
-        HStack(spacing: 16) {
-            key(exploredColour.opacity(0.5), "Explored")
-            if let fresh = explored.fresh, !fresh.shape.areas.isEmpty {
-                let when = Landgrab.freshLabel(fresh, today: explored.today)
-                key(freshColour, when == "Today" ? "New today" : "New \(when.lowercased() == "yesterday" ? "yesterday" : "on " + when)")
-            }
+    private var key: [LandgrabMapKey.Entry] {
+        var key = [LandgrabMapKey.Entry(id: "explored", colour: exploredColour.opacity(0.5), text: "Explored")]
+        if let fresh = explored.fresh, !fresh.shape.areas.isEmpty {
+            let when = Landgrab.freshLabel(fresh, today: explored.today)
+            let day = ["Today", "Yesterday"].contains(when) ? when.lowercased() : "on \(when)"
+            key.append(.init(id: "fresh", colour: freshColour, text: "New \(day)"))
         }
-        .padding(.horizontal, 4)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func key(_ colour: Color, _ text: String) -> some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 3).fill(colour).frame(width: 14, height: 14)
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(SR.line, lineWidth: 1))
-                .accessibilityHidden(true)
-            Text(text)
-                .font(SR.Text.mono(12))
-                .foregroundStyle(SR.inkSecondary)
-        }
+        return key
     }
 
     // MARK: People and places
 
+    @ViewBuilder
     private var parts: some View {
-        let people = Landgrab.rankedParts(explored.people)
-        return VStack(alignment: .leading, spacing: SR.cardGap) {
-            SRSectionLabel(text: "Everyone's part", trailing: "of \(Landgrab.area(explored.total.km2))")
-                .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                    if index > 0 { Divider().overlay(SR.divider).padding(.leading, 56) }
-                    LandgrabPartRow(person: person, explored: explored)
-                }
+        if !explored.people.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SRLineHeading(text: "Everyone\u{2019}s part")
+                LandgrabParts(explored: explored)
+                ReadSays(text: "Parts overlap, since a walk together counts for everyone on it.", identifier: "landgrab-overlap")
             }
-            .padding(.vertical, 4)
-            .srGlassCard(.paper)
-            Text("Parts overlap: a walk together counts for everyone on it.")
-                .font(SR.Text.secondary(13))
-                .foregroundStyle(SR.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
         }
     }
 
     @ViewBuilder
     private var places: some View {
         if !explored.places.isEmpty {
-            VStack(alignment: .leading, spacing: SR.cardGap) {
-                SRSectionLabel(text: "Where", trailing: explored.places.count == 1 ? "1 place" : "\(explored.places.count) places")
-                    .padding(.horizontal, 4)
-                VStack(spacing: 0) {
-                    ForEach(Array(explored.places.enumerated()), id: \.element.id) { index, place in
-                        if index > 0 { Divider().overlay(SR.divider).padding(.leading, 56) }
-                        placeRow(place, index: index)
-                    }
-                }
-                .padding(.vertical, 4)
-                .srGlassCard(.paper)
+            VStack(alignment: .leading, spacing: 0) {
+                SRLineHeading(text: "Where")
+                ForEach(Array(explored.places.enumerated()), id: \.element.id) { index, item in place(item, index: index) }
                 if explored.otherPlaces > 0 {
-                    Text(explored.otherPlaces == 1 ? "And 1 smaller spot on the way." : "And \(explored.otherPlaces) smaller spots on the way.")
-                        .font(SR.Text.secondary(13))
-                        .foregroundStyle(SR.inkMuted)
-                        .padding(.horizontal, 4)
+                    ReadSays(text: explored.otherPlaces == 1 ? "And 1 smaller spot on the way." : "And \(explored.otherPlaces) smaller spots on the way.",
+                             identifier: "landgrab-other-places")
                 }
             }
         }
     }
 
-    private func placeRow(_ place: LandgrabPlace, index: Int) -> some View {
-        let name = placeName(place)
-        let detail = Landgrab.placeDetail(place, today: explored.today)
+    private func place(_ place: LandgrabPlace, index: Int) -> some View {
+        let name = placeName(place), detail = Landgrab.placeDetail(place, today: explored.today)
         return Button {
             SRHaptic.tap()
-            if let region = layer.placeRegions[place.id] {
-                focused = place.id
-                withAnimation(.easeInOut(duration: 0.6)) { camera = .region(region) }
-            }
+            fly(to: place.id)
+            toMap()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: place.home ? "house.fill" : "mappin.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(place.last == explored.today ? freshColour : exploredColour)
-                    .frame(width: 30)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name)
-                        .font(SR.Text.title())
-                        .foregroundStyle(SR.ink)
-                    if let detail {
-                        Text(detail)
-                            .font(SR.Text.mono(12))
-                            .foregroundStyle(SR.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 8)
-                Text(Landgrab.area(place.km2))
-                    .font(SR.Text.mono(14))
-                    .foregroundStyle(SR.inkSecondary)
-            }
-            .padding(.horizontal, SR.cardPadding)
-            .padding(.vertical, 12)
-            .frame(minHeight: SR.tapTarget + 4)
-            .contentShape(Rectangle())
+            SRStopRow(stop: SRStop(mark: .symbol(place.home ? "house.fill" : "mappin", Landgrab.hue), title: name, detail: detail,
+                                   figure: Landgrab.area(place.km2), titleLines: 2, detailLines: 2, tint: Landgrab.hue.onPage))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([name, Landgrab.spokenArea(place.km2), detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows it on the map")
         .accessibilityIdentifier("landgrab-place-\(index)")
     }
@@ -993,9 +721,4 @@ struct LandgrabFamilyMapView: View {
     private func placeName(_ place: LandgrabPlace) -> String {
         names.name(place) ?? Landgrab.placeFallback(place)
     }
-}
-
-private extension String {
-    /// "won 18 hexes" → "Won 18 hexes".
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

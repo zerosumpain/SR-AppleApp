@@ -50,7 +50,7 @@ struct ReadEnd: View {
 }
 
 /// The plain setting of every chart here: its two scales, no axes but its own.
-private struct ReadPlot: ViewModifier {
+struct ReadPlot: ViewModifier {
     let x: ClosedRange<Double>
     let scale: ReadScale
     let lead: CGFloat
@@ -69,7 +69,7 @@ private struct ReadPlot: ViewModifier {
 }
 
 /// The hairlines across a chart, each with its value at the left.
-private struct ReadGrid: ChartContent {
+struct ReadGrid: ChartContent {
     let scale: ReadScale
     let format: ReadFormat
     /// One of them that means something: "your normal".

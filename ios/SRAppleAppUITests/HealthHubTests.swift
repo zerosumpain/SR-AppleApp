@@ -156,4 +156,35 @@ final class HealthHubTests: XCTestCase {
         XCTAssertTrue(sentence.label.contains("Capable."), "the verdict does not open on its headline: \(sentence.label)")
         shoot(app, "Health — the verdict")
     }
+
+    /// Steps, from Health: the day's climb, everyone on the board, how lately
+    /// has gone and the year behind it. Back goes to Health, where it came from.
+    @MainActor func testStepsOpensFromHealthAndTheYearBehindIt() {
+        let app = openHealth()
+        let steps = app.buttons["health-figure-steps"]
+        XCTAssertTrue(reveal(app, steps), "no steps on the line")
+        steps.tap()
+
+        let hero = app.descendants(matching: .any)["steps-hero"].firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 15), "the steps page did not open")
+        XCTAssertTrue(hero.label.contains("9,120 steps"), "the sentence does not say where you stand: \(hero.label)")
+        let climb = app.descendants(matching: .any)["steps-climb"].firstMatch
+        XCTAssertTrue(climb.waitForExistence(timeout: 10), "the day's climb did not draw")
+        shoot(app, "Steps — the day")
+
+        XCTAssertTrue(reveal(app, app.descendants(matching: .any)["steps-row-f_sam"].firstMatch), "Sam is not on the board")
+        XCTAssertTrue(reveal(app, app.descendants(matching: .any)["read-week"].firstMatch), "nothing about lately")
+        let year = app.buttons["steps-year"]
+        XCTAssertTrue(reveal(app, year), "no way into the year")
+        shoot(app, "Steps — lately, and what is ahead")
+
+        year.tap()
+        let measure = app.descendants(matching: .any)["health-measure-sentence"].firstMatch
+        XCTAssertTrue(measure.waitForExistence(timeout: 10), "the year did not open")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(year.waitForExistence(timeout: 10), "Back did not come back to Steps")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Health"].waitForExistence(timeout: 10) || app.descendants(matching: .any)["health-sentence"].firstMatch.waitForExistence(timeout: 5),
+                      "Back did not come back to Health")
+    }
 }

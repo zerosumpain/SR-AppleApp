@@ -128,26 +128,47 @@ struct ReadRing: View {
 /// A score out of a hundred, or a share of anything, on the line: its name, its
 /// figure, and how far along it is.
 struct ReadShareRow: View {
+    let mark: SRStopMark
     let title: String
-    var detail: String? = nil
+    var detail: String?
     let figure: String
     /// 0 to 1.
     let share: Double
-    let symbol: String
     let hue: SR.Hue
+    /// One of several, and not the one the page is about.
+    var quiet: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(mark: SRStopMark, title: String, detail: String? = nil, figure: String, share: Double, hue: SR.Hue, quiet: Bool = false) {
+        self.mark = mark
+        self.title = title
+        self.detail = detail
+        self.figure = figure
+        self.share = share
+        self.hue = hue
+        self.quiet = quiet
+    }
+
+    init(title: String, detail: String? = nil, figure: String, share: Double, symbol: String, hue: SR.Hue) {
+        self.init(mark: .symbol(symbol, hue), title: title, detail: detail, figure: figure, share: share, hue: hue)
+    }
 
     var body: some View {
-        SRLineRow(mark: .symbol(symbol, hue), tint: hue.onPage) {
+        // No room beside the title at the largest sizes: under it.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 13))
+        SRLineRow(mark: mark, tint: hue.onPage) {
             VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline, spacing: 13) {
+                layout {
                     SRStopWords(title: title, detail: detail, titleLines: 2, detailLines: 3)
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Text(figure)
                         .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
                         .foregroundStyle(SR.ink)
                         .fixedSize()
                 }
                 ReadBar(share: share, colour: hue.onPage)
+                    .opacity(quiet ? 0.55 : 1)
             }
         }
     }
