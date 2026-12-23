@@ -515,6 +515,38 @@ final class ChatQuestionsTests: XCTestCase {
         XCTAssertFalse(store.sending)
     }
 
+    /// The site's record of the turn is behind, and says that it still runs.
+    func testAFailedTurnKeepsItsWordsWhilstTheRecordIsBehind() async {
+        await openAtWork()
+        site.elsewhere = true
+        site.fail("The model stopped answering.")
+        await until("the reason") { store.message != nil }
+        await store.rejoin()
+        site.elsewhere = false
+        await store.rejoin()
+        XCTAssertEqual(store.message, "The model stopped answering.")
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then."])
+    }
+
+    /// A deploy: the turn goes on in the server on its way out, and the one
+    /// taking its place has no stream for it.
+    func testATurnStillAtWorkOnTheOtherServerIsWaitedFor() async {
+        site.busy = true
+        site.elsewhere = true
+        site.vanishes = true
+        ActiveTurns().record(StandInSite.job, for: StandInSite.thread)
+        await store.load()
+        await store.send("And another thing")
+        await until("the stream to be lost") { !store.sending && store.elsewhere != nil }
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "Right then."])
+        site.vanishes = false
+        site.elsewhere = false
+        site.finish()
+        await store.rejoin()
+        XCTAssertNil(store.elsewhere)
+        XCTAssertEqual(page.suffix(2), ["And another thing", "All done."])
+    }
+
     func testAFailedTurnThatHadSaidNothingLeavesNoRow() async {
         site.say(nothing: true)
         await open()
@@ -540,9 +572,26 @@ final class ChatQuestionsTests: XCTestCase {
         await openAtWork()
         store.stop()
         site.forgets = true
-        site.next()
+        site.next(saying: "Looking.")
         store.resume()
-        await until("the next turn") { store.sending && page.last == "Right then." && page.contains("And another thing") }
+        await until("the next turn") { page.last == "Looking." }
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "Looking."])
+        site.finish()
+        await finished()
+    }
+
+    /// The phone's own turn finished whilst it was away, and the desk's next
+    /// one is stopped at a question. The channel said so too soon.
+    func testTheNextTurnIsFollowedAfterOneThatFinishedMeanwhile() async {
+        await openAtWork()
+        store.stop()
+        site.finish()
+        site.next(saying: "Looking.")
+        site.confirm(id("a"))
+        store.resume()
+        await up("a")
+        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "Looking."])
+        await refuse("a")
         site.finish()
         await finished()
     }
@@ -556,7 +605,7 @@ final class ChatQuestionsTests: XCTestCase {
         site.finish()
         store.resume()
         await finished()
-        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "All done."])
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "All done."])
     }
 
     /// Asked whilst it ran; it is over before the answer is in.
@@ -615,6 +664,51 @@ final class ChatQuestionsTests: XCTestCase {
         await refuse("a")
         await finished()
         XCTAssertEqual(page, ["Put these in my calendar", "All done."])
+    }
+
+    /// At a card, the reader looks at another page, something else is asked at
+    /// the desk, and the reader comes back.
+    func testTheWordsOfAReplacedTurnAreNotPutUnderTheNextQuestion() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        store.stop()
+        site.next(saying: "Looking.")
+        await open()
+        await until("the desk's turn") { page.last == "Looking." }
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "Looking."])
+        XCTAssertNil(store.approval)
+        site.finish()
+        await finished()
+    }
+
+    /// The same turn as before, which had not said a word when the desk's took
+    /// its place: the words before a card are the desk's, and stay.
+    func testTheWordsOfTheTurnThatTookOverStay() async {
+        site.say(nothing: true)
+        await open()
+        site.next(saying: "Looking.")
+        site.confirm(id("a"))
+        await up("a")
+        await open()
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "Looking."])
+        await refuse("a")
+        await finished()
+    }
+
+    /// A page asked for before a message went, and made after its answer was
+    /// in, has both. They are not said twice.
+    func testAPageMadeLateDoesNotSayItAllTwice() async {
+        site.finish()
+        await open()
+        site.tardy = [1.5]
+        async let read: Void = store.load()
+        await until("the thread to be asked for") { site.tardy.isEmpty }
+        await store.send("And another thing")
+        site.finish()
+        await read
+        await finished()
+        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "All done."])
     }
 
     /// Opened with no signal, and then there is some.
@@ -685,6 +779,58 @@ final class ChatQuestionsTests: XCTestCase {
         await finished()
     }
 
+    /// The same, and it has been answered as well by the time the phone is back.
+    func testAMessageAnsweredMeanwhileIsNotCalledUnsent() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.deaf = true
+        await store.send("And another thing")
+        XCTAssertNotNil(store.failedSend)
+        site.deaf = false
+        site.finish()
+        await store.load()
+        await store.rejoin()
+        await until("the thread as it is") { page == ["Put these in my calendar", "And another thing", "All done."] }
+        XCTAssertNil(store.failedSend)
+        XCTAssertNil(store.message)
+        XCTAssertNil(store.approval)
+    }
+
+    /// The same words as a message that did go are no proof of this one.
+    func testTheSameWordsAgainAreNotTakenForTheOnesThatWent() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.refuses = "Two conversations are already working."
+        await store.send("Put these in my calendar")
+        await store.load()
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertEqual(store.message, "Two conversations are already working.")
+        XCTAssertEqual(page, ["Put these in my calendar", "Right then.", "Put these in my calendar"])
+    }
+
+    /// The site is a long time accepting it, and starts on it as the phone
+    /// gives up. The old card does not go back over the new turn.
+    func testACardIsNotPutBackOverTheTurnThatDidStart() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.accepting = true
+        site.slow = [1]
+        async let send: Void = store.send("And another thing")
+        await until("the thread to be asked for") { site.slow.isEmpty }
+        site.next(saying: "Looking.")
+        await store.rejoin()
+        await send
+        await until("the new turn") { page.last == "Looking." }
+        XCTAssertNil(store.approval)
+        XCTAssertNil(store.message)
+        XCTAssertTrue(store.sending)
+        site.finish()
+        await finished()
+    }
+
     /// The site turns the message away, which it does before it stops anything.
     func testAMessageTurnedAwayPutsTheCardBack() async {
         site.confirm(id("a"))
@@ -737,6 +883,13 @@ final class StandInSite: @unchecked Sendable {
     private var _forgets = false
     private var _refuses: String?
     private var _deaf = false
+    private var _elsewhere = false
+    private var _accepting = false
+    private var _tardy: [Double] = []
+    /// Turns that finished, for a phone that is still behind. Nothing is
+    /// saved of one that was replaced.
+    private var past: [String: [[String: Any]]] = [:]
+    private var saved: Set<Int> = []
 
     private func locked<T>(_ work: () -> T) -> T {
         lock.lock()
@@ -773,6 +926,12 @@ final class StandInSite: @unchecked Sendable {
     var forgets: Bool { get { locked { _forgets } } set { locked { _forgets = newValue } } }
     /// Messages get there, once, and the reply to them is lost.
     var deaf: Bool { get { locked { _deaf } } set { locked { _deaf = newValue } } }
+    /// The turn is said to be at work in another server than this one.
+    var elsewhere: Bool { get { locked { _elsewhere } } set { locked { _elsewhere = newValue } } }
+    /// Messages are still being accepted, however often it is asked.
+    var accepting: Bool { get { locked { _accepting } } set { locked { _accepting = newValue } } }
+    /// The thread as it will be, these many seconds from now.
+    var tardy: [Double] { get { locked { _tardy } } set { locked { _tardy = newValue } } }
     /// Messages are turned away, with this said.
     var refuses: String? { get { locked { _refuses } } set { locked { _refuses = newValue } } }
 
@@ -797,16 +956,25 @@ final class StandInSite: @unchecked Sendable {
             _forgets = false
             _refuses = nil
             _deaf = false
+            _elsewhere = false
+            _accepting = false
+            _tardy = []
+            past = [:]
+            saved = []
         }
     }
 
     private var job: String { _turns == 1 ? Self.job : "\(Self.job)-\(_turns)" }
 
     /// Another message, and another turn.
-    func next() {
+    func next(saying words: String = "Right then.") {
         locked {
+            if over {
+                past[job] = frames
+                if !failed { saved.insert(_turns) }
+            }
             _turns += 1
-            frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": "Right then."]]
+            frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": words]]
             over = false
             failed = false
         }
@@ -884,6 +1052,11 @@ final class StandInSite: @unchecked Sendable {
 
     // MARK: What the site says
 
+    /// How long it is before this is looked at.
+    fileprivate func wait(_ request: URLRequest) -> Double {
+        locked { request.url?.path.hasSuffix("/messages") == true && !_tardy.isEmpty ? _tardy.removeFirst() : 0 }
+    }
+
     /// How late the answer to this is.
     fileprivate func delay(_ request: URLRequest) -> Double {
         locked {
@@ -899,15 +1072,13 @@ final class StandInSite: @unchecked Sendable {
             switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
             case ("GET", "/api/workflows/orchestrator/chat/active"):
                 return json(active)
-            case ("GET", "/api/workflows/orchestrator/chat/stream") where request.url?.query?.contains("jobId=\(job)") != true:
+            case ("GET", "/api/workflows/orchestrator/chat/stream") where asked(request) != job:
+                if let old = past[asked(request)] { return stream(old, to: request) }
                 let why = _forgets ? "job not found" : "Superseded by new request"
                 return (200, "text/event-stream", Data("data: {\"type\":\"error\",\"message\":\"\(why)\"}\n\n".utf8))
             case ("GET", "/api/workflows/orchestrator/chat/stream"):
-                let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
-                let text = frames.enumerated().filter { $0.offset > after && $0.offset < _streamsTo }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
                 gone = _vanishes
-                let end = gone ? "data: {\"type\":\"error\",\"message\":\"job not found\"}\n\n" : ""
-                return (200, "text/event-stream", Data((": hello\n\n" + text.joined() + end).utf8))
+                return stream(frames, to: request, lost: gone)
             case ("PATCH", "/api/workflows/orchestrator/chat"):
                 let id = ["planId", "confirmId", "clarifyId", "requestId"].compactMap { sent[$0] as? String }.first ?? ""
                 return answer(id) ? json(["ok": true]) : json(["error": "no waiter registered for that key"], 404)
@@ -916,6 +1087,7 @@ final class StandInSite: @unchecked Sendable {
                 return answer(id) ? json(["text": "Turned down."]) : json(["error": "Nobody is waiting for that."], 404)
             case ("POST", "/api/workflows/orchestrator/chat"):
                 if let _refuses { return json(["error": _refuses], 429) }
+                if _accepting { return json(["error": "Still accepting it.", "pending": true], 409) }
                 if _deaf {
                     if _turns == 1 { next() }
                     return json(["error": "Bad gateway"], 502)
@@ -932,7 +1104,25 @@ final class StandInSite: @unchecked Sendable {
         }
     }
 
+    private func asked(_ request: URLRequest) -> String {
+        request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "jobId" }?.value ?? ""
+    }
+
+    private func stream(_ frames: [[String: Any]], to request: URLRequest, lost: Bool = false) -> (status: Int, type: String, body: Data) {
+        let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
+        let text = frames.enumerated().filter { $0.offset > after && $0.offset < _streamsTo }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
+        let end = lost ? "data: {\"type\":\"error\",\"message\":\"job not found\"}\n\n" : ""
+        return (200, "text/event-stream", Data((": hello\n\n" + text.joined() + end).utf8))
+    }
+
     private var active: [String: Any] {
+        if _elsewhere {
+            return [
+                "jobId": NSNull(), "openGate": NSNull(), "features": ["presence": false, "events": false, "durable": true],
+                "turn": ["jobId": job, "status": "running", "phase": "tool", "lastSeq": frames.count - 1,
+                         "partialText": "", "held": false] as [String: Any],
+            ]
+        }
         let running = !over && !gone, waiting = open
         func gate(_ one: (seq: Int, frame: [String: Any])) -> [String: Any] {
             ["kind": one.frame["type"] ?? "", "id": "gate:\(card(one.frame) ?? "")", "payload": one.frame]
@@ -957,7 +1147,7 @@ final class StandInSite: @unchecked Sendable {
         return (1..._turns).flatMap { turn -> [[String: Any]] in
             let n = turn == 1 ? "" : "-\(turn)"
             return [row("question" + n, "user", turn == 1 ? "Put these in my calendar" : "And another thing")]
-                + ((over && !failed) || turn < _turns ? [row("answer" + n, "assistant", "All done.")] : [])
+                + (saved.contains(turn) || (turn == _turns && over && !failed) ? [row("answer" + n, "assistant", "All done.")] : [])
         }
     }
 
@@ -975,6 +1165,12 @@ final class StandInSite: @unchecked Sendable {
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
         override func startLoading() {
+            let wait = StandInSite.shared.wait(request)
+            guard wait > 0 else { return answer() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + wait) { self.answer() }
+        }
+
+        private func answer() {
             guard !StandInSite.shared.offline else {
                 client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
                 return
