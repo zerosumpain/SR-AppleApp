@@ -44,3 +44,4 @@ The answers that settled the design:
 - Face ID, and the Secure Enclave key behind it, on a real iPhone. The simulator signs with a stand-in.
 - A real password or key being accepted. Made-up ones were turned down by Apple, OpenRouter and ElevenLabs, and nothing was replaced.
 - A tapped notification from a locked phone.
+- Several approvals open at once on a real turn. `ChatQuestionsTests` drives whole ones against a stand-in for the site.
