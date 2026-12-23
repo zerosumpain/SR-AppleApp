@@ -131,13 +131,22 @@ enum WildmindLine {
             let words = FamilyLine.listed(lows.prefix(2).map(\.words))
             runs += [.init(" "), .init("\(person.name) is \(words)", lows[0].grave ? .bad : .strong), .init(".")]
         }
-        let doing = fine.compactMap { person in person.doing.map { "\(person.name) is \($0)" } }
-        if wrong.isEmpty, fine.count > 1, fine.allSatisfy({ !$0.vitals.isEmpty }) {
+        let doing = fine.compactMap { person in person.doing.map { (name: person.name, does: $0) } }
+        let well = wrong.isEmpty && fine.count > 1 && fine.allSatisfy { !$0.vitals.isEmpty }
+        if well {
             runs += [.init(" "), .init("Both are well", .good), .init(doing.isEmpty ? "." : ": ")]
         } else if !doing.isEmpty {
             runs.append(.init(" "))
         }
-        return doing.isEmpty ? runs : runs + [.init(FamilyLine.listed(doing) + ".")]
+        guard let first = doing.first else { return runs }
+        // Side by side at the same thing, as they are every night: said once.
+        if doing.count > 1, doing.allSatisfy({ $0.does == first.does }) {
+            return runs + [.init("\(well ? "they" : "Both") are \(first.does).")]
+        }
+        let said = doing.map { "\($0.name) is \($0.does)" }
+        // "waiting for light, and Wren is asleep": a comma of its own needs one
+        // before the next.
+        return runs + [.init((doing.contains { $0.does.contains(",") } ? said.joined(separator: ", and ") : FamilyLine.listed(said)) + ".")]
     }
 
     /// The same page from the public snapshot, for a valley or a site without
@@ -222,7 +231,11 @@ enum WildmindLine {
         let flow = all.allSatisfy(\.store.flow)
         let first = known[0]
         var words = "\(first.name) has \(first.left == 0 ? "none" : amount(first.left, first.store.unit))\(flow ? " in hand" : "")"
-        if known.count > 1 { words += " and \(known[1].name) \(known[1].left == 0 ? "none" : number(known[1].left))" }
+        if known.count > 1 {
+            // The first one's figure has said what it is in, unless it is none.
+            let second = known[1].left
+            words += " and \(known[1].name) \(second == 0 ? "none" : first.left == 0 ? amount(second, known[1].store.unit) : number(second))"
+        }
         if flow { words += ". There is always more near" }
         return Stop(kind: .store(key), title: label, detail: words, figure: least.left == 0 ? "None" : amount(least.left, least.store.unit),
                     tone: flow ? .plain : tone(least.store.band), trend: trend(least.store.recent))
@@ -604,9 +617,12 @@ enum WildmindLine {
 
 extension String {
     /// "Uneasy" in the middle of a sentence. An acronym, or JKai, keeps its
-    /// capitals.
+    /// capitals; and so does a name written as a title, "Reed Fish Trap",
+    /// which would otherwise lose only its first.
     var midSentence: String {
         guard let first, !dropFirst().prefix(1).contains(where: \.isUppercase) else { return self }
+        let after = split(separator: " ").dropFirst().filter { !["a", "an", "and", "for", "in", "of", "on", "the", "to", "with"].contains($0) }
+        if !after.isEmpty, after.allSatisfy({ $0.first?.isUppercase == true }) { return self }
         return first.lowercased() + dropFirst()
     }
 }

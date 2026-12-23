@@ -440,6 +440,13 @@ struct GateHold: Equatable {
     private static let onward: Set<String> = ["token", "thinking", "replace_bubble", "done", "error"]
     /// An answer going by, and what in it says which card it was for.
     private static let answers = ["plan_ack": "planId", "confirm_ack": "confirmId", "clarify_ack": "clarifyId", "secret_ack": "requestId"]
+    /// The same, in the question itself.
+    private static let cards = ["plan": "planId", "confirm": "confirmId", "clarify": "clarifyId", "secret_request": "requestId"]
+
+    /// Which card a question's frame puts up, as its answer names it. PURE.
+    static func card(_ frame: [String: Any]) -> String? {
+        (frame["type"] as? String).flatMap { cards[$0] }.flatMap { frame[$0] as? String }
+    }
 
     /// Whether a frame shows the turn is past the card on screen. Tools run
     /// side by side, so a good deal can arrive beside a card that still waits:
@@ -758,5 +765,28 @@ enum TurnRejoin: Equatable {
         }
         if local.gateShown || local.hint != nil || local.elsewhere { return .reload }
         return .nothing
+    }
+
+    /// What is left to do when the server was no longer waiting for an answer.
+    enum Moot: Equatable {
+        /// The turn is still running: follow it on from where the phone stopped.
+        case carryOn
+        /// It is waiting on something else: put that up instead.
+        case ask
+        /// It is over, or nobody can say: read what the thread saved.
+        case over
+    }
+
+    /// Two approvals in one turn, the second answered from the lock screen and
+    /// then again here: the server turns the second yes down, and the turn is
+    /// running all the same. `card` is the one turned down, which the server
+    /// may list a moment longer. PURE.
+    static func afterMoot(_ probe: ActiveTurnProbe?, jobId: String, card: String?) -> Moot {
+        guard let probe, probe.liveJob == jobId else { return .over }
+        if let gate = probe.openGate, let asks = GateHold.card(gate.frame), asks != card,
+           probe.turn?.jobId == jobId, probe.turn?.resumePoint != nil {
+            return .ask
+        }
+        return .carryOn
     }
 }

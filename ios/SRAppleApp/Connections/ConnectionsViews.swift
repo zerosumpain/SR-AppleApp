@@ -246,7 +246,9 @@ struct ConnectionAttentionRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 36)
             }
-            HStack(alignment: .center, spacing: 12) {
+            // One over the other: "Sign in to Google" beside "Since yesterday"
+            // was cut to "Sign in to…" at the size most people read at.
+            VStack(alignment: .leading, spacing: 10) {
                 if let since = item.sinceDate {
                     Text("SINCE \(since.formatted(.relative(presentation: .named)).uppercased())")
                         .font(SR.Text.mono())
@@ -254,7 +256,6 @@ struct ConnectionAttentionRow: View {
                         .foregroundStyle(SR.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
                 ConnectionFixButton(item: item, store: store)
             }
             .padding(.leading, 36)

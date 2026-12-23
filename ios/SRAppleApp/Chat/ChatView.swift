@@ -886,7 +886,7 @@ struct ChatScreen: View {
     }
 
     /// The one with buttons to press, if one is up.
-    private var asking: Waiting? { waiting.last { $0 == .plan || $0 == .clarify || $0 == .approval } }
+    private var asking: Waiting? { waiting.last { $0 == .plan || $0 == .clarify || $0 == .approval || $0 == .key } }
 
     @ViewBuilder
     private func draw(_ card: Waiting) -> some View {

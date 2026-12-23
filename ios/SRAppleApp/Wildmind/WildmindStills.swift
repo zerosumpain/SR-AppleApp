@@ -127,6 +127,14 @@ struct WildmindStill: View {
     var drawable = true
     var size: CGFloat = 42
     @ObservedObject private var stills = WildmindStills.shared
+    @Environment(\.colorScheme) private var scheme
+
+    /// How much brighter a drawing is on a dark page. They are drawn in the
+    /// browns and greens of what they are made of, and a stick or a hand line
+    /// this small was all but lost there: of 236 real ones the thin drawings
+    /// stood 2.5 to 1 off the ground, and with this 4.5 to 1. A lighter ground
+    /// was worse for the thin ones, and a pale one lost 31 others.
+    private static let lift = 0.16
 
     var body: some View {
         let hue = WildmindTone.need(need)
@@ -139,6 +147,7 @@ struct WildmindStill: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .scaleEffect(1.06)
+                    .brightness(scheme == .dark ? Self.lift : 0)
             } else {
                 Image(systemName: WildmindThings.symbol(need))
                     .font(.system(size: size * 0.36, weight: .bold))

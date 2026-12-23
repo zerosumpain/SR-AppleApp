@@ -83,20 +83,27 @@ enum WildmindThings {
         }
     }
 
-    /// "JKai and Wren have invented 231 things this life, 3 of them today." PURE.
+    /// "JKai and Wren have invented 231 things this life, 3 of them today."
+    /// What an earlier life handed down is on the page, and nobody in this one
+    /// invented it. PURE.
     static func lead(_ reply: WildmindInventions) -> LineSentence {
+        let given = reply.inventions.filter(\.handedDown).count, count = reply.count - given
         var names: [String] = []
-        for name in reply.inventions.compactMap(\.inventor) where !names.contains(name) { names.append(name) }
-        guard let newest = reply.inventions.first else {
-            return LineSentence(runs: [.init("Nothing has been invented yet.", .strong), .init(" The first idea is usually a tool.")])
+        for name in reply.inventions.filter({ !$0.handedDown }).compactMap(\.inventor) where !names.contains(name) { names.append(name) }
+        guard let newest = reply.inventions.first(where: { !$0.handedDown }) else {
+            guard given > 0 else {
+                return LineSentence(runs: [.init("Nothing has been invented yet.", .strong), .init(" The first idea is usually a tool.")])
+            }
+            let had = given == 1 ? "One thing was" : "\(HomeBriefing.grouped(given)) things were"
+            return LineSentence(runs: [.init("Nothing new has been invented yet.", .strong), .init(" \(had) handed down from an earlier life.")])
         }
         // JKai first, as everywhere else.
         let who = names.isEmpty || names.count > 2 ? "They" : FamilyLine.listed(names.sorted { a, _ in a == "JKai" })
         let have = names.count == 1 ? "has" : "have"
-        let things = reply.count == 1 ? "one thing" : "\(HomeBriefing.grouped(reply.count)) things"
-        let today = reply.valley.map { valley in reply.inventions.filter { $0.day == valley.day }.count } ?? 0
+        let things = count == 1 ? "one thing" : "\(HomeBriefing.grouped(count)) things"
+        let today = reply.valley.map { valley in reply.inventions.filter { $0.day == valley.day && !$0.handedDown }.count } ?? 0
         var runs: [Run] = [.init("\(who) \(have) invented "), .init(things, .strong), .init(" this life")]
-        if today > 0, reply.count > 1 { runs.append(.init(", \(HomeBriefing.grouped(today)) of them today")) }
+        if today > 0, count > 1 { runs.append(.init(", \(HomeBriefing.grouped(today)) of them today")) }
         runs += [.init(". The newest is "), .init(named(newest), .strong), .init(".")]
         return LineSentence(runs: runs)
     }
@@ -110,7 +117,12 @@ enum WildmindThings {
             return LineSentence(runs: [.init(group.problem.label + ": "), .init(things, .strong), .init(".")])
         }
         let why = group.problem.why.map { " " + ($0.hasSuffix(".") ? $0 : $0 + ".") } ?? ""
-        return LineSentence(runs: [.init("They have invented "), .init(things, .strong), .init(" \(need.purpose).\(why)")])
+        let given = group.all.filter(\.handedDown).count
+        guard given > 0 else {
+            return LineSentence(runs: [.init("They have invented "), .init(things, .strong), .init(" \(need.purpose).\(why)")])
+        }
+        let down = given == n ? "handed down from an earlier life" : "\(given == 1 ? "one" : HomeBriefing.grouped(given)) of them handed down"
+        return LineSentence(runs: [.init("They have "), .init(things, .strong), .init(" \(need.purpose), \(down).\(why)")])
     }
 
     /// What it does; an older valley says only what it is.
