@@ -27,7 +27,7 @@ final class LandgrabStore: ObservableObject {
     /// thousands of vertices, so never in a view's `body`.
     @Published private(set) var exploredLayer: LandgrabExploredLayer?
     @Published private(set) var loaded = false
-    private var loading = false
+    private let reading = SharedRead()
 
     /// Whether More shows its Landgrab card. That card pushes the map with
     /// this week's Monday, so it needs the weekly board; the steps page's
@@ -35,10 +35,15 @@ final class LandgrabStore: ObservableObject {
     /// alone.
     var visible: Bool { Landgrab.shows(board) }
 
+    /// More and the steps page both ask, and the first to ask is often left for
+    /// the second before the answer comes.
     func load() async {
-        guard SiteClient.shared.isPaired, !loading else { return }
-        loading = true
-        defer { loading = false; loaded = true }
+        guard SiteClient.shared.isPaired else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
+        defer { loaded = true }
         async let weekly: Void = loadBoard()
         async let ground: Void = loadExplored()
         _ = await (weekly, ground)

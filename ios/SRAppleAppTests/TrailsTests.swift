@@ -508,6 +508,9 @@ final class TrailPathTests: XCTestCase {
         XCTAssertEqual(TrailLoad.from(SiteError.status(503, "Health is down")), .unavailable("Health is down"))
         XCTAssertEqual(TrailLoad.from(SiteError.status(404, "Not found")), .missing("Not found"))
         XCTAssertEqual(TrailLoad.from(SiteError.message("odd")), .failed("odd"))
+        // Left before the answer came, which is not Health failing to answer.
+        XCTAssertEqual(TrailLoad.from(CancellationError()), .idle)
+        XCTAssertEqual(TrailLoad.from(URLError(.cancelled)), .idle)
     }
 }
 

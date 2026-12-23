@@ -96,7 +96,7 @@ final class PlannedRouteStore: ObservableObject {
         } catch {
             let why = TrailLoad.from(error)
             // Deleted on the website, and still here to be followed.
-            if case .missing = why { copy = .gone } else { copy = fromCache ? .silent : nil }
+            if case .missing = why { copy = .gone } else if why != .idle { copy = fromCache ? .silent : nil }
             state = detail == nil ? why : .loaded
         }
     }

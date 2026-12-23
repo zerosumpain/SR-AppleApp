@@ -15,6 +15,9 @@ enum TrailLoad: Equatable {
 
     /// Classify a thrown error the same way on every trails screen.
     static func from(_ error: Error) -> TrailLoad {
+        // The page was left before its answer came. That says nothing about the
+        // site, and it asks again when it is back.
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return .idle }
         if let site = error as? SiteError {
             switch site.status {
             case 404?: return .missing(site.localizedDescription)
