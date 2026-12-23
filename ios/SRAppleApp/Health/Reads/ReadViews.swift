@@ -232,6 +232,25 @@ struct ReadLinks: View {
     }
 }
 
+/// What opens something is a button, and what opens nothing is not one: a
+/// button switched off is drawn faded, with the line showing through it.
+struct ReadTap<Content: View>: View {
+    let open: (() -> Void)?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if let open {
+            Button {
+                SRHaptic.tap()
+                open()
+            } label: { content }
+            .buttonStyle(.plain)
+        } else {
+            content
+        }
+    }
+}
+
 /// A page further in, as a stop.
 struct ReadDoor: View {
     let title: String

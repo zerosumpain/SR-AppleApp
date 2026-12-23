@@ -143,7 +143,11 @@ struct SegmentsScreen: View {
             ReadTop(sentence: lead.isEmpty ? OutingLine.segments(quicker: forms.improving, slower: forms.slipping, of: forms.total) : LineSentence(lead),
                     identifier: "segments-sentence")
             if forms.improving + forms.holding + forms.slipping > 0 {
-                SegmentFormsHead(forms: forms, hue: hue).padding(.bottom, 34)
+                ReadRing(parts: [.init(name: "getting quicker", count: forms.improving, shade: .good), .init(name: "holding", count: forms.holding, shade: .level),
+                                 .init(name: "getting slower", count: forms.slipping, shade: .watch)],
+                         counts: "compared", hue: hue,
+                         note: forms.noRead > 0 ? "\(HomeBriefing.grouped(forms.noRead)) more with too few goes to say" : nil, identifier: "segments-forms")
+                    .padding(.bottom, 34)
             }
         }
     }
@@ -155,19 +159,13 @@ struct SegmentsScreen: View {
         if !gettable.isEmpty {
             SRLineHeading(text: "Bests within reach")
             ForEach(gettable) { near in
-                let row = store.rows.first { $0.name == near.name }
-                Button {
-                    guard let row else { return }
-                    SRHaptic.tap()
-                    router.push(SegmentRef(id: row.id, name: row.name), on: .health)
-                } label: {
+                let row = store.rows.first { $0.name == near.name }, id = near.segment ?? row?.id
+                ReadTap(open: id.map { id in { router.push(SegmentRef(id: id, name: near.name), on: .health) } }) {
                     SRStopRow(stop: SRStop(mark: .symbol("scope", hue), title: near.name, detail: OutingLine.reach(near.detail, best: row?.bestDurationS),
                                            figure: String(format: "%.1f%% off", near.gapPct), titleLines: 2, detailLines: 2, tint: hue.onPage))
                 }
-                .buttonStyle(.plain)
-                .disabled(row == nil)
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("segment-reach-\(row.map { String($0.id) } ?? near.name)")
+                .accessibilityIdentifier("segment-reach-\(id.map(String.init) ?? near.name)")
             }
             if !(overview.value?.lately ?? []).isEmpty { SRLineHeading(text: "Lately") }
         }
@@ -438,19 +436,14 @@ struct SegmentDetailBody: View {
         if !detail.efforts.isEmpty {
             SRLineHeading(text: "Every go, newest first")
             ForEach(whole ? detail.efforts : Array(detail.efforts.prefix(Self.few))) { effort in
-                Button {
-                    SRHaptic.tap()
-                    router.push(ActivityRef(id: effort.activityId, name: effort.activityName), on: .health)
-                } label: {
+                ReadTap(open: effort.activityId.isEmpty ? nil : { router.push(ActivityRef(id: effort.activityId, name: effort.activityName), on: .health) }) {
                     SRStopRow(stop: SRStop(mark: .symbol(effort.isBest ? "trophy.fill" : Sport.icon(effort.activityType), effort.isBest ? hue : Sport.hue(effort.activityType)),
                                            title: effort.activityName, detail: effort.words(paced: paced), figure: TrailFormat.duration(effort.durationS),
                                            figureColour: effort.isBest ? SR.good : SR.ink, titleLines: 2, detailLines: 2, tint: hue.onPage))
                 }
-                .buttonStyle(.plain)
-                .disabled(effort.activityId.isEmpty)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ReadWords.spoken(effort.activityName, TrailFormat.duration(effort.durationS), effort.words(paced: paced)))
-                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(effort.activityId.isEmpty ? [] : .isButton)
                 .accessibilityIdentifier("segment-go-\(effort.id)")
             }
             ReadMore(open: $whole, shown: Self.few, of: detail.efforts.count, identifier: "segment-goes-all")

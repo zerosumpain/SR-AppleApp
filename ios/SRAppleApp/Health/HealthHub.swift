@@ -78,7 +78,11 @@ struct HubDigest: Decodable {
             let name: String
             let gapPct: Double
             let detail: String?
+            /// Its number, for its page. Servers before 2026-12-23 do not send it.
+            let segment: Int?
             var id: String { name }
+
+            private enum CodingKeys: String, CodingKey { case name, gapPct, detail, segment = "id" }
         }
         let improving: Int
         let holding: Int

@@ -1521,7 +1521,7 @@ extension SRDemoFixtures {
     "slipping": 1,
     "noRead": 1,
     "gettable": [
-      {"name": "heron.slate.ridge", "gapPct": 2.4, "detail": "pb 40d · 38 efforts"}
+      {"id": 41, "name": "heron.slate.ridge", "gapPct": 2.4, "detail": "pb 40d · 38 efforts"}
     ]
   },
   "experiments": [

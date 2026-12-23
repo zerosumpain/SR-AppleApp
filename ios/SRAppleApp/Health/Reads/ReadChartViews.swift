@@ -76,7 +76,8 @@ private struct ReadGrid: ChartContent {
     var level: (value: Double, name: String)? = nil
 
     var body: some ChartContent {
-        ForEach(scale.ticks.filter { tick in level.map { abs($0.value - tick) > 1e-9 } ?? true }, id: \.self) { tick in
+        // None so near the level that one's words would be over the other's.
+        ForEach(scale.ticks.filter { tick in level.map { abs($0.value - tick) > (scale.top - scale.floor) * 0.12 } ?? true }, id: \.self) { tick in
             RuleMark(y: .value("Value", tick))
                 .foregroundStyle(SR.line)
                 .lineStyle(StrokeStyle(lineWidth: 1))

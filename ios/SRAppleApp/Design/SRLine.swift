@@ -440,6 +440,7 @@ struct SRLineHeading: View {
         Text(text)
             .font(SR.Text.label(13))
             .foregroundStyle(SR.inkMuted)
+            .anchorPreference(key: SRLineAnchors.self, value: .top) { [.init(anchor: $0, heading: true)] }
             .padding(.leading, SRLine.words)
             .padding(.trailing, SRLine.trailing)
             .padding(.top, 18)
@@ -466,6 +467,9 @@ struct SRLineAnchors: PreferenceKey {
         var poster: SRPosterInk? = nil
         /// Not a stop: the middle of what the page is drawn round, and lit from.
         var lamp = false
+        /// Not a stop: the top of a heading, whose words the line keeps clear
+        /// of on its way over to the first stop under it.
+        var heading = false
     }
 
     static let defaultValue: [Point] = []
@@ -534,9 +538,14 @@ private struct SRLineBehind: View {
     }
 
     private func stops(in geo: GeometryProxy) -> [SRThread.Point] {
-        anchors.filter { $0.poster == nil && !$0.lamp }.map { point in
+        var points = anchors.filter { $0.poster == nil && !$0.lamp && !$0.heading }.map { point in
             SRThread.Point(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
         }
+        if let start = points.first(where: \.start)?.at.y, let first = points.firstIndex(where: { !$0.start }) {
+            let over = anchors.filter(\.heading).map { geo[$0.anchor].y }.filter { $0 > start && $0 < points[first].at.y }
+            if let top = over.min() { points[first].top = min(points[first].top ?? top, top) }
+        }
+        return points
     }
 }
 
@@ -691,7 +700,7 @@ struct SRSpanBehind: ViewModifier {
         if let span {
             content.backgroundPreferenceValue(SRLineAnchors.self) { anchors in
                 GeometryReader { geo in
-                    SRSpanLine(span: span, mark: anchors.first.map { geo[$0.anchor] }, ramp: ramp)
+                    SRSpanLine(span: span, mark: anchors.first { !$0.heading }.map { geo[$0.anchor] }, ramp: ramp)
                 }
             }
         } else {

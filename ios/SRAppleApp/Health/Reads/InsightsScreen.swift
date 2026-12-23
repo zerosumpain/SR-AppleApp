@@ -430,16 +430,10 @@ struct TripwireStop: View {
 
     var body: some View {
         let to = InsightsWords.watches(tripwire.key)
-        Button {
-            guard let to else { return }
-            SRHaptic.tap()
-            router.push(to.route, on: .health)
-        } label: {
+        ReadTap(open: to.map { to in { router.push(to.route, on: .health) } }) {
             SRStopRow(stop: SRStop(mark: .symbol(symbol, hue), title: tripwire.signal, detail: detail, figure: word, figureColour: colour,
                                    titleLines: 2, detailLines: 12, tint: hue.onPage))
         }
-        .buttonStyle(.plain)
-        .disabled(to == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ReadWords.spoken(tripwire.signal, word, detail))
         .accessibilityAddTraits(to == nil ? [] : .isButton)
@@ -472,16 +466,10 @@ struct InsightsReadiness: View {
                 .accessibilityIdentifier("insights-readiness")
             ForEach(readiness.factors) { factor in
                 let key = InsightsWords.factor(factor.key), hue = ReadMark.hue(key ?? factor.key)
-                Button {
-                    guard let key else { return }
-                    SRHaptic.tap()
-                    router.push(InsightsWords.Watches.measure(key).route, on: .health)
-                } label: {
+                ReadTap(open: key.map { key in { router.push(InsightsWords.Watches.measure(key).route, on: .health) } }) {
                     ReadShareRow(title: factor.label, detail: "\(Int((factor.weight * 100).rounded()))% of it", figure: "\(Int(factor.score.rounded()))",
                                  share: factor.score / 100, symbol: ReadMark.symbol(key ?? factor.key), hue: hue)
                 }
-                .buttonStyle(.plain)
-                .disabled(key == nil)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(factor.label), \(Int(factor.score.rounded())) out of 100")
                 .accessibilityAddTraits(key == nil ? [] : .isButton)

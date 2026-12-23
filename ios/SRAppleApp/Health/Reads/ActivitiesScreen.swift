@@ -272,7 +272,8 @@ struct OutingLogScreen: View {
 
     var body: some View {
         let months = self.months, rows = self.rows(months)
-        let spans = LineSpan.run(later: rows.map { _ in false })
+        // It leaves from the first outing, not from the month over it.
+        let spans = [LineSpan(above: .none, below: .none)] + LineSpan.run(later: rows.dropFirst().map { _ in false })
         let ramp = SRPaint.current.thread ?? [SR.Hue.health.onPage, SR.Hue.steps.onPage]
         List {
             if store.rows.isEmpty && store.state != .loaded {

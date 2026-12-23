@@ -65,16 +65,10 @@ struct InstrumentStop: View {
         let to = InsightsWords.reads(instrument.key), title = InsightsWords.name(instrument.label)
         let figure = InsightsWords.figure(instrument.display, instrument.unit), detail = InsightsWords.instrument(instrument.reading, instrument.window, instrument.meaning)
         let hue = to?.hue ?? .health
-        Button {
-            guard let to else { return }
-            SRHaptic.tap()
-            router.push(to.route, on: .health)
-        } label: {
+        ReadTap(open: to.map { to in { router.push(to.route, on: .health) } }) {
             SRStopRow(stop: SRStop(mark: .symbol(to?.symbol ?? "gauge.with.dots.needle.33percent", hue), title: title, detail: detail, figure: figure, figureColour: colour,
                                    titleLines: 2, detailLines: 12, tint: hue.onPage))
         }
-        .buttonStyle(.plain)
-        .disabled(to == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ReadWords.spoken(title, figure, detail))
         .accessibilityAddTraits(to == nil ? [] : .isButton)
