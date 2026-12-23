@@ -176,6 +176,12 @@ final class ReadChartsTests: XCTestCase {
         XCTAssertEqual(MeasureChart.spans(try measure((0..<180).map { $0 % 9 == 0 ? 41 : nil })), [.quarter, .year])
         XCTAssertEqual(MeasureChart.spans(try measure([])), [])
         XCTAssertNil(MeasureChart(try measure([]), span: .fortnight).last)
+        // What somebody chose, where there is enough of it.
+        let ten = try measure((0..<10).map { _ in 50 }), year = try measure((0..<365).map { _ in 50 })
+        XCTAssertEqual(MeasureChart.span(.year, of: ten), .fortnight)
+        XCTAssertEqual(MeasureChart.span(.year, of: year), .year)
+        XCTAssertEqual(MeasureChart.span(nil, of: year), .fortnight)
+        XCTAssertEqual(MeasureChart.span(nil, of: try measure([])), .fortnight)
     }
 
     // MARK: - Ahead
@@ -208,6 +214,28 @@ final class ReadChartsTests: XCTestCase {
         XCTAssertTrue(columns.drawable)
         XCTAssertTrue(ReadColumns([.init(id: "a", label: "a", name: "a", value: 5), .init(id: "b", label: "b", name: "b", value: 5)],
                                   format: .count, fromZero: true).ends.isEmpty)
+    }
+
+    /// Two years of them, as Activities draws: which ones have a word under
+    /// them, and which have a number over them.
+    func testTwoYearsOfMonths() {
+        let months: [ReadMonth] = (0..<24).map { index in
+            let month = index % 12 + 1, year = 2025 + index / 12
+            return ReadMonth(month: String(format: "%d-%02d", year, month), value: Double([3: 90, 14: 400, 20: 120, 23: 10][index] ?? 200), days: 12)
+        }
+        let all = ReadColumns.months(months, format: .km, fromZero: true, few: 0)
+        XCTAssertEqual(all.columns.map(\.label).filter { !$0.isEmpty }, ["Apr", "Jul", "Oct", "2026", "Apr", "Jul", "Oct"])
+        XCTAssertEqual(all.columns.first?.label, "", "no room for one at the edge")
+        // The words over it are about the last twelve whole months, so the
+        // number is on the one they name and not on one from the year before.
+        let told = ReadColumns.months(months, format: .km, fromZero: true, few: 0, told: ReadColumns.judgedWhole(months))
+        XCTAssertEqual(ReadColumns.judgedWhole(months).count, 12)
+        XCTAssertFalse(ReadColumns.judgedWhole(months).contains("2026-12"), "it is not over")
+        XCTAssertEqual(told.ends, ["2026-03"], "and a low one's would be written across its neighbours")
+        // A dozen dots have room for both.
+        let year = Array(months.suffix(12)), dots = ReadColumns.months(year, format: .percent, fromZero: false, told: ReadColumns.judged(year, least: 12))
+        XCTAssertEqual(dots.ends, ["2026-03", "2026-12"])
+        XCTAssertEqual(ReadColumns.judged(year), [], "none of them has fifteen days in it")
     }
 
     // MARK: - Two measures
@@ -257,6 +285,8 @@ final class ReadChartsTests: XCTestCase {
         XCTAssertEqual(chart.reading(50, read), .init(figure: "150 km", when: "20 Feb", note: "200 km by then in 2025"))
         XCTAssertEqual(chart.reading(200, read), .init(figure: "800 km", when: "20 Jul 2025"))
         XCTAssertEqual(chart.reading(9999, read)?.figure, "1,456 km")
+        XCTAssertEqual(chart.atRest(read).when, "2026 so far")
+        XCTAssertEqual(chart.atRest(read).note, chart.reading(99, read)?.note, "the same thing said the same way")
     }
 
     // MARK: - The web, and a route

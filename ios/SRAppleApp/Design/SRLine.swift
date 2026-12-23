@@ -35,7 +35,7 @@ struct SRLead: View {
 
     private var words: Text {
         sentence.runs.reduce(Text(verbatim: "")) { text, run in
-            text + Text(verbatim: run.text)
+            text + Text(verbatim: run.text.heldTogether)
                 .font(SRType.rounded(size, run.weight == .plain ? .semibold : .heavy, .title2))
                 .foregroundColor(Self.colour(run.weight))
         }
@@ -270,6 +270,9 @@ struct SRStop {
     /// Lines the title and the detail may each run to.
     var titleLines = 1
     var detailLines = 1
+    /// It is there to be read rather than glanced at, so its words have the
+    /// whole width, under the title and the figure, and not a column beside it.
+    var long = false
     /// Not today: the line runs to it dotted.
     var later = false
     /// The colour the line has turned by here; nil leaves it to the page's ramp.
@@ -299,24 +302,49 @@ struct SRStopRow: View {
     private var large: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
-        SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp) {
-            HStack(spacing: 13) {
-                VStack(alignment: .leading, spacing: 1) {
-                    SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
-                                titleLines: stop.titleLines, detailLines: stop.detailLines)
-                    // No room beside the title at the largest sizes: under it.
-                    if large { figure }
-                }
+        SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp, alignment: stop.long ? .top : .center) {
+            if stop.long, !large { read } else { glanced }
+        }
+    }
+
+    private var glanced: some View {
+        HStack(spacing: 13) {
+            VStack(alignment: .leading, spacing: 1) {
+                SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
+                            titleLines: stop.titleLines, detailLines: stop.detailLines)
+                // No room beside the title at the largest sizes: under it.
+                if large { figure }
+            }
+            Spacer(minLength: 0)
+            if !large, stop.figure != nil || stop.trend != nil { ending }
+        }
+    }
+
+    /// The title and the figure on one line, and everything there is to say
+    /// about them under both.
+    private var read: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 13) {
+                SRStopWords(title: stop.title, badge: stop.badge, titleLines: stop.titleLines)
                 Spacer(minLength: 0)
-                if !large, stop.figure != nil || stop.trend != nil {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        figure
-                        if let trend = stop.trend { SRTrend(trend: trend, colour: stop.trendColour) }
-                    }
-                    .layoutPriority(1)
-                }
+                if stop.figure != nil || stop.trend != nil { ending }
+            }
+            if let detail = stop.detail {
+                SRStopDetail(text: detail, lines: stop.detailLines)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        // Beside its mark, not over it, with air before the next.
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+    }
+
+    private var ending: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            figure
+            if let trend = stop.trend { SRTrend(trend: trend, colour: stop.trendColour) }
+        }
+        .layoutPriority(1)
     }
 
     /// A figure is type: on a poster it is late, or done, or it is ink.
@@ -353,12 +381,7 @@ struct SRStopWords: View {
                 .font(SRType.rounded(17, .bold, .headline))
                 .foregroundStyle(SR.ink)
                 .lineLimit(large ? max(3, titleLines) : titleLines)
-            if let detail {
-                Text(detail)
-                    .font(SR.Text.secondary(14))
-                    .foregroundStyle(SR.inkSecondary)
-                    .lineLimit(large ? max(3, detailLines) : detailLines)
-            }
+            if let detail { SRStopDetail(text: detail, lines: detailLines) }
         }
         .multilineTextAlignment(.leading)
     }
@@ -367,6 +390,21 @@ struct SRStopWords: View {
         guard let badge else { return Text(verbatim: title) }
         return Text(verbatim: title + " ")
             + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
+    }
+}
+
+/// The line more, or the few of them.
+struct SRStopDetail: View {
+    let text: String
+    var lines = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(text.heldTogether)
+            .font(SR.Text.secondary(14))
+            .foregroundStyle(SR.inkSecondary)
+            .lineLimit(typeSize.isAccessibilitySize ? max(3, lines) : lines)
+            .multilineTextAlignment(.leading)
     }
 }
 

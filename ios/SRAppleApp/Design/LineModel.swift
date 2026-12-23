@@ -28,6 +28,28 @@ struct LineSentence: Equatable {
     var spoken: String { runs.map(\.text).joined() }
 }
 
+extension String {
+    /// The same words, with a figure never parted from its unit at the end of a
+    /// line: "28.6 km/h" was ending one on "28.6", and "km/h" on its slash.
+    /// Only for drawing: what is spoken, tested or looked for stays as written.
+    /// PURE.
+    var heldTogether: String {
+        guard contains(where: \.isNumber) else { return self }
+        let words = split(separator: " ", omittingEmptySubsequences: false)
+        var out = ""
+        for (index, word) in words.enumerated() {
+            let unit = word.trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "/")))
+            let held = Self.units.contains(unit) && index > 0 && words[index - 1].last?.isNumber == true
+            if index > 0 { out += held ? "\u{00A0}" : " " }
+            // A slash is somewhere to break a line, unless it is told not to be.
+            out += held ? word.replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}") : String(word)
+        }
+        return out
+    }
+
+    private static let units: Set<String> = ["km", "m", "km/h", "/km", "/min", "bpm", "ms", "kcal", "kg", "breaths/min"]
+}
+
 /// The tiny picture beside a stop's figure.
 enum LineTrend: Equatable {
     /// A reading a day, oldest first: a line, with a dot on the last.

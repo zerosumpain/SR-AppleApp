@@ -31,10 +31,34 @@ final class OutingLineTests: XCTestCase {
         XCTAssertEqual(OutingLine.week(outings: 5, km: 42.1, minutes: 268).spoken, "Five outings this week, 42.1 km in 4h 28m.")
         XCTAssertEqual(OutingLine.week(outings: 0, km: 0, minutes: 0).spoken, "Nothing recorded in the last seven days.")
         XCTAssertEqual(OutingLine.week(outings: 1, km: 0, minutes: 30).spoken, "One outing this week in 30m.")
-        XCTAssertEqual(OutingLine.log(month: "December", outings: 12, km: 84.2, whole: true).spoken, "12 outings in December, 84.2 km.")
-        XCTAssertEqual(OutingLine.log(month: "December", outings: 1, km: 5, whole: true, sport: "run").spoken, "One run in December, 5.0 km.")
+        XCTAssertEqual(OutingLine.log(month: "December", tally: .init(outings: 12, km: 84.2), whole: true).spoken, "12 outings in December, 84.2 km.")
+        XCTAssertEqual(OutingLine.log(month: "December", tally: .init(outings: 1, km: 7.423, furthest: run), whole: true, sport: "run").spoken,
+                       "One run in December, 7.4 km.", "one is its own furthest")
         // Older pages are still to come: a half-loaded total would be wrong.
-        XCTAssertEqual(OutingLine.log(month: "December", outings: 30, km: 200, whole: false).spoken, "Every outing, newest first.")
+        XCTAssertEqual(OutingLine.log(month: "December", tally: .init(outings: 30, km: 200), whole: false).spoken, "Every outing, newest first.")
+    }
+
+    /// The Activities page adds up what was recorded, so the log does too: one
+    /// month with two totals would look like a mistake in one of them.
+    func testWhatThePhoneCaughtIsInTheListAndNotTheTotal() {
+        let ride = OutingLine.Outing(sport: "ride", metres: 40_100, seconds: 5156), stray = OutingLine.Outing(sport: "walk", metres: 90_000, seconds: 900)
+        let tally = OutingLine.tally([(run, false), (ride, false), (stray, true)])
+        XCTAssertEqual(tally.outings, 2)
+        XCTAssertEqual(tally.km, 47.523, accuracy: 0.001)
+        XCTAssertEqual(tally.furthest, ride)
+        XCTAssertEqual(tally.caught, 1)
+        XCTAssertEqual(OutingLine.log(month: "December", tally: tally, whole: true).spoken, "Two outings in December, 47.5 km. The furthest was a ride of 40.1 km.")
+        XCTAssertEqual(OutingLine.log(month: "December", tally: OutingLine.tally([(run, false), (run, false)]), whole: true, sport: "run").spoken,
+                       "Two runs in December, 14.8 km. The furthest was 7.42 km.")
+        XCTAssertEqual(OutingLine.heading("December 2026", tally), "December 2026, two outings, 47.5 km, and 1 the phone caught by itself")
+        XCTAssertEqual(OutingLine.heading("December 2026", .init(outings: 12, km: 84.2)), "December 2026, 12 outings, 84.2 km")
+        XCTAssertEqual(OutingLine.heading("December 2026", OutingLine.tally([(stray, true), (stray, true)])), "December 2026, 2 the phone caught by itself")
+    }
+
+    func testABestIsNamedLikeEverythingElse() {
+        XCTAssertEqual(OutingLine.record("Longest Run"), "Longest run")
+        XCTAssertEqual(OutingLine.record("Fastest 5K"), "Fastest 5K")
+        XCTAssertEqual(OutingLine.record("Most Elevation"), "Most elevation")
     }
 
     func testWhatItIsWorthElsewhere() throws {

@@ -95,6 +95,8 @@ struct MeasureChart: Equatable {
             case .year: return "A year"
             }
         }
+        /// The site's stop that says what a head this long reads at rest.
+        var stop: String { self == .fortnight ? "latest" : "week" }
     }
 
     /// `day` counts from the first day the site sent. `run` is one unbroken
@@ -161,6 +163,13 @@ struct MeasureChart: Equatable {
         }
     }
 
+    /// What to draw: the stretch somebody chose if there is enough of it, else
+    /// the shortest there is.
+    static func span(_ chosen: Span?, of read: MeasureRead) -> Span {
+        let there = spans(read)
+        return chosen.flatMap { there.contains($0) ? $0 : nil } ?? there.first ?? .fortnight
+    }
+
     init(_ read: MeasureRead, span: Span) {
         let all = read.days, count = all.values.count
         let from = max(0, count - span.days), to = max(0, count - 1)
@@ -188,7 +197,7 @@ struct MeasureChart: Equatable {
         self.values = all.values
         self.dates = first.map { Self.dates(from: from, to: to, first: $0, span: span) } ?? []
         // The latest is the site's to name: "This morning", "Yesterday".
-        let stop = read.lately.first { $0.key == (span == .fortnight ? "latest" : "week") }
+        let stop = read.lately.first { $0.key == span.stop }
         self.atRest = line.last.map {
             Reading(figure: ReadWords.figure($0.value, read.format), when: stop?.title ?? "The latest", note: stop?.detail)
         }
@@ -316,11 +325,19 @@ struct ReadColumns: Equatable {
     /// Bars from nought for a total; dots for an average, which has no nought.
     let fromZero: Bool
     let scale: ReadScale
+    /// The columns the words over the picture are about, where that is not all
+    /// of them. Nil for all of them.
+    let told: Set<String>?
+    /// Too many of them for a number over a low one: it would be written across
+    /// the taller ones beside it.
+    let narrow: Bool
 
-    init(_ columns: [Column], format: ReadFormat, fromZero: Bool) {
+    init(_ columns: [Column], format: ReadFormat, fromZero: Bool, told: Set<String>? = nil, narrow: Bool = false) {
         self.columns = columns
         self.format = format
         self.fromZero = fromZero
+        self.told = told
+        self.narrow = narrow
         scale = ReadScale(columns.compactMap(\.value), format: format, fromZero: fromZero)
     }
 
@@ -328,10 +345,10 @@ struct ReadColumns: Equatable {
 
     /// The highest and the lowest, which are the ones worth a number.
     var ends: Set<String> {
-        let known = columns.filter { $0.value != nil }
+        let known = columns.filter { $0.value != nil && told?.contains($0.id) != false }
         guard let high = known.max(by: { $0.value! < $1.value! }), let low = known.min(by: { $0.value! < $1.value! }),
               high.value != low.value else { return [] }
-        return [high.id, low.id]
+        return narrow ? [high.id] : [high.id, low.id]
     }
 
     func spoken(_ column: Column) -> String {
@@ -343,16 +360,30 @@ struct ReadColumns: Equatable {
 
     /// A value a month, the newest lit. `few` is the readings under which a
     /// month is left as a gap: three days are not a month's average. A total's
-    /// is a total however few days went into it.
-    static func months(_ months: [ReadMonth], format: ReadFormat, fromZero: Bool, few: Int = 5) -> ReadColumns {
-        // Two years of letters run together: every third month by its name.
+    /// is a total however few days went into it. `told` is which of them the
+    /// words over the picture are about.
+    static func months(_ months: [ReadMonth], format: ReadFormat, fromZero: Bool, few: Int = 5, told: Set<String>? = nil) -> ReadColumns {
+        // Two years of letters run together: every third month by its name, and
+        // January by its year, which is where one year stops and the next
+        // starts. Nothing under the first or last: there is no room at an edge.
         let sparse = months.count > 14
         return ReadColumns(months.enumerated().map { index, month in
-            let name = ReadWords.monthShort(month.month), third = (Int(month.month.suffix(2)) ?? 0) % 3 == 1
-            return Column(id: month.month, label: sparse ? (third ? name : "") : String(name.prefix(1)), name: ReadWords.month(month.month),
-                          value: month.days >= few ? month.value : nil, lit: index == months.count - 1)
-        }, format: format, fromZero: fromZero)
+            let name = ReadWords.monthShort(month.month), number = Int(month.month.suffix(2)) ?? 0
+            let inside = index > 0 && index < months.count - 1
+            let label = !sparse ? String(name.prefix(1)) : !inside || number % 3 != 1 ? "" : number == 1 ? String(month.month.prefix(4)) : name
+            return Column(id: month.month, label: label, name: ReadWords.month(month.month), value: month.days >= few ? month.value : nil,
+                          lit: index == months.count - 1)
+        }, format: format, fromZero: fromZero, told: told, narrow: sparse && fromZero)
     }
+
+    /// The months the site's own "highest and lowest" looks at: the last twelve
+    /// with `least` readings in them, or for a total the twelve before this
+    /// one, which is not over (SR-Health, `reads/trends.ts`, `reads/training.ts`).
+    static func judged(_ months: [ReadMonth], least: Int = 15) -> Set<String> {
+        Set(months.suffix(12).filter { $0.days >= least }.map(\.month))
+    }
+
+    static func judgedWhole(_ months: [ReadMonth]) -> Set<String> { Set(months.dropLast().suffix(12).map(\.month)) }
 
     static func weekdays(_ days: [MeasureRead.Weekday], format: ReadFormat, fromZero: Bool) -> ReadColumns {
         ReadColumns(days.map { Column(id: $0.day, label: String($0.day.prefix(3)), name: "\($0.day)s", value: $0.value) },
@@ -454,7 +485,7 @@ struct EffortsPicture: Equatable {
             }
         }
         // The page's line comes down off the last of them.
-        years = marks.filter { Double($0.day - first) / Double(last - first) < 0.86 && $0.day > first + (last - first) / 25 }
+        years = marks.filter { Double($0.day - first) / Double(last - first) < 0.86 && $0.day >= first }
     }
 
     var drawable: Bool { goes.count > 1 }
@@ -584,6 +615,11 @@ struct YearChart: Equatable {
     var today: Dot? { now.last }
     /// How far through the year today is, 0 to 1.
     var across: Double { min(1, Double(today?.day ?? 0) / Double(max(1, length - 1))) }
+
+    /// At rest: where the year has got to, and where the last one had by now.
+    func atRest(_ year: TrainingRead.Year) -> MeasureChart.Reading {
+        .init(figure: year.figure, when: "\(year.label) so far", note: today.flatMap { reading(Double($0.day), year)?.note })
+    }
 
     /// "14 March, 402 km. 388 km the year before", for a finger.
     func reading(_ at: Double, _ year: TrainingRead.Year) -> MeasureChart.Reading? {

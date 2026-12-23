@@ -100,6 +100,14 @@ struct ReadGrid: ChartContent {
     }
 }
 
+extension ReadScale {
+    /// How wide the values beside its gridlines are, so a line can start clear
+    /// of them: "7h 30m" is twice "7h".
+    func gutter(_ format: ReadFormat, least: CGFloat) -> CGFloat {
+        max(least, (ticks.map { ReadFoot.wide(ReadWords.tick($0, format)) }.max() ?? 0) + 6)
+    }
+}
+
 /// The words along the foot of a chart, each at its place across it.
 struct ReadFoot: View {
     struct Word: Identifiable {
@@ -114,14 +122,21 @@ struct ReadFoot: View {
     var end: CGFloat = ReadDraw.end
     @ScaledMetric(relativeTo: .caption) private var tall: CGFloat = 16
 
+    /// How wide a word is in the type it is written in here.
+    static func wide(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: SRType.roundedUI(SR.labelFloor, .medium, .caption1)]).width.rounded(.up)
+    }
+
     var body: some View {
         GeometryReader { geo in
             ForEach(words) { word in
+                // Under its place, unless that would run it off the end.
+                let at = lead + CGFloat(word.across) * max(0, geo.size.width - lead - end), half = Self.wide(word.text) / 2
                 Text(word.text)
                     .font(SR.mono(11))
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize()
-                    .position(x: lead + CGFloat(word.across) * max(0, geo.size.width - lead - end), y: geo.size.height / 2)
+                    .position(x: min(max(at, half), max(half, geo.size.width - half)), y: geo.size.height / 2)
             }
         }
         .frame(height: tall)
@@ -204,7 +219,9 @@ struct MeasureChartView: View {
     var leaves = false
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    private var gutter: CGFloat { chart.scale.gutter(chart.format, least: least) }
 
     var body: some View {
         let ink = leaves ? SRThread.first(ramp, on: poster) : poster?.mark ?? colour
@@ -311,7 +328,9 @@ struct AheadChartView: View {
     let name: String
     let colour: Color
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    private var gutter: CGFloat { chart.scale.gutter(chart.format, least: least) }
 
     var body: some View {
         let ink = poster?.mark ?? colour, later = poster?.line ?? SR.Hue.trips.onPage, behind = poster?.ground ?? SR.paper
@@ -462,7 +481,9 @@ struct ReadTraceView: View {
     let identifier: String
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    private var gutter: CGFloat { chart.y.gutter(chart.up, least: least) }
 
     var body: some View {
         let ink = poster?.mark ?? colour, behind = poster?.ground ?? SR.paper, end = max(chart.dots.last?.x ?? 1, 0.001)
@@ -520,7 +541,12 @@ struct EffortsPictureView: View {
     var ramp: [Color] = []
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    /// Its scale is upside down, and its times are written the right way up.
+    private var gutter: CGFloat {
+        max(least, (picture.scale.ticks.map { ReadFoot.wide(ReadWords.duration(-$0)) }.max() ?? 0) + 6)
+    }
 
     var body: some View {
         let ink = SRThread.first(ramp, on: poster), behind = poster?.ground ?? SR.paper, dots = poster?.mark ?? colour
@@ -595,7 +621,9 @@ struct ReadScatterView: View {
     let colour: Color
     var ramp: [Color] = []
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    private var gutter: CGFloat { chart.y.gutter(link.y.format, least: least) }
 
     var body: some View {
         let ink = SRThread.first(ramp, on: poster), behind = poster?.ground ?? SR.paper
@@ -644,7 +672,9 @@ struct YearChartView: View {
     var ramp: [Color] = []
     @Binding var touched: Double?
     @Environment(\.srPoster) private var poster
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var least: CGFloat = 38
+
+    private var gutter: CGFloat { chart.scale.gutter(.km, least: least) }
 
     var body: some View {
         let ink = SRThread.first(ramp, on: poster), behind = poster?.ground ?? SR.paper, later = poster?.line ?? SR.Hue.trips.onPage

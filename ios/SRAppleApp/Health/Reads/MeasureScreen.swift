@@ -44,6 +44,8 @@ struct MeasureLine<Inside: View, Further: View>: View {
     let read: MeasureRead
     @ViewBuilder let inside: Inside
     @ViewBuilder let further: Further
+    /// How far back the head looks, once somebody has chosen.
+    @State private var chosen: MeasureChart.Span?
     @EnvironmentObject private var router: Router
 
     init(read: MeasureRead, @ViewBuilder inside: () -> Inside, @ViewBuilder further: () -> Further) {
@@ -56,13 +58,15 @@ struct MeasureLine<Inside: View, Further: View>: View {
     private var symbol: String { ReadMark.symbol(read.key) }
 
     var body: some View {
+        let head = MeasureChart(read, span: MeasureChart.span(chosen, of: read))
         VStack(alignment: .leading, spacing: 0) {
             ReadTop(sentence: LineSentence(read.lead), identifier: "health-measure-sentence")
-            MeasureHead(read: read, hue: hue)
+            MeasureHead(read: read, chart: head, hue: hue, chosen: $chosen)
         }
         .srPoster(0)
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(read.lately) { ReadStopRow(stop: $0, hue: hue, symbol: symbol) }
+            // Not the one the head is reading, which would be there twice.
+            ForEach(read.lately.filter { head.last == nil || $0.key != head.span.stop }) { ReadStopRow(stop: $0, hue: hue, symbol: symbol) }
             if let normal = read.normal { ReadSays(text: "The shading is your normal. \(normal)", identifier: "read-normal") }
             inside
             long
@@ -84,7 +88,7 @@ struct MeasureLine<Inside: View, Further: View>: View {
 
     @ViewBuilder
     private var long: some View {
-        let months = ReadColumns.months(read.months, format: read.format, fromZero: read.fromZero)
+        let months = ReadColumns.months(read.months, format: read.format, fromZero: read.fromZero, told: ReadColumns.judged(read.months))
         let days = ReadColumns.weekdays(read.weekdays, format: read.format, fromZero: read.fromZero)
         if !read.long.isEmpty || months.drawable {
             SRLineHeading(text: "The long view")
@@ -148,14 +152,13 @@ extension MeasureLine where Inside == EmptyView, Further == EmptyView {
 /// measure itself, whose line goes on to be the page's.
 struct MeasureHead: View {
     let read: MeasureRead
+    let chart: MeasureChart
     let hue: SR.Hue
-    /// How far back, once somebody has chosen; a fortnight until then.
-    @State private var chosen: MeasureChart.Span?
+    @Binding var chosen: MeasureChart.Span?
     @State private var touched: Double?
 
     var body: some View {
-        let spans = MeasureChart.spans(read), span = chosen.flatMap { spans.contains($0) ? $0 : nil } ?? spans.first ?? .fortnight
-        let chart = MeasureChart(read, span: span)
+        let spans = MeasureChart.spans(read), span = chart.span
         VStack(alignment: .leading, spacing: 0) {
             if spans.count > 1 {
                 Picker("How far back", selection: Binding(get: { span }, set: { chosen = $0; touched = nil })) {

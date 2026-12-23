@@ -67,7 +67,7 @@ struct InstrumentStop: View {
         let hue = to?.hue ?? .health
         ReadTap(open: to.map { to in { router.push(to.route, on: .health) } }) {
             SRStopRow(stop: SRStop(mark: .symbol(to?.symbol ?? "gauge.with.dots.needle.33percent", hue), title: title, detail: detail, figure: figure, figureColour: colour,
-                                   titleLines: 2, detailLines: 12, tint: hue.onPage))
+                                   titleLines: 2, detailLines: 12, long: true, tint: hue.onPage))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ReadWords.spoken(title, figure, detail))

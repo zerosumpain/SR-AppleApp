@@ -129,29 +129,36 @@ struct SleepNightStop: View {
 }
 
 /// Seven nights, a row each: what the strap had, what the Watch had, and the
-/// strap's score.
+/// strap's score, each under its own name.
 struct SleepWeekStop: View {
     let nights: [HubDigest.Sleep.Night]
     let note: String
 
     var body: some View {
-        ReadPicture(symbol: "calendar", hue: .daydream, title: "The last seven nights", detail: "The strap, the Watch, and the strap\u{2019}s score") {
+        ReadPicture(symbol: "calendar", hue: .daydream, title: "The last seven nights", detail: "What each had you down for") {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(nights.reversed().enumerated()), id: \.element.id) { index, night in
-                    if index > 0 { Rectangle().fill(SR.line).frame(height: 1) }
-                    HStack(spacing: 10) {
-                        Text(SleepWords.day(night.date))
-                            .font(SR.Text.secondary(14))
-                            .foregroundStyle(SR.inkSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        value(SleepWords.hours(night.whoop), strong: true)
-                        value(SleepWords.hours(night.watch), strong: false)
-                        value(night.score.map { "\(Int($0.rounded()))%" } ?? "—", strong: false).frame(minWidth: 40, alignment: .trailing)
+                Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
+                    GridRow {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        ForEach(["Strap", "Watch", "Score"], id: \.self) {
+                            Text($0).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted).lineLimit(1).minimumScaleFactor(0.6).accessibilityHidden(true)
+                        }
                     }
-                    .padding(.vertical, 8)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(SleepWords.day(night.date)). Strap \(SleepWords.hours(night.whoop)), Watch \(SleepWords.hours(night.watch))"
-                                        + (night.score.map { ", scored \(Int($0.rounded())) percent" } ?? ""))
+                    ForEach(nights.reversed()) { night in
+                        Rectangle().fill(SR.line).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true)
+                        GridRow {
+                            Text(SleepWords.day(night.date))
+                                .font(SR.Text.secondary(14))
+                                .foregroundStyle(SR.inkSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityLabel(SleepWords.row(night.date, strap: night.whoop, watch: night.watch, score: night.score))
+                            value(SleepWords.hours(night.whoop), strong: true)
+                            value(SleepWords.hours(night.watch), strong: false)
+                            value(night.score.map { "\(Int($0.rounded()))%" } ?? "—", strong: false)
+                        }
+                    }
                 }
                 if !note.isEmpty {
                     Text(note).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
@@ -167,6 +174,9 @@ struct SleepWeekStop: View {
             .font(SRType.rounded(14, strong ? .bold : .medium, .subheadline).monospacedDigit())
             .foregroundStyle(text == "—" ? SR.inkGhost : strong ? SR.ink : SR.inkSecondary)
             .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            // Said once, with its night.
+            .accessibilityHidden(true)
     }
 }
 
@@ -185,12 +195,14 @@ struct SleepOvernight: View {
             ForEach(vitals.rows) { VitalStop(row: $0) }
             if !vitals.note.isEmpty { ReadSays(text: vitals.note, identifier: "sleep-vitals-note") }
         }
-        let dials = Self.instruments.compactMap { key in hub.instruments.first { $0.key == key } }
-        let balance = hub.tripwires.first { $0.key == "sleep-balance" }
+        // The balance is a dial and a tripwire. Once it has gone over its line
+        // the tripwire says so, and says the rest of it too: one of them.
+        let balance = hub.tripwires.first { $0.key == "sleep-balance" && $0.live }
+        let dials = Self.instruments.filter { balance == nil || $0 != "balance" }.compactMap { key in hub.instruments.first { $0.key == key } }
         if !dials.isEmpty || balance != nil {
             SRLineHeading(text: "What the site makes of it")
-            ForEach(dials) { InstrumentStop(instrument: $0) }
             if let balance { TripwireStop(tripwire: balance) }
+            ForEach(dials) { InstrumentStop(instrument: $0) }
         }
     }
 }
@@ -272,7 +284,8 @@ private struct VitalReading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(device).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted)
-            Text(reading?.displayWithUnit ?? "—")
+            // Under "Breathing rate", and beside another: the breaths are said.
+            Text((reading?.displayWithUnit ?? "—").replacingOccurrences(of: " breaths/min", with: " /min").heldTogether)
                 .font(SRType.rounded(18, .heavy, .headline).monospacedDigit())
                 .foregroundStyle(reading == nil ? SR.inkGhost : SR.ink)
                 .lineLimit(1)

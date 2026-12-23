@@ -127,7 +127,7 @@ struct ReadSays: View {
 
     var body: some View {
         SRLineRow(mark: nil) {
-            Text(text)
+            Text(text.heldTogether)
                 .font(SR.Text.secondary(14))
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +206,7 @@ struct ReadLinkStop: View {
             router.push(ReadLinkRef(subject: subject, link: link), on: .health)
         } label: {
             SRStopRow(stop: SRStop(mark: .symbol(ReadMark.symbol(link.key), hue), title: link.title, detail: link.detail, figure: link.figure,
-                                   trend: .days(link.thirds.map(\.value)), trendColour: hue.onPage, titleLines: 2, detailLines: 4, tint: hue.onPage))
+                                   trend: .days(link.thirds.map(\.value)), trendColour: hue.onPage, titleLines: 2, detailLines: 5, tint: hue.onPage))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

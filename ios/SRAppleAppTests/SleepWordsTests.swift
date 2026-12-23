@@ -20,6 +20,8 @@ final class SleepWordsTests: XCTestCase {
         XCTAssertEqual(SleepWords.hours(0), "—")
         XCTAssertEqual(SleepWords.night("2026-12-23", score: 78, watch: "5h 27m"), "Wed 23 Dec. Scored 78%. The Watch had 5h 27m")
         XCTAssertEqual(SleepWords.night("2026-12-23", score: nil, watch: nil), "Wed 23 Dec. Nothing from the Watch")
+        XCTAssertEqual(SleepWords.row("2026-12-23", strap: 7.4, watch: 7.25, score: 86), "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86 percent")
+        XCTAssertEqual(SleepWords.row("2026-12-20", strap: 7, watch: nil, score: nil), "Sun 20 Dec. Strap 7h, Watch nothing")
     }
 
     func testTheSentenceWithoutTheMeasure() {

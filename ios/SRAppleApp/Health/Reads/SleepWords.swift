@@ -23,6 +23,12 @@ enum SleepWords {
         [day(date), score.map { "Scored \(Int($0.rounded()))%" }, watch.map { "The Watch had \($0)" } ?? "Nothing from the Watch"].compactMap { $0 }.joined(separator: ". ")
     }
 
+    /// One of the seven, read aloud: "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86 percent"
+    static func row(_ date: String, strap: Double?, watch: Double?, score: Double?) -> String {
+        let had = { (value: Double?) in hours(value) == "—" ? "nothing" : hours(value) }
+        return "\(day(date)). Strap \(had(strap)), Watch \(had(watch))" + (score.map { ", scored \(Int($0.rounded())) percent" } ?? "")
+    }
+
     /// The page's sentence where the measure's own did not come.
     static func lastNight(_ asleep: String?, score: Double?) -> LineSentence {
         guard let asleep else { return LineSentence(runs: [.init("No night yet. One appears here once the strap or the Watch has synced it.")]) }

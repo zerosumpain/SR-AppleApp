@@ -172,8 +172,9 @@ struct HealthInsightsScreen: View {
 // MARK: - The web
 
 /// Everything that goes with something, round a circle, and a line for each two
-/// that do: thicker the surer it is, in one colour when they rise together and
-/// another when one rises as the other falls. Touch one for its own.
+/// that do: thicker the surer it is, whole when they rise together and broken
+/// when one rises as the other falls. Each way has its colour as well, but a
+/// look may have only the one ink (Signal). Touch one for its own.
 struct InsightsWeb: View {
     let read: MeasuresRead
     @Binding var picked: String?
@@ -185,8 +186,8 @@ struct InsightsWeb: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 18) {
-                if read.links.contains(where: \.rises) { sample(together, "Rise together") }
-                if read.links.contains(where: { !$0.rises }) { sample(apart, "One up, one down") }
+                if read.links.contains(where: \.rises) { sample(together, "Rise together", rises: true) }
+                if read.links.contains(where: { !$0.rises }) { sample(apart, "One up, one down", rises: false) }
             }
             .padding(.horizontal, SRLine.trailing)
             .accessibilityHidden(true)
@@ -199,11 +200,22 @@ struct InsightsWeb: View {
         .accessibilityIdentifier("insights-web")
     }
 
-    private func sample(_ colour: Color, _ words: String) -> some View {
+    private func sample(_ colour: Color, _ words: String, rises: Bool) -> some View {
         HStack(spacing: 7) {
-            Capsule().fill(colour).frame(width: 18, height: 3)
+            Canvas { context, size in
+                var path = Path()
+                path.move(to: CGPoint(x: 1.5, y: size.height / 2))
+                path.addLine(to: CGPoint(x: size.width - 1.5, y: size.height / 2))
+                context.stroke(path, with: .color(colour), style: Self.stroke(3, rises: rises))
+            }
+            .frame(width: 26, height: 6)
             Text(words).font(SR.Text.secondary(13)).foregroundStyle(SR.inkSecondary)
         }
+    }
+
+    /// Dashes, and long ones: the line is dotted to what has not happened yet.
+    private static func stroke(_ width: CGFloat, rises: Bool) -> StrokeStyle {
+        StrokeStyle(lineWidth: width, lineCap: .round, dash: rises ? [] : [6 + width, 4 + width])
     }
 
     private func drawn(in size: CGSize) -> some View {
@@ -239,7 +251,7 @@ struct InsightsWeb: View {
             path.addQuadCurve(to: b, control: WebLayout.bend(a, b, centre: centre))
             let (width, sure): (CGFloat, Double) = edge.strength == "strong" ? (3.5, 1) : edge.strength == "clear" ? (2.25, 0.8) : (1.25, 0.6)
             let shown = picked.map { $0 == edge.from || $0 == edge.to ? 1 : 0.1 } ?? sure
-            context.stroke(path, with: .color((edge.rises ? together : apart).opacity(shown)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+            context.stroke(path, with: .color((edge.rises ? together : apart).opacity(shown)), style: Self.stroke(width, rises: edge.rises))
         }
     }
 
@@ -252,7 +264,7 @@ struct InsightsWeb: View {
                 .opacity(lit ? 1 : 0.3)
                 // Nothing shows through one that has stood back.
                 .background(Circle().fill(behind).padding(-2))
-                .overlay { if picked == node.key { Circle().strokeBorder(SR.ink, lineWidth: 2).padding(-5) } }
+                .overlay { if picked == node.key { Circle().strokeBorder(SR.ink, lineWidth: 2).padding(-4) } }
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -267,13 +279,14 @@ struct InsightsWeb: View {
     private func name(_ node: MeasuresRead.Node, _ spot: WebLayout.Spot, _ room: CGSize, lit: Bool) -> some View {
         let two = room.height > 20
         return Text(two ? node.label.replacingOccurrences(of: " ", with: "\n") : node.label)
-            .font(SR.Text.label(12))
+            // One size at every text setting, because it has this much room
+            // and no more: the words under the web are the ones that grow, and
+            // say every name again. `SR.Text` would grow whatever it is told.
+            .font(.system(size: 12, weight: .bold, design: .rounded))
             .foregroundStyle(lit ? SR.ink : SR.inkMuted)
             .multilineTextAlignment(spot.side < 0 ? .trailing : spot.side > 0 ? .leading : .center)
             .lineLimit(two ? 2 : 1)
             .minimumScaleFactor(0.6)
-            // The words under the web are the ones that grow.
-            .dynamicTypeSize(...DynamicTypeSize.large)
             .frame(width: room.width, height: room.height, alignment: spot.side < 0 ? .trailing : spot.side > 0 ? .leading : .center)
             .contentShape(Rectangle())
             .onTapGesture { pick(node.key) }
@@ -432,7 +445,7 @@ struct TripwireStop: View {
         let to = InsightsWords.watches(tripwire.key)
         ReadTap(open: to.map { to in { router.push(to.route, on: .health) } }) {
             SRStopRow(stop: SRStop(mark: .symbol(symbol, hue), title: tripwire.signal, detail: detail, figure: word, figureColour: colour,
-                                   titleLines: 2, detailLines: 12, tint: hue.onPage))
+                                   titleLines: 2, detailLines: 12, long: true, tint: hue.onPage))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ReadWords.spoken(tripwire.signal, word, detail))
@@ -519,7 +532,7 @@ struct MoveStop: View {
         let detail = [move.buys, move.costs.isEmpty ? "" : "Costs: \(move.costs.lowercasedFirst)", whole ? leverage.map { "\($0.detail)." } ?? "" : ""]
             .filter { !$0.isEmpty }.joined(separator: " ")
         SRStopRow(stop: SRStop(mark: .number(move.rank, .flows), title: title, detail: detail, figure: leverage?.figure, titleLines: 3, detailLines: whole ? 20 : 4,
-                               tint: SR.Hue.flows.onPage))
+                               long: true, tint: SR.Hue.flows.onPage))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ReadWords.spoken("\(move.rank). \(title)", nil, [detail, leverage?.spoken].compactMap { $0 }.joined(separator: " ")))
     }

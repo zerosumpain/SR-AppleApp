@@ -129,12 +129,11 @@ struct ActivitiesScreen: View {
 
     private func year(_ read: TrainingRead) -> some View {
         let chart = YearChart(read.year)
-        let atRest = MeasureChart.Reading(figure: read.year.figure, when: "\(read.year.label) so far", note: read.year.against)
         return VStack(alignment: .leading, spacing: 0) {
             ReadTop(sentence: LineSentence(read.lead), identifier: "activities-sentence")
             if chart.now.count > 1 {
                 VStack(alignment: .leading, spacing: 0) {
-                    ReadReading(reading: touched.flatMap { chart.reading($0, read.year) } ?? atRest)
+                    ReadReading(reading: touched.flatMap { chart.reading($0, read.year) } ?? chart.atRest(read.year))
                         .padding(.bottom, 6)
                     YearChartView(chart: chart, year: read.year, colour: hue.onPage, ramp: [hue.onPage], touched: $touched)
                         .srLampHere()
@@ -167,7 +166,7 @@ struct ActivitiesScreen: View {
 
     private func long(_ read: TrainingRead) -> some View {
         // A month with one outing in it is still that month's total.
-        let months = ReadColumns.months(read.months, format: .km, fromZero: true, few: 0)
+        let months = ReadColumns.months(read.months, format: .km, fromZero: true, few: 0, told: ReadColumns.judgedWhole(read.months))
         return VStack(alignment: .leading, spacing: 0) {
             SRLineHeading(text: "The long view")
             ForEach(read.long.filter { $0.key != "months" }) { ReadStopRow(stop: $0, hue: hue, symbol: "figure.run") }
@@ -199,7 +198,7 @@ struct ActivitiesScreen: View {
         if !records.isEmpty {
             SRLineHeading(text: "Your bests")
             ForEach(records) { record in
-                SRStopRow(stop: SRStop(mark: .symbol("trophy.fill", hue), title: record.label, detail: record.date.map { OutingLine.day($0) ?? $0 },
+                SRStopRow(stop: SRStop(mark: .symbol("trophy.fill", hue), title: OutingLine.record(record.label), detail: record.date.map { OutingLine.day($0) ?? $0 },
                                        figure: record.display, titleLines: 2, tint: hue.onPage))
                     .accessibilityElement(children: .combine)
             }
@@ -214,7 +213,9 @@ struct ActivitiesScreen: View {
             if !read.ahead.isEmpty {
                 SRLineHeading(text: "What\u{2019}s ahead")
                 ForEach(read.ahead) { ReadStopRow(stop: $0, hue: hue, symbol: "figure.run", later: true) }
-                if let detail = read.year.ahead?.detail { ReadSays(text: detail, identifier: "read-record") }
+                if read.year.ahead != nil {
+                    ReadSays(text: "Each is your last ninety days carried on, and how far out that has been before.", identifier: "read-record")
+                }
             }
             ways
         }
@@ -371,19 +372,19 @@ struct OutingLogScreen: View {
     }
 
     private func sentence(_ newest: Month?) -> LineSentence {
-        guard let newest, newest.key != "earlier" else { return OutingLine.log(month: "", outings: 0, km: 0, whole: false, sport: sport) }
-        return OutingLine.log(month: String(ReadWords.month(newest.key).split(separator: " ").first ?? ""), outings: newest.rows.count, km: km(newest),
-                              whole: newest.whole, sport: sport)
+        guard let newest, newest.key != "earlier" else { return OutingLine.log(month: "", tally: .init(), whole: false, sport: sport) }
+        return OutingLine.log(month: String(ReadWords.month(newest.key).split(separator: " ").first ?? ""), tally: tally(newest), whole: newest.whole, sport: sport)
     }
 
-    private func km(_ month: Month) -> Double { month.rows.compactMap(\.distanceM).reduce(0, +) / 1000 }
+    /// Counted the way the Activities page counts it, or the two would give
+    /// one month two totals.
+    private func tally(_ month: Month) -> OutingLine.Tally {
+        OutingLine.tally(month.rows.map { (outing: $0.outing(day: $0.shortDay), caught: $0.origin == "companion") })
+    }
 
     /// "December 2026, 12 outings, 84.2 km"
     private func heading(_ month: Month) -> String {
         let name = month.key == "earlier" ? "Earlier" : ReadWords.month(month.key)
-        guard month.whole else { return name }
-        let far = km(month)
-        return [name, OutingLine.count(month.rows.count, "outing").lowercasedFirst, far > 0 ? ReadWords.figure(far, .km) : nil]
-            .compactMap { $0 }.joined(separator: ", ")
+        return month.whole ? OutingLine.heading(name, tally(month)) : name
     }
 }

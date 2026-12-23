@@ -248,6 +248,18 @@ final class HomeLineTests: XCTestCase {
         XCTAssertFalse(HomeLine.reportWaiting(now: at(13), zone: london, read: ""))
     }
 
+    // MARK: - Words
+
+    /// Drawn, a figure keeps its unit whatever the width of the page.
+    func testAFigureIsNotPartedFromItsUnit() {
+        XCTAssertEqual("1:07:30 at 28.6 km/h".heldTogether, "1:07:30 at 28.6\u{00A0}km\u{2060}/\u{2060}h")
+        XCTAssertEqual("41:10 at 5:33 /km. Then home".heldTogether, "41:10 at 5:33\u{00A0}\u{2060}/\u{2060}km. Then home")
+        XCTAssertEqual("1,278 km · 27.4 km/h, lately".heldTogether, "1,278\u{00A0}km · 27.4\u{00A0}km\u{2060}/\u{2060}h, lately")
+        XCTAssertEqual("10 m to the kilometre".heldTogether, "10\u{00A0}m to the kilometre")
+        // Only a unit, and only after a figure.
+        for plain in ["", "One long easy day", "I am 40 minutes away", "Go and/or stay by 9", "the 7 maids", "a km or so"] { XCTAssertEqual(plain.heldTogether, plain) }
+    }
+
     func testAges() {
         XCTAssertEqual([20, 720, 7_500, 90_000, 200_000].map { HomeLine.ago($0) },
                        ["Now", "12 min ago", "2 h ago", "1 day ago", "2 days ago"])

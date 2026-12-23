@@ -330,7 +330,7 @@ struct ActivityDetailBody: View {
         if !row.origin.isEmpty {
             SRLineHeading(text: "Where it came from")
             SRStopRow(stop: SRStop(mark: .symbol(ActivityOrigin.icon(row.origin), .settings), title: ActivityOrigin.label(row.origin),
-                                   detail: sentences.isEmpty ? nil : sentences.joined(separator: " "), detailLines: 12, tint: SR.Hue.settings.onPage))
+                                   detail: sentences.isEmpty ? nil : sentences.joined(separator: " "), detailLines: 12, long: true, tint: SR.Hue.settings.onPage))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("outing-source")
         }

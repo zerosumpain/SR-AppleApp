@@ -83,11 +83,47 @@ enum OutingLine {
         return LineSentence(runs: runs + [.init(".")])
     }
 
+    /// A month of them, added up.
+    struct Tally: Equatable {
+        var outings = 0
+        var km = 0.0
+        /// The furthest of them.
+        var furthest: Outing? = nil
+        /// What the phone caught by itself. It is in the list and in no total,
+        /// here as on the Activities page.
+        var caught = 0
+    }
+
+    static func tally(_ rows: [(outing: Outing, caught: Bool)]) -> Tally {
+        let kept = rows.filter { !$0.caught }.map(\.outing)
+        return Tally(outings: kept.count, km: kept.compactMap(\.metres).reduce(0, +) / 1000,
+                     furthest: kept.filter { ($0.metres ?? 0) > 0 }.max { ($0.metres ?? 0) < ($1.metres ?? 0) }, caught: rows.count - kept.count)
+    }
+
     /// Over the whole log: the month it opens on, once all of it is there.
-    static func log(month: String, outings: Int, km: Double, whole: Bool, sport: String? = nil) -> LineSentence {
-        guard whole, outings > 0 else { return LineSentence(runs: [.init("Every \(sport.map(noun) ?? "outing"), newest first.")]) }
-        let far = km > 0 ? ", \(ReadWords.figure(km, .km))" : ""
-        return LineSentence(runs: [.init(count(outings, sport.map(noun) ?? "outing").uppercasedFirst, .strong), .init(" in \(month)\(far).")])
+    static func log(month: String, tally: Tally, whole: Bool, sport: String? = nil) -> LineSentence {
+        guard whole, tally.outings > 0 else { return LineSentence(runs: [.init("Every \(sport.map(noun) ?? "outing"), newest first.")]) }
+        let far = tally.km > 0 ? ", \(ReadWords.figure(tally.km, .km))" : ""
+        var runs: [LineSentence.Run] = [.init(count(tally.outings, sport.map(noun) ?? "outing").uppercasedFirst, .strong), .init(" in \(month)\(far).")]
+        if tally.outings > 1, let furthest = tally.furthest, let distance = distance(furthest) {
+            runs += [.init(" The furthest was \(sport == nil ? "\(article(noun(furthest.sport)).lowercased())\(noun(furthest.sport)) of " : "")"), .init(distance, .strong), .init(".")]
+        }
+        return LineSentence(runs: runs)
+    }
+
+    /// "December 2026, 12 outings, 84.2 km, and 3 the phone caught by itself"
+    static func heading(_ month: String, _ tally: Tally) -> String {
+        let caught = tally.caught == 0 ? nil : "\(HomeBriefing.grouped(tally.caught)) the phone caught by itself"
+        guard tally.outings > 0 else { return [month, caught].compactMap { $0 }.joined(separator: ", ") }
+        return [month, count(tally.outings, "outing").lowercasedFirst, tally.km > 0 ? ReadWords.figure(tally.km, .km) : nil, caught.map { "and \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// "Longest run", from the site's "Longest Run". "5K" keeps its K.
+    static func record(_ label: String) -> String {
+        label.split(separator: " ").enumerated().map { index, word in
+            index > 0 && word.dropFirst().allSatisfy(\.isLowercase) && word.count > 1 ? word.lowercased() : String(word)
+        }.joined(separator: " ")
     }
 
     /// "Nine runs", "12 runs".
