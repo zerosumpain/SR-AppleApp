@@ -91,6 +91,14 @@ struct ApprovalArrival: Equatable {
         at = now
     }
 
+    /// The notification itself was tapped, not a button on it: its card goes
+    /// up first, and nothing is answered for anybody.
+    mutating func tapped(_ card: String, now: Date = Date()) {
+        link = nil
+        self.card = card
+        at = now
+    }
+
     /// The card to put up before any other the turn is waiting on. Left as it
     /// is: it only says which comes first.
     func pressed(now: Date = Date()) -> String? {

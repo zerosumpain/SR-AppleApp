@@ -97,6 +97,16 @@ final class ApprovalTests: XCTestCase {
         XCTAssertNil(arrival.pressed(now: now.addingTimeInterval(ApprovalArrival.goodFor + 1)))
     }
 
+    func testATapPutsItsCardFirstAndApprovesNothing() throws {
+        let now = Date()
+        var arrival = ApprovalArrival()
+        arrival.arrived(try XCTUnwrap(ApproveLink(userInfo: pressed)), now: now)
+        arrival.tapped("c2", now: now)
+        XCTAssertEqual(arrival.pressed(now: now), "c2")
+        XCTAssertFalse(arrival.take("c2", now: now))
+        XCTAssertFalse(arrival.take("c1", now: now), "he has gone to look at another one")
+    }
+
     func testOnlyAConfirmationIsApprovedThisWay() {
         for (key, value) in [("gate", "plan"), ("jobId", ""), ("confirmId", "")] {
             var info = pressed

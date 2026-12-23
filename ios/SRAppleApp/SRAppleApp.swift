@@ -487,6 +487,7 @@ import Combine
         // phone that hides notification details.
         if category == "chat", let id = ChatLink.conversationId(userInfo: response.notification.request.content.userInfo) {
             Self.pending.chatThread = id
+            Self.pending.chatCard = ChatLink.card(userInfo: response.notification.request.content.userInfo)
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
@@ -527,6 +528,8 @@ import Combine
     var capture: CaptureLink?
     /// A jkai thread, from a tapped chat push.
     var chatThread: String?
+    /// The question that push was about.
+    var chatCard: String?
     /// Approve, pressed on a chat push.
     var approve: ApproveLink?
     /// What is waiting on the owner, from a tapped "Autopilot needs you".
@@ -590,6 +593,7 @@ import Combine
         }
         if let key {
             router.keyTapped = key
+            router.approvals.tapped(key.requestId)
             // A turn with no thread has its card on the list of what is waiting.
             if let thread = key.conversationId { router.openThread(thread) } else {
                 router.openWaiting(.turn(key.jobId, "secret:\(key.requestId)"), fresh: true)
@@ -598,8 +602,10 @@ import Combine
             tab = nil
         }
         if let chatThread {
+            if let chatCard { router.approvals.tapped(chatCard) }
             router.openThread(chatThread)
             self.chatThread = nil
+            chatCard = nil
             tab = nil
         }
         if let driveLink {

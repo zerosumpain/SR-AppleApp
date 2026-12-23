@@ -41,6 +41,14 @@ final class ChatLinkTests: XCTestCase {
         XCTAssertNil(ChatLink.conversationId(userInfo: [:]))
     }
 
+    func testATappedPushNamesItsQuestion() {
+        for key in ["confirmId", "planId", "clarifyId"] {
+            XCTAssertEqual(ChatLink.card(userInfo: ["category": "chat", "conversationId": "c1", key: "q1"]), "q1", key)
+        }
+        XCTAssertNil(ChatLink.card(userInfo: ["category": "chat", "conversationId": "c1"]), "a turn that stopped asks nothing")
+        XCTAssertNil(ChatLink.card(userInfo: ["confirmId": ""]))
+    }
+
     // MARK: - Handoff and the web
 
     func testTheWebPathOpensTheThreadOnTheDesk() {
