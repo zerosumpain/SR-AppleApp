@@ -280,6 +280,13 @@ struct GateAnswer: Equatable {
         return "api/workflows/orchestrator/chat?jobId=\(job)"
     }
 
+    /// The card it answers.
+    var card: String {
+        switch kind {
+        case .confirm(let id, _), .plan(let id, _), .clarify(let id, _, _): return id
+        }
+    }
+
     /// The `_ack` the server's waiter is keyed on.
     var body: [String: Any] {
         switch kind {
@@ -307,6 +314,7 @@ struct GateAnswer: Equatable {
         do {
             let data = try JSONSerialization.data(withJSONObject: body)
             let _: EmptyReply = try await SiteClient.shared.send(path, method: "PATCH", body: data, asSelf: true)
+            AnsweredCards.note(card)
             return .sent
         } catch SiteError.status(let code, _) where code == 404 {
             return .gone

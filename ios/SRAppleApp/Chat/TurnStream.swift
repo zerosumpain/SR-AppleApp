@@ -404,35 +404,34 @@ struct TurnStreamResume: Equatable {
     ]
 }
 
-/// Gates replayed into a REJOINED turn.
+/// Questions that may be old ones.
 ///
-/// A turn picked up again after a relaunch is streamed from the start, into a
-/// fresh bubble. If it stopped at a plan or a question and was answered at the
-/// desk, the replay carries that gate AND everything after it — and acting on
-/// the gate the moment it arrives would park the turn on a card nobody needs.
-/// So in a rejoin a gate is HELD; anything that shows the turn moved on drops
-/// it; a gate still held once the replay has gone quiet is the real one.
-struct GateHold: Equatable {
+/// A phone that was away catches up from the stream: the whole turn after a
+/// relaunch, or what it missed from another tab or a pocket. If the turn
+/// stopped at a plan or a question and was answered at the desk, that carries
+/// the gate AND everything after it — and acting on the gate the moment it
+/// arrives would park the turn on a card nobody needs. So a gate is HELD;
+/// anything that shows the turn moved on drops it; the ones still held once
+/// the stream has gone quiet are the real ones.
+///
+/// Ones, because a turn's tools run side by side: it can stop at three
+/// approvals at once, with another tool's results still arriving behind them.
+enum GateHold {
     static let gates: Set<String> = ["plan", "confirm", "clarify", "secret_request", "approval"]
-    /// How long the replay must be quiet before a held gate is believed.
+    /// How long a whole turn's replay must be quiet before a held gate is
+    /// believed.
     static let settle: TimeInterval = 1.2
+    /// The same, for a turn the phone was following: too short to notice on a
+    /// question asked just now, and longer than an answer takes to follow the
+    /// question it is for when both are old.
+    static let pause: TimeInterval = 0.3
 
-    private(set) var held: String?
-
-    /// Note a frame. Returns true when the frame is a gate and is now held.
-    mutating func note(_ type: String) -> Bool {
-        if Self.gates.contains(type) {
-            held = type
-            return true
-        }
-        // A heartbeat ticks while a gate waits; it is not progress.
-        if type != "heartbeat" && type != "connected" { held = nil }
-        return false
-    }
-
-    mutating func release() -> String? {
-        defer { held = nil }
-        return held
+    /// The questions met and not seen answered, oldest first, after one more
+    /// frame. PURE.
+    static func waiting(_ held: [ActiveTurnProbe.OpenGate], after frame: [String: Any], question: ActiveTurnProbe.OpenGate? = nil) -> [ActiveTurnProbe.OpenGate] {
+        guard let question else { return held.filter { !isPast(frame, card: $0.card) } }
+        // Said twice for one card, it is one question.
+        return held.filter { $0.card == nil || $0.card != question.card } + [question]
     }
 
     /// jkai writing again: every tool it asked for has come back, so whatever
@@ -596,6 +595,11 @@ struct ActiveTurnProbe: Equatable {
         let id: String
         /// The gate's original stream frame, as JSON bytes, with its `type`.
         let payload: Data
+        /// Its place in the stream. Nil from an older server.
+        var seq: Int? = nil
+
+        /// Which card it puts up, as its answer names it.
+        var card: String? { GateHold.card(frame) }
 
         /// The frame as the stream would have sent it. A payload missing its
         /// `type` gets the gate's kind, so it lands on the right card.
@@ -611,8 +615,14 @@ struct ActiveTurnProbe: Equatable {
     let jobId: String?
     /// The latest turn on the thread, finished or not. Nil on an older server.
     let turn: Turn?
-    /// Nil for a member, and on an older server.
+    /// The latest question the turn is stopped at. Nil for a member, and on
+    /// an older server.
     let openGate: OpenGate?
+    /// Every one of them, oldest first: a turn's tools run side by side, so
+    /// "add these three to my calendar" stops at three.
+    var openGates: [OpenGate] = []
+    /// Whether `openGates` is all of them. An older server names the latest.
+    var listsAll = false
     let features: JkaiFeatures
 
     static func read(_ data: Data) -> ActiveTurnProbe? {
@@ -631,15 +641,18 @@ struct ActiveTurnProbe: Equatable {
                 held: t["held"] as? Bool
             )
         }
-        var gate: OpenGate?
-        if let g = json["openGate"] as? [String: Any], let kind = g["kind"] as? String,
-           GateHold.gates.contains(kind) {
-            let payload = (g["payload"] as? [String: Any]).flatMap {
-                JSONSerialization.isValidJSONObject($0) ? try? JSONSerialization.data(withJSONObject: $0) : nil
-            } ?? Data("{}".utf8)
-            gate = OpenGate(kind: kind, id: g["id"] as? String ?? "", payload: payload)
-        }
-        return ActiveTurnProbe(jobId: jobId, turn: turn, openGate: gate, features: JkaiFeatures(json["features"]))
+        let latest = (json["openGate"] as? [String: Any]).flatMap(Self.gate)
+        let all = (json["openGates"] as? [[String: Any]])?.compactMap(Self.gate)
+        return ActiveTurnProbe(jobId: jobId, turn: turn, openGate: latest, openGates: all ?? [latest].compactMap { $0 },
+                               listsAll: all != nil, features: JkaiFeatures(json["features"]))
+    }
+
+    private static func gate(_ g: [String: Any]) -> OpenGate? {
+        guard let kind = g["kind"] as? String, GateHold.gates.contains(kind) else { return nil }
+        let payload = (g["payload"] as? [String: Any]).flatMap {
+            JSONSerialization.isValidJSONObject($0) ? try? JSONSerialization.data(withJSONObject: $0) : nil
+        } ?? Data("{}".utf8)
+        return OpenGate(kind: kind, id: g["id"] as? String ?? "", payload: payload, seq: (g["seq"] as? NSNumber)?.intValue)
     }
 
     /// The job to attach to, if one is running. An older server's bare
@@ -767,26 +780,36 @@ enum TurnRejoin: Equatable {
         return .nothing
     }
 
-    /// What is left to do when the server was no longer waiting for an answer.
-    enum Moot: Equatable {
-        /// The turn is still running: follow it on from where the phone stopped.
-        case carryOn
-        /// It is waiting on something else: put that up instead.
-        case ask
-        /// It is over, or nobody can say: read what the thread saved.
-        case over
+    // MARK: A turn stopped at several questions
+
+    /// Which of them goes first: the one whose notification was pressed, then
+    /// the oldest that this phone can answer. One only the desk can answer
+    /// never stands in front of those. PURE.
+    static func first(_ open: [ActiveTurnProbe.OpenGate], pressed: String?) -> ActiveTurnProbe.OpenGate? {
+        let mine = open.filter { $0.card != nil }
+        return mine.first { $0.card == pressed } ?? mine.first ?? open.first
     }
 
-    /// Two approvals in one turn, the second answered from the lock screen and
-    /// then again here: the server turns the second yes down, and the turn is
-    /// running all the same. `card` is the one turned down, which the server
-    /// may list a moment longer. PURE.
-    static func afterMoot(_ probe: ActiveTurnProbe?, jobId: String, card: String?) -> Moot {
-        guard let probe, probe.liveJob == jobId else { return .over }
-        if let gate = probe.openGate, let asks = GateHold.card(gate.frame), asks != card,
-           probe.turn?.jobId == jobId, probe.turn?.resumePoint != nil {
-            return .ask
+    /// The questions still to be asked that the stream has gone by, and will
+    /// not say again. `behind` is what the phone knows of; the server's list,
+    /// if it gave one, also knows what has been answered elsewhere. One asked
+    /// since is left to the stream, which brings what jkai wrote before it as
+    /// well. PURE.
+    static func unasked(_ behind: [ActiveTurnProbe.OpenGate], _ probe: ActiveTurnProbe?, jobId: String, place: Int?,
+                        answered: (String) -> Bool) -> [ActiveTurnProbe.OpenGate] {
+        var open = behind
+        if let probe {
+            // Over, or not this answer's to say.
+            guard probe.liveJob == jobId else { return [] }
+            if probe.listsAll { open = probe.openGates.filter { ($0.seq ?? .max) <= (place ?? -1) } }
         }
-        return .carryOn
+        return open.filter { gate in !(gate.card.map(answered) ?? false) }
+    }
+
+    /// Whether the card on screen has been answered somewhere: this turn is
+    /// still running, and the server's list of what it waits on is without
+    /// it. An older server cannot say. PURE.
+    static func isStale(_ card: String, _ probe: ActiveTurnProbe, jobId: String) -> Bool {
+        probe.liveJob == jobId && probe.listsAll && !probe.openGates.contains { $0.card == card }
     }
 }

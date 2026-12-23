@@ -31,6 +31,12 @@ struct ChatLink: Equatable {
         return conversationId(link: raw)
     }
 
+    /// The question it is about, as that question's answer names it: a turn
+    /// can be stopped at several, and the one that was tapped goes first.
+    static func card(userInfo: [AnyHashable: Any]) -> String? {
+        ["confirmId", "planId", "clarifyId"].compactMap { userInfo[$0] as? String }.first { !$0.isEmpty }
+    }
+
     /// `sr://chat/<id>`, `/jkai?c=<id>` or `https://<site>/jkai?c=<id>`.
     static func conversationId(link raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)

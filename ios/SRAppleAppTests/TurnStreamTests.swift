@@ -230,21 +230,35 @@ final class TurnStreamTests: XCTestCase {
 
     // MARK: - A rejoined turn's gates
 
-    func testAGateAnsweredBeforeTheRejoinIsDropped() {
-        var hold = GateHold()
-        XCTAssertTrue(hold.note("plan"))
-        XCTAssertFalse(hold.note("heartbeat"))
-        XCTAssertEqual(hold.held, "plan", "a heartbeat ticks while a gate waits")
-        XCTAssertFalse(hold.note("tool_start"))
-        XCTAssertNil(hold.held, "the turn moved on: the plan was answered")
-        XCTAssertNil(hold.release())
+    /// A question, as the stream or the server's list has it.
+    private func question(_ type: String, _ key: String, _ id: String, at seq: Int? = nil) -> ActiveTurnProbe.OpenGate {
+        ActiveTurnProbe.OpenGate(kind: type, id: "", payload: Data(#"{"type":"\#(type)","\#(key)":"\#(id)"}"#.utf8), seq: seq)
     }
 
-    func testAGateStillOpenAtTheEndOfTheReplayIsTheRealOne() {
-        var hold = GateHold()
-        for type in ["connected", "status", "token", "clarify", "heartbeat"] { _ = hold.note(type) }
-        XCTAssertEqual(hold.release(), "clarify")
-        XCTAssertNil(hold.held)
+    private func confirm(_ id: String, at seq: Int? = nil) -> ActiveTurnProbe.OpenGate { question("confirm", "confirmId", id, at: seq) }
+
+    func testAGateAnsweredBeforeTheRejoinIsDropped() {
+        let plan = question("plan", "planId", "p")
+        var held = GateHold.waiting([], after: plan.frame, question: plan)
+        XCTAssertEqual(held, [plan])
+        // Another tool, still at work behind it, has answered nothing.
+        for type in ["heartbeat", "status", "tool_start", "tool_result", "panel"] {
+            held = GateHold.waiting(held, after: ["type": type])
+            XCTAssertEqual(held, [plan], type)
+        }
+        XCTAssertEqual(GateHold.waiting(held, after: ["type": "plan_ack", "planId": "p"]), [])
+        XCTAssertEqual(GateHold.waiting(held, after: ["type": "token", "delta": "Right"]), [], "jkai is writing again")
+    }
+
+    func testEveryGateStillOpenAtTheEndOfTheReplayIsKept() {
+        var held: [ActiveTurnProbe.OpenGate] = []
+        for one in [confirm("a", at: 1), confirm("b", at: 2), confirm("c", at: 3)] {
+            held = GateHold.waiting(held, after: one.frame, question: one)
+        }
+        held = GateHold.waiting(held, after: ["type": "confirm_ack", "confirmId": "b", "decision": "approved"])
+        XCTAssertEqual(held.map(\.card), ["a", "c"], "oldest first, without the one that was answered")
+        let again = confirm("a", at: 9)
+        XCTAssertEqual(GateHold.waiting(held, after: again.frame, question: again).map(\.seq), [3, 9], "said twice, it is one question")
     }
 
     /// Two tools at once: one asks, and the other goes on working beside it.
@@ -427,23 +441,61 @@ final class TurnStreamTests: XCTestCase {
         XCTAssertEqual(TurnRejoin.decide(other, local: .init(hint: "mine")), .attach(jobId: "theirs", gate: nil, partialText: ""))
     }
 
-    /// Approved from the lock screen, then again on the card: the server turns
-    /// the second one down, and the turn is still there to follow.
-    func testAnAnswerNobodyWasWaitingForKeepsTheTurn() throws {
-        let running = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"running","partialText":"","lastSeq":8}}"#))
-        XCTAssertEqual(TurnRejoin.afterMoot(running, jobId: "j", card: "b"), .carryOn)
-        // Something else is still being asked: that, and not the one just refused.
-        let other = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"gated","partialText":"","lastSeq":8},"openGate":{"kind":"confirm","id":"confirm:a","payload":{"type":"confirm","confirmId":"a"}}}"#))
-        XCTAssertEqual(TurnRejoin.afterMoot(other, jobId: "j", card: "b"), .ask)
-        XCTAssertEqual(TurnRejoin.afterMoot(other, jobId: "j", card: "a"), .carryOn, "the same card again would be refused again")
-        // Without a place in the stream to pick up from, from the phone's own.
-        let nowhere = try XCTUnwrap(probe(#"{"jobId":"j","openGate":{"kind":"confirm","id":"confirm:a","payload":{"confirmId":"a"}}}"#))
-        XCTAssertEqual(TurnRejoin.afterMoot(nowhere, jobId: "j", card: "b"), .carryOn)
-        // Over, another turn, or nobody to ask: what the thread saved.
-        let done = try XCTUnwrap(probe(#"{"jobId":"j","turn":{"jobId":"j","status":"done","partialText":"","lastSeq":9}}"#))
-        XCTAssertEqual(TurnRejoin.afterMoot(done, jobId: "j", card: "b"), .over)
-        XCTAssertEqual(TurnRejoin.afterMoot(running, jobId: "k", card: "b"), .over)
-        XCTAssertEqual(TurnRejoin.afterMoot(nil, jobId: "j", card: "b"), .over)
+    // MARK: - A turn stopped at several questions
+
+    /// Three calendar entries in one turn: three approvals open at once.
+    private let three = #"{"jobId":"j","turn":{"jobId":"j","status":"gated","partialText":"","lastSeq":6},"openGate":{"kind":"confirm","id":"confirm:c","payload":{"type":"confirm","confirmId":"c"}},"openGates":[{"kind":"confirm","id":"confirm:a","seq":2,"payload":{"type":"confirm","confirmId":"a"}},{"kind":"confirm","id":"confirm:b","seq":3,"payload":{"confirmId":"b"}},{"kind":"teleport","id":"x","seq":4,"payload":{}},{"kind":"confirm","id":"confirm:c","seq":5,"payload":{"type":"confirm","confirmId":"c"}}]}"#
+
+    func testEveryOpenQuestionIsRead() throws {
+        let p = try XCTUnwrap(probe(three))
+        XCTAssertTrue(p.listsAll)
+        XCTAssertEqual(p.openGates.map(\.card), ["a", "b", "c"], "and not one of a kind this build has not met")
+        XCTAssertEqual(p.openGates.map(\.seq), [2, 3, 5])
+        XCTAssertEqual(p.openGate?.card, "c")
+        // An older site names the latest, and a member is told of none.
+        let older = try XCTUnwrap(probe(#"{"jobId":"j","openGate":{"kind":"confirm","id":"confirm:c","payload":{"confirmId":"c"}}}"#))
+        XCTAssertFalse(older.listsAll)
+        XCTAssertEqual(older.openGates.map(\.card), ["c"])
+        let member = try XCTUnwrap(probe(#"{"jobId":"j","openGate":null}"#))
+        XCTAssertFalse(member.listsAll)
+        XCTAssertEqual(member.openGates, [])
+    }
+
+    func testThePressedQuestionGoesFirstAndThenTheOldest() {
+        let desk = question("approval", "sessionKey", "s"), a = confirm("a"), b = confirm("b")
+        XCTAssertEqual(TurnRejoin.first([a, b], pressed: nil), a)
+        XCTAssertEqual(TurnRejoin.first([a, b], pressed: "b"), b)
+        XCTAssertEqual(TurnRejoin.first([a, b], pressed: "long gone"), a)
+        XCTAssertEqual(TurnRejoin.first([desk, a], pressed: nil), a, "one for the desk does not hide one for the phone")
+        XCTAssertEqual(TurnRejoin.first([desk], pressed: nil), desk)
+        XCTAssertNil(TurnRejoin.first([], pressed: "a"))
+    }
+
+    func testWhatIsStillToBeAsked() throws {
+        let p = try XCTUnwrap(probe(three)), behind = [confirm("a"), confirm("z")]
+        func unasked(_ probe: ActiveTurnProbe?, job: String = "j", place: Int? = 3, answered: Set<String> = []) -> [String?] {
+            TurnRejoin.unasked(behind, probe, jobId: job, place: place, answered: { answered.contains($0) }).map(\.card)
+        }
+        // The server knows what has been answered elsewhere, and what is new
+        // is left to the stream.
+        XCTAssertEqual(unasked(p), ["a", "b"])
+        XCTAssertEqual(unasked(p, answered: ["a"]), ["b"])
+        XCTAssertEqual(unasked(p, place: nil), [])
+        // Nobody to ask, or a site that does not say: what the phone met itself.
+        XCTAssertEqual(unasked(nil), ["a", "z"])
+        XCTAssertEqual(unasked(nil, answered: ["z"]), ["a"])
+        XCTAssertEqual(unasked(try XCTUnwrap(probe(#"{"jobId":"j","openGate":null}"#))), ["a", "z"])
+        // The turn is over, or it is another one.
+        XCTAssertEqual(unasked(p, job: "k"), [])
+        XCTAssertEqual(unasked(try XCTUnwrap(probe(#"{"jobId":null}"#))), [])
+    }
+
+    func testACardAnsweredSomewhereElseIsStale() throws {
+        let p = try XCTUnwrap(probe(three))
+        XCTAssertFalse(TurnRejoin.isStale("a", p, jobId: "j"))
+        XCTAssertTrue(TurnRejoin.isStale("z", p, jobId: "j"))
+        XCTAssertFalse(TurnRejoin.isStale("z", p, jobId: "k"), "another turn's list says nothing about this card")
+        XCTAssertFalse(TurnRejoin.isStale("z", try XCTUnwrap(probe(#"{"jobId":"j","openGate":null}"#)), jobId: "j"), "and nor does no list")
     }
 
     func testAQuestionNamesItsCard() {

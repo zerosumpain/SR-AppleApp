@@ -419,22 +419,24 @@ final class ChatStore: ObservableObject {
     private func start(_ request: TurnRequest, attachments: [ChatAttachment],
                        pendingSince: Date? = nil, freshRetries: Int = 0) async {
         let attemptedAt = Date()
+        // Whatever turn was waiting here is over once this is taken. Coming
+        // back to the app while it is still on its way must not pick up that
+        // one again.
+        letGo()
+        jobId = nil
+        behind = []
+        dropHeld()
         sending = true
-        blocked = nil
-        plan = nil
-        clarify = nil
-        approval = nil
-        keyAsk = nil
+        clearCards()
+        moves += 1
         failedSend = nil
         message = nil
         activity = TurnActivity()
 
         var userBubble = ChatMessage.pending(id: "local-user-\(UUID().uuidString)", role: "user", content: request.message)
         userBubble.attachments = attachments
-        let assistantId = "local-assistant-\(UUID().uuidString)"
         messages.append(userBubble)
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: nil)
         livePage = nil
 
         let body: Data
@@ -551,12 +553,20 @@ final class ChatStore: ObservableObject {
     private let activeTurns = ActiveTurns()
     /// Where the stream got to, and how often in a row it has had to reconnect.
     private var streamResume = TurnStreamResume()
+    /// Which turn said what is in a bubble made here. The site's own rows take
+    /// their place when the thread is read again.
+    private var turnOf: [String: String] = [:]
     /// This turn was picked up again after a relaunch and is being replayed
     /// from its start. See `GateHold`.
     private var rejoining = false
-    private var gateHold = GateHold()
-    private var heldGate: SiteClient.StreamFrame?
+    /// Questions off the stream which are not up yet: their answers may be
+    /// right behind them. See `GateHold`.
+    private var heldGates: [ActiveTurnProbe.OpenGate] = []
     private var gateTimer: Task<Void, Never>?
+    /// Goes up whenever the turn moves on here: a card up or gone, a turn
+    /// begun, joined or over. What the server says to something asked before
+    /// that is about the turn as it was.
+    private var moves = 0
     /// The live turn's desk page, as reduced from its `panel` frames —
     /// including blocks the phone does not draw. The bubble carries the
     /// shown version (`PanelReducer.shown`).
@@ -567,6 +577,10 @@ final class ChatStore: ObservableObject {
         jobId = job
         streamResume = TurnStreamResume()
         rejoining = false
+        behind = []
+        dropHeld()
+        moves += 1
+        if let bubble = liveBubbleId { turnOf[bubble] = job }
         if !SRDemo.isOn { activeTurns.record(job, for: conversationId) }
         listen(to: job)
     }
@@ -585,6 +599,13 @@ final class ChatStore: ObservableObject {
     /// A gate card is up and its stream is still held open, because the phone
     /// is beating presence (see the gates in `handle`).
     private var gateOnStream = false
+    /// The card whose notification was pressed: put up before any other the
+    /// turn is waiting on.
+    var pressed: String?
+    /// Questions the turn is also stopped at, which the phone's place in the
+    /// stream is past: nothing will say them again, so each is put up from
+    /// here once the one before it is answered. Oldest first.
+    private var behind: [ActiveTurnProbe.OpenGate] = []
 
     /// Ask the server whether this thread has a turn running, and join it.
     ///
@@ -594,7 +615,14 @@ final class ChatStore: ObservableObject {
     func rejoin() async {
         // Not in a demo: its jobs live in memory and are gone with the app.
         guard !SRDemo.isOn, !sending, streamTask == nil else { return }
-        guard let probe = await probeActive() else {
+        let up = cardId, at = moves
+        let answer = await probeActive()
+        if let answer {
+            JkaiLive.shared.note(answer.features)
+            if presenceTask != nil && lastBeat == nil { Task { await beat() } }
+        }
+        guard moves == at else { return }
+        guard let probe = answer else {
             // Following a turn elsewhere: a missed ask is asked again.
             if elsewhere != nil {
                 pollElsewhere()
@@ -604,9 +632,14 @@ final class ChatStore: ObservableObject {
             rejoinIfRunning()
             return
         }
-        JkaiLive.shared.note(probe.features)
         JkaiLive.shared.setRunning(conversationId, probe.isRunning)
-        if presenceTask != nil && lastBeat == nil { Task { await beat() } }
+        // The card that is up has been answered: from the lock screen, from
+        // the list of what is waiting, or at the desk.
+        if let up, let job = jobId, !answering, stillUp(job, up),
+           answered(up) || TurnRejoin.isStale(up, probe, jobId: job), probe.liveJob == job {
+            goOn(job, probe)
+            return
+        }
         let local = TurnRejoin.Local(
             busy: sending || streamTask != nil,
             jobId: jobId,
@@ -630,17 +663,14 @@ final class ChatStore: ObservableObject {
                 listen(to: job)
             }
         case .attach(let job, _, let partial):
-            attach(job, gate: probe.openGate, turn: probe.turn, partialText: partial)
+            attach(job, open: probe.openGates.filter { !answered($0.card) }, turn: probe.turn, partialText: partial)
         case .carryOn(let job):
             continueTurn(job)
         case .reload:
             // Nothing is running: what the turn saved is in the thread — an
             // interrupted turn's partial reply included, as a row of its own.
-            plan = nil
-            clarify = nil
-            approval = nil
-            keyAsk = nil
-            blocked = nil
+            clearCards()
+            moves += 1
             if let job = jobId ?? local.hint { activeTurns.clear(conversationId, jobId: job) }
             jobId = nil
             await load()
@@ -683,30 +713,30 @@ final class ChatStore: ObservableObject {
 
     /// Join a turn the server says is running.
     ///
-    /// With a gate open and the server's place in the stream known, the card
+    /// With a gate open and the server's place in the stream known, its card
     /// goes up at once over what the turn had said so far, and the stream
     /// (held only with presence) picks up after the gate. Otherwise a fresh
     /// bubble and a full replay from the first frame — safe, because the
     /// bubble is new — with any gate in it held until the replay settles
     /// (`GateHold`).
-    private func attach(_ job: String, gate: ActiveTurnProbe.OpenGate?, turn: ActiveTurnProbe.Turn?, partialText: String) {
-        plan = nil
-        clarify = nil
-        approval = nil
-        keyAsk = nil
-        blocked = nil
+    private func attach(_ job: String, open: [ActiveTurnProbe.OpenGate], turn: ActiveTurnProbe.Turn?, partialText: String) {
+        clearCards()
+        moves += 1
         message = nil
         failedSend = nil
         jobId = job
         livePage = nil
         gateOnStream = false
-        gateTimer?.cancel(); gateTimer = nil
-        heldGate = nil
+        behind = []
+        dropHeld()
+        // The server has all the turn has said, so what is here of it goes:
+        // joined for a second time, it would be said twice.
+        messages.removeAll { turnOf[$0.id] == job }
 
-        if let gate, let seq = turn?.resumePoint, turn?.jobId == job {
-            if !partialText.isEmpty {
-                messages.append(ChatMessage.pending(id: "local-assistant-\(UUID().uuidString)", role: "assistant", content: partialText))
-            }
+        if let gate = TurnRejoin.first(open, pressed: pressed), let seq = turn?.resumePoint, turn?.jobId == job {
+            // The stream is picked up after all of them.
+            behind = open.filter { $0 != gate }
+            if !partialText.isEmpty { addBubble(for: job, saying: partialText) }
             showGate(gate.frame)
             sending = false
             activity = TurnActivity()
@@ -724,13 +754,10 @@ final class ChatStore: ObservableObject {
         sending = true
         activity = TurnActivity()
         activity.status = "Picking the turn up…"
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: job)
         attachedPartial = partialText.isEmpty ? nil : partialText
         streamResume = TurnStreamResume()
         rejoining = true
-        gateHold = GateHold()
         streamTick &+= 1
         listen(to: job)
     }
@@ -743,12 +770,9 @@ final class ChatStore: ObservableObject {
         if jobId == job {
             stop()
             gateOnStream = false
-            plan = nil
-            clarify = nil
-            approval = nil
-            keyAsk = nil
-            blocked = nil
+            clearCards()
             jobId = nil
+            moves += 1
         }
         activeTurns.clear(conversationId, jobId: job)
         await load()
@@ -868,14 +892,14 @@ final class ChatStore: ObservableObject {
         sending = true
         activity = TurnActivity()
         activity.status = "Picking the turn back up…"
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: entry.jobId)
         livePage = nil
         jobId = entry.jobId
         streamResume = TurnStreamResume()
+        behind = []
+        dropHeld()
+        moves += 1
         rejoining = true
-        gateHold = GateHold()
         streamTick &+= 1
         listen(to: entry.jobId)
     }
@@ -909,7 +933,7 @@ final class ChatStore: ObservableObject {
             case .failed(let failure):
                 switch streamResume.next(after: failure) {
                 case .reconnect(let wait):
-                    if !gateOnStream {
+                    if !gateOnStream, heldGates.isEmpty {
                         activity.status = "Reconnecting…"
                         streamTick &+= 1
                     }
@@ -982,12 +1006,23 @@ final class ChatStore: ObservableObject {
         guard let type = frame.json["type"] as? String else { return .more }
         if TurnStreamResume.isJobGone(type: type, message: frame.json["message"] as? String) { return .gone }
 
+        // Answered from this phone already, and said again because the stream
+        // was picked up from before the answer.
+        if GateHold.gates.contains(type), answered(GateHold.card(frame.json)) { return .more }
+
         // A gate held open on the stream, answered somewhere else (the desk,
         // another phone): the turn is moving again, so the card goes and a
         // fresh bubble takes what follows.
         if gateOnStream {
+            behind = GateHold.waiting(behind, after: frame.json)
             if GateHold.isPast(frame.json, card: cardId) {
                 gateOnStream = false
+                if !behind.isEmpty, let job = jobId {
+                    // There is another behind it: let go, and put that up.
+                    let card = cardId
+                    Task { await taken(job, card) }
+                    return .parked
+                }
                 openBubbleAfterGate()
             } else if GateHold.gates.contains(type) {
                 // A second question while the first is still up. One at a
@@ -1001,18 +1036,17 @@ final class ChatStore: ObservableObject {
             }
         }
 
-        // A rejoined turn's replay: a gate waits until the replay shows
+        // A question waits a moment before it goes up, for the stream to show
         // whether the turn moved on past it.
-        if rejoining {
-            if gateHold.note(type) {
-                heldGate = frame
-                holdGate()
-                return .more
-            }
-            if gateHold.held == nil, heldGate != nil {
-                heldGate = nil
-                gateTimer?.cancel(); gateTimer = nil
-            }
+        if GateHold.gates.contains(type) {
+            let question = ActiveTurnProbe.OpenGate(kind: type, id: "", payload: frame.data, seq: frame.id)
+            heldGates = GateHold.waiting(heldGates, after: frame.json, question: question)
+            holdGate()
+            return .more
+        }
+        if !heldGates.isEmpty {
+            heldGates = GateHold.waiting(heldGates, after: frame.json)
+            if heldGates.isEmpty { dropHeld() }
         }
 
         switch type {
@@ -1062,38 +1096,6 @@ final class ChatStore: ObservableObject {
             livePage = PanelReducer.apply(livePage, op)
             setLivePanel(PanelReducer.shown(livePage))
 
-        // A gate: a card the phone can answer (plan, question) or one that
-        // names what the desk must answer. Naming them stops a turn hanging
-        // silently with a spinner that never resolves.
-        //
-        // What happens to the stream depends on the server.
-        //
-        // WITHOUT PRESENCE (`features.presence` off, or an older site): LET GO
-        // OF THE STREAM. The site escalates a stalled turn to WhatsApp after a
-        // fifteen-second grace period, and it skips the ping if anything still
-        // holds the job's SSE stream open. A phone sitting on this card IS that
-        // subscriber — so the one case where you most need to be told, a turn
-        // waiting on an answer, was the one case where nothing told you.
-        // Dropping the socket takes the subscriber count to zero inside the
-        // grace window, the escalation fires, and the message carries the
-        // link. The turn is unaffected; it was already waiting. (`.parked`
-        // ends the connection's loop, which drops the socket.)
-        //
-        // WITH PRESENCE: KEEP IT. The site now decides on the phone's presence
-        // beats, not on the socket: while this screen is open and beating, the
-        // nudge is held (you are looking at the card); once the beats stop —
-        // the screen closed, the phone pocketed — it goes out within about
-        // thirty seconds. Holding the stream means a gate answered at the desk
-        // carries straight on here (`gateOnStream` above), and `stopPresence()`
-        // lets the stream go the moment the beats stop.
-        case "plan", "confirm", "clarify", "secret_request", "approval":
-            openGate(frame)
-            if keepsStreamAtGate {
-                gateOnStream = true
-                return .more
-            }
-            return .parked
-
         case "done":
             let result = frame.json["result"] as? [String: Any] ?? [:]
             // `message` is what the server saved; `reply`/`content` are older
@@ -1115,6 +1117,10 @@ final class ChatStore: ObservableObject {
 
         case "error":
             finish(with: frame.json["message"] as? String ?? "That turn failed.")
+            // Another message may have taken its place, sent at the desk or
+            // from another phone. Nothing else will say so: that turn began,
+            // and asked what it asks, while this one was still up.
+            Task { await rejoin() }
             return .finished
 
         default:
@@ -1130,17 +1136,14 @@ final class ChatStore: ObservableObject {
         return nil
     }
 
-    /// A plan, a question, an approval and a key are answered on the phone. A frame
-    /// this app cannot read falls back to the desk card rather than to nothing.
-    private func openGate(_ frame: SiteClient.StreamFrame) {
-        showGate(frame.json)
-        park()
-    }
-
     /// Which card is up, as its answer names it.
-    private var cardId: String? { plan?.planId ?? clarify?.clarifyId ?? approval?.confirmId ?? keyAsk?.requestId }
+    var cardId: String? { plan?.planId ?? clarify?.clarifyId ?? approval?.confirmId ?? keyAsk?.requestId }
 
     /// The card for a gate frame — from the stream, or the server's `openGate`.
+    /// A plan, a question, an approval and a key are answered on the phone. A
+    /// frame this app cannot read falls back to the desk card, which names
+    /// what the desk must answer, rather than to nothing: that stops a turn
+    /// hanging silently with a spinner that never resolves.
     private func showGate(_ json: [String: Any]) {
         let type = json["type"] as? String ?? ""
         if type == "plan", let gate = PlanGate(json) {
@@ -1156,23 +1159,60 @@ final class ChatStore: ObservableObject {
         }
     }
 
-    /// In a rejoin, believe a held gate once the replay has been quiet for a
-    /// moment, and let go of the stream as a live gate does.
+    /// Believe the questions that are held once the stream has been quiet for a
+    /// moment, and put the first of them up.
+    ///
+    /// What happens to the stream then depends on the server.
+    ///
+    /// WITHOUT PRESENCE (`features.presence` off, or an older site): LET GO OF
+    /// IT. The site escalates a stalled turn to WhatsApp after a fifteen-second
+    /// grace period, and it skips the ping if anything still holds the job's
+    /// SSE stream open. A phone sitting on this card IS that subscriber — so
+    /// the one case where you most need to be told, a turn waiting on an
+    /// answer, was the one case where nothing told you. Dropping the socket
+    /// takes the subscriber count to zero inside the grace window, the
+    /// escalation fires, and the message carries the link. The turn is
+    /// unaffected; it was already waiting.
+    ///
+    /// WITH PRESENCE: KEEP IT. The site now decides on the phone's presence
+    /// beats, not on the socket: while this screen is open and beating, the
+    /// nudge is held (you are looking at the card); once the beats stop — the
+    /// screen closed, the phone pocketed — it goes out within about thirty
+    /// seconds. Holding the stream means a gate answered at the desk carries
+    /// straight on here (`gateOnStream` in `handle`), and `stopPresence()` lets
+    /// the stream go the moment the beats stop.
     private func holdGate() {
         gateTimer?.cancel()
+        let wait = rejoining ? GateHold.settle : GateHold.pause
         gateTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(GateHold.settle))
-            guard !Task.isCancelled, let self, let frame = self.heldGate, self.gateHold.release() != nil else { return }
-            self.heldGate = nil
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            let open = self.heldGates.filter { !self.answered($0.card) }
+            self.heldGates = []
             self.gateTimer = nil
-            self.openGate(frame)
+            guard let gate = TurnRejoin.first(open, pressed: self.pressed) else { return }
+            self.behind = open.filter { $0 != gate }
+            self.showGate(gate.frame)
+            self.park()
             if self.keepsStreamAtGate {
                 self.gateOnStream = true
-            } else {
-                self.stop()
+                return
             }
+            self.stop()
+            // On a slow line its answer may still be on the way. The server
+            // knows whether it has one.
+            await self.rejoin()
         }
     }
+
+    private func dropHeld() {
+        gateTimer?.cancel()
+        gateTimer = nil
+        heldGates = []
+    }
+
+    /// Whether this phone has answered it. (A demo's cards share an id.)
+    private func answered(_ card: String?) -> Bool { !SRDemo.isOn && AnsweredCards.has(card) }
 
     /// The server has let this job go — finished and cleared, or lost to a
     /// restart. The thread has whatever it saved, so read that.
@@ -1183,14 +1223,15 @@ final class ChatStore: ObservableObject {
         let streamed = liveBubbleId.flatMap { id in messages.first { $0.id == id }?.content } ?? ""
         let partial = [streamed, attachedPartial ?? ""].max { $0.count < $1.count } ?? ""
         attachedPartial = nil
-        // A card held open on the stream is moot with the job gone.
+        // A card held open on the stream is moot with the job gone, and so is
+        // any that was still to come up.
         gateOnStream = false
-        plan = nil
-        clarify = nil
-        approval = nil
-        keyAsk = nil
-        blocked = nil
-        if let job = jobId { activeTurns.clear(conversationId, jobId: job) }
+        clearCards()
+        behind = []
+        dropHeld()
+        moves += 1
+        let job = jobId
+        if let job { activeTurns.clear(conversationId, jobId: job) }
         jobId = nil
         sending = false
         streamTask = nil
@@ -1205,7 +1246,7 @@ final class ChatStore: ObservableObject {
         // durable record, another slot): keep what it had said on screen
         // rather than leave the question looking unanswered.
         if !partial.isEmpty, messages.last?.isUser == true {
-            messages.append(ChatMessage.pending(id: "local-assistant-\(UUID().uuidString)", role: "assistant", content: partial))
+            addBubble(for: job, saying: partial)
             streamTick &+= 1
         }
     }
@@ -1266,19 +1307,20 @@ final class ChatStore: ObservableObject {
         liveBubbleId = nil
         activity = TurnActivity()
         rejoining = false
+        moves += 1
         streamTick &+= 1
     }
 
     private func finish(with error: String?) {
         flushTokens()
         sending = false
+        moves += 1
         if let job = jobId { activeTurns.clear(conversationId, jobId: job) }
         jobId = nil
         rejoining = false
         gateOnStream = false
         attachedPartial = nil
-        gateTimer?.cancel(); gateTimer = nil
-        heldGate = nil
+        dropHeld()
         // The steps taken stay attached to the finished bubble; the thinking and
         // the status line do not, because they described a turn that is over.
         if let id = liveBubbleId, let index = messages.firstIndex(where: { $0.id == id }) {
@@ -1384,19 +1426,16 @@ final class ChatStore: ObservableObject {
             await rejoin()
             return
         }
+        AnsweredCards.note(ask.requestId)
         guard let job = jobId else { return }
-        // A held stream would start delivering the turn's next frames into a
-        // second bubble. Let it go; the reconnect resumes from the same place.
-        if gateOnStream {
-            gateOnStream = false
-            stop()
-        }
-        continueTurn(job)
+        letGo()
+        await taken(job, ask.requestId)
     }
 
     /// No, from the card itself. Needs nothing: stopping something is safe.
     func rejectKey() async {
         guard let ask = keyAsk, !answering else { return }
+        message = nil
         answering = true
         defer { answering = false }
         do {
@@ -1406,7 +1445,10 @@ final class ChatStore: ObservableObject {
             message = error.localizedDescription
             SRHaptic.bad()
             // Answered somewhere else, or the turn stopped waiting.
-            if case SiteError.status(let code, _) = error, code == 404 || code == 409 { await rejoin() }
+            if case SiteError.status(let code, _) = error, code == 404 || code == 409, let job = jobId {
+                letGo()
+                await tooLate(job, ask.requestId, saying: error.localizedDescription)
+            }
         }
     }
 
@@ -1416,21 +1458,16 @@ final class ChatStore: ObservableObject {
     /// exactly this: the reconnect replays only what came after the gate.
     private func acknowledge(_ ack: GateAck) async {
         guard let job = jobId, !answering else { return }
+        let card = cardId
+        // Whatever was said about the last answer is not about this one.
+        message = nil
         answering = true
         defer { answering = false }
-        // A stream held at the gate would start delivering the turn's next
-        // frames the moment the answer lands, into a second bubble. Let it go;
-        // the reconnect below resumes from the same place.
-        if gateOnStream {
-            gateOnStream = false
-            stop()
-        }
+        letGo()
         do {
             let _: EmptyReply = try await client.send(GateAck.path(jobId: job), method: "PATCH", body: try JSONEncoder().encode(ack))
         } catch SiteError.status(let code, _) where code == 404 {
-            // Answered at the desk or from the lock screen already, or the
-            // turn gave up waiting.
-            await moveOn(from: job, past: cardId)
+            await tooLate(job, card)
             return
         } catch {
             // The site did not believe the yes: its words say why, and the key
@@ -1440,61 +1477,130 @@ final class ChatStore: ObservableObject {
             SRHaptic.bad()
             return
         }
-        continueTurn(job)
+        AnsweredCards.note(ack.id)
+        await taken(job, card)
     }
 
-    /// The server was not waiting for that answer. The card goes; the turn it
-    /// belonged to may well be running still, so it is followed on from here,
-    /// and let go of only once the server says it is over.
-    private func moveOn(from job: String, past card: String?) async {
+    /// A stream held open at a card would start delivering the turn's next
+    /// frames the moment the answer lands, into a second bubble. Let it go: the
+    /// next connection picks up from the same place.
+    private func letGo() {
+        guard gateOnStream else { return }
+        gateOnStream = false
+        stop()
+    }
+
+    /// The site has an answer to the card that is up. With others behind it,
+    /// the server is asked first which of those have been answered elsewhere.
+    private func taken(_ job: String, _ card: String?) async {
+        let probe = behind.isEmpty ? nil : await probeActive()
+        guard stillUp(job, card) else { return }
+        goOn(job, probe)
+    }
+
+    /// The server was not waiting for that answer: the card was answered
+    /// somewhere else, or the turn gave up on it. The turn may well be running
+    /// still, and then it is followed on from here.
+    private func tooLate(_ job: String, _ card: String?, saying words: String = "That was already answered, or the turn stopped waiting.") async {
+        let probe = await probeActive()
+        guard stillUp(job, card) else { return }
+        if let probe, probe.liveJob == job {
+            // This is the slot that holds the turn, so it is done with.
+            AnsweredCards.note(card)
+            message = words
+            goOn(job, probe)
+            return
+        }
+        // Over, or on the site's other slot, or there is nobody to ask: what
+        // the thread saved, and whatever is running now.
+        clearCards()
+        moves += 1
+        activeTurns.clear(conversationId, jobId: job)
+        jobId = nil
+        await load()
+        await rejoin()
+        // Reading the thread again takes the banner down.
+        if message == nil { message = words }
+    }
+
+    /// Whether this card is still up and nothing else has moved the turn on,
+    /// after waiting for the site.
+    private func stillUp(_ job: String, _ card: String?) -> Bool {
+        jobId == job && cardId == card && !sending && streamTask == nil
+    }
+
+    /// The card that was up is done with: the next the stream has gone by, or
+    /// the stream itself, which brings whatever comes after.
+    private func goOn(_ job: String, _ probe: ActiveTurnProbe?) {
+        let open = TurnRejoin.unasked(behind, probe, jobId: job, place: streamResume.lastEventId, answered: { self.answered($0) })
+        guard let next = TurnRejoin.first(open, pressed: pressed) else {
+            continueTurn(job)
+            return
+        }
+        behind = open.filter { $0 != next }
+        putUp(next, job)
+    }
+
+    /// Approve was pressed on the notification for another question than the
+    /// one that is up. The turn is waiting on both: that one goes first, and
+    /// this one is put up again after it.
+    func bringUp(_ card: String) async {
+        pressed = card
+        let at = moves
+        guard let job = jobId, let up = cardId, up != card, !answering, !answered(card),
+              let probe = await probeActive(), moves == at, !answering, probe.liveJob == job, probe.listsAll,
+              let gate = probe.openGates.first(where: { $0.card == card }) else { return }
+        letGo()
+        behind = TurnRejoin.unasked([], probe, jobId: job, place: streamResume.lastEventId, answered: { $0 == card || self.answered($0) })
+        putUp(gate, job)
+    }
+
+    /// One question in place of another, the turn still stopped.
+    private func putUp(_ gate: ActiveTurnProbe.OpenGate, _ job: String) {
+        clearCards()
+        showGate(gate.frame)
+        moves += 1
+        streamTick &+= 1
+        if keepsStreamAtGate {
+            gateOnStream = true
+            listen(to: job)
+        }
+    }
+
+    private func clearCards() {
         plan = nil
         clarify = nil
         approval = nil
         keyAsk = nil
         blocked = nil
-        let probe = await probeActive()
-        // Something else picked the thread up while that was asked.
-        guard jobId == job, !sending, streamTask == nil else { return }
-        message = "That was already answered, or the turn stopped waiting."
-        switch TurnRejoin.afterMoot(probe, jobId: job, card: card) {
-        case .carryOn:
-            continueTurn(job)
-        case .ask:
-            guard let probe, let gate = probe.openGate else { return }
-            streamResume = TurnStreamResume(lastEventId: probe.turn?.resumePoint)
-            showGate(gate.frame)
-            streamTick &+= 1
-            if keepsStreamAtGate {
-                gateOnStream = true
-                listen(to: job)
-            }
-        case .over:
-            activeTurns.clear(conversationId, jobId: job)
-            jobId = nil
-            await load()
-        }
     }
 
     /// A gate answered (here or elsewhere): the card goes, a fresh bubble
     /// takes what follows, and the stream reconnects from where it stopped.
     private func continueTurn(_ job: String) {
         gateOnStream = false
+        behind = []
         openBubbleAfterGate()
         listen(to: job)
     }
 
     private func openBubbleAfterGate() {
-        plan = nil
-        clarify = nil
-        approval = nil
-        keyAsk = nil
-        blocked = nil
+        clearCards()
+        moves += 1
         sending = true
         activity = TurnActivity()
-        let assistantId = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: assistantId, role: "assistant", content: ""))
-        liveBubbleId = assistantId
+        liveBubbleId = addBubble(for: jobId)
         streamTick &+= 1
+    }
+
+    /// A bubble at the foot of the thread, for what a turn has said or says
+    /// next. Which turn is not known yet while its message is being sent.
+    @discardableResult
+    private func addBubble(for job: String?, saying text: String = "") -> String {
+        let id = "local-assistant-\(UUID().uuidString)"
+        messages.append(ChatMessage.pending(id: id, role: "assistant", content: text))
+        turnOf[id] = job
+        return id
     }
 
     // MARK: - Voice notes
