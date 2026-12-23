@@ -210,6 +210,7 @@ final class WaitingStore: ObservableObject {
     func refuse(_ item: WaitingItem, _ ask: KeyAsk) async {
         _ = await giving(item, "no") {
             _ = try await KeyPost.send(.refusing(ask))
+            AnsweredCards.note(ask.requestId)
             self.said[item.id] = Self.without
             return true
         }
@@ -223,6 +224,7 @@ final class WaitingStore: ObservableObject {
         case .refused: said[item.id] = Self.without
         case .cancelled: return
         }
+        if case .key(let ask)? = item.card { AnsweredCards.note(ask.requestId) }
         asides[item.id] = nil
     }
 
@@ -236,6 +238,7 @@ final class WaitingStore: ObservableObject {
             let (data, response) = try await self.client.exchange(GateAck.path(jobId: job), method: "PATCH", body: JSONEncoder().encode(ack))
             switch response.statusCode {
             case 200..<300:
+                AnsweredCards.note(ack.id)
                 self.said[item.id] = done
                 return true
             case 404:

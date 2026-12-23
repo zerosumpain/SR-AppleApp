@@ -17,6 +17,13 @@ enum GateAck: Encodable, Equatable {
         "api/workflows/orchestrator/chat?jobId=\(jobId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? jobId)"
     }
 
+    /// The card it answers.
+    var id: String {
+        switch self {
+        case .plan(let id, _, _), .clarify(let id, _), .confirm(let id, _, _): return id
+        }
+    }
+
     /// Whether a refusal is the site not believing a yes.
     var isConfirm: Bool { if case .confirm = self { return true } else { return false } }
 
@@ -41,4 +48,24 @@ enum GateAck: Encodable, Equatable {
             try c.encodeIfPresent(presence, forKey: .presence)
         }
     }
+}
+
+/// The cards this phone has had an answer taken for, whichever way it was
+/// given: on the card in its thread, on the list of what is waiting, or from
+/// the lock screen.
+///
+/// The stream says every question again to a phone that picks it up from
+/// before the answer, and a thread left open has the card up until it asks. So
+/// one approved on the lock screen used to be asked for a second time in the
+/// chat, Face ID and all. An id is made for one question and never used again,
+/// so nothing needs taking out; it is kept only while the app runs.
+@MainActor
+enum AnsweredCards {
+    private static var ids: Set<String> = []
+
+    static func note(_ id: String?) {
+        if let id, !id.isEmpty { ids.insert(id) }
+    }
+
+    static func has(_ id: String?) -> Bool { id.map { ids.contains($0) } ?? false }
 }

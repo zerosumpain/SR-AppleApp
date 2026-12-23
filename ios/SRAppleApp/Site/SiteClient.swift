@@ -186,6 +186,14 @@ final class SiteClient {
         liveStreamSession = Self.makeSession(demo: false, transport: transport, stream: true)
         liveEventsSession = Self.makeSession(demo: false, transport: transport, stream: true, idle: 75)
     }
+
+    /// Tests: paired with a credential that is never written to the Keychain,
+    /// for a stand-in under the live session. Returns the one it replaces.
+    @discardableResult
+    func pretendPaired(_ credential: String?) -> String? {
+        defer { token = credential }
+        return token
+    }
     #endif
 
     /// Build an absolute URL from a path that may carry a query string.

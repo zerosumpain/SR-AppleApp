@@ -82,6 +82,21 @@ final class ApprovalTests: XCTestCase {
         XCTAssertFalse(arrival.take("c1", now: now))
     }
 
+    /// A turn can be stopped at several: the one that was pressed goes first,
+    /// even when it has to be read before it is approved.
+    func testThePressedCardIsKnownWhateverIsUp() throws {
+        var info = pressed
+        info["whole"] = nil
+        let now = Date()
+        var arrival = ApprovalArrival()
+        XCTAssertNil(arrival.pressed(now: now))
+        arrival.arrived(try XCTUnwrap(ApproveLink(userInfo: info)), now: now)
+        XCTAssertEqual(arrival.pressed(now: now), "c1")
+        XCTAssertFalse(arrival.take("c1", now: now))
+        XCTAssertEqual(arrival.pressed(now: now), "c1")
+        XCTAssertNil(arrival.pressed(now: now.addingTimeInterval(ApprovalArrival.goodFor + 1)))
+    }
+
     func testOnlyAConfirmationIsApprovedThisWay() {
         for (key, value) in [("gate", "plan"), ("jobId", ""), ("confirmId", "")] {
             var info = pressed

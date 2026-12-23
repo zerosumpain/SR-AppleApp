@@ -1,0 +1,431 @@
+import Combine
+import XCTest
+@testable import SRAppleApp
+
+/// A turn stopped at several questions, end to end: the real chat store and
+/// site client, over a stand-in for the site that keeps one turn.
+///
+/// jkai's tools run side by side, so "put these three in my calendar" stops at
+/// three approvals at once. Each has to be asked, one at a time, and once.
+@MainActor
+final class ChatQuestionsTests: XCTestCase {
+    private let site = StandInSite.shared
+    private var store: ChatStore!
+    /// Every card that came up, in order.
+    private var shown: [String] = []
+    private var watching: [AnyCancellable] = []
+    private var credential: String?
+    /// A question's id is never used twice, and neither are these.
+    private let run = UUID().uuidString
+
+    private func id(_ name: String) -> String { "\(name)/\(run)" }
+
+    override func setUp() async throws {
+        try XCTSkipIf(SRDemo.isOn, "a demo answers for the site")
+        site.reset()
+        credential = SiteClient.shared.pretendPaired("a stand-in's token")
+        SiteClient.shared.useLiveTransport([StandInSite.Wire.self])
+        store = ChatStore(conversationId: StandInSite.thread)
+        shown = []
+        watching = [
+            store.$approval.sink { [weak self] in self?.note($0?.confirmId) },
+            store.$plan.sink { [weak self] in self?.note($0?.planId) },
+            store.$clarify.sink { [weak self] in self?.note($0?.clarifyId) },
+            store.$keyAsk.sink { [weak self] in self?.note($0?.requestId) },
+        ]
+    }
+
+    override func tearDown() async throws {
+        store?.stopPresence()
+        store?.stop()
+        store = nil
+        watching = []
+        SiteClient.shared.useLiveTransport([])
+        SiteClient.shared.pretendPaired(credential)
+        ActiveTurns().clear(StandInSite.thread)
+        JkaiLive.shared.note(.off)
+    }
+
+    private func note(_ card: String?) {
+        guard let card else { return }
+        shown.append(String(card.prefix { $0 != "/" }))
+    }
+
+    /// The thread is opened, as its screen opens it.
+    private func open(pressing card: String? = nil) async {
+        store.pressed = card.map(id)
+        await store.load()
+        await store.rejoin()
+    }
+
+    private func until(_ what: String, line: UInt = #line, _ done: () -> Bool) async {
+        let limit = Date().addingTimeInterval(10)
+        while !done() {
+            guard Date() < limit else { return XCTFail("still waiting for \(what): \(shown)", line: line) }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func up(_ name: String, line: UInt = #line) async {
+        await until("\(name) to come up", line: line) { store.approval?.confirmId == id(name) }
+    }
+
+    /// No to the card that is up, which must be this one. (A yes needs Face ID.)
+    private func refuse(_ name: String, line: UInt = #line) async {
+        await up(name, line: line)
+        await store.answerApproval(false)
+    }
+
+    /// Nothing is left on screen, and the thread has the answer.
+    private func finished(line: UInt = #line) async {
+        await until("the end of the turn", line: line) { !store.sending && store.messages.last?.id == "answer" }
+        XCTAssertNil(store.approval, line: line)
+        XCTAssertNil(store.message, line: line)
+    }
+
+    // MARK: -
+
+    func testEveryQuestionIsAskedInTurn() async {
+        for name in ["a", "b", "c"] { site.confirm(id(name)) }
+        site.result("weather")
+        await open()
+        for name in ["a", "b", "c"] { await refuse(name) }
+        await finished()
+        XCTAssertEqual(shown, ["a", "b", "c"])
+        XCTAssertEqual(site.answered, ["a", "b", "c"].map(id))
+    }
+
+    func testThePressedQuestionIsAskedFirst() async {
+        for name in ["a", "b", "c"] { site.confirm(id(name)) }
+        await open(pressing: "b")
+        for name in ["b", "a", "c"] { await refuse(name) }
+        await finished()
+        XCTAssertEqual(shown, ["b", "a", "c"])
+    }
+
+    /// Approve pressed on the second one's notification with the first up, and
+    /// the stream not yet past either of the others.
+    func testAPressOnAnotherBringsItUpAndTheFirstIsAskedAfter() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.confirm(id("b"))
+        site.confirm(id("c"))
+        await store.bringUp(id("c"))
+        for name in ["c", "a", "b"] { await refuse(name) }
+        await finished()
+        XCTAssertEqual(shown, ["a", "c", "a", "b"])
+    }
+
+    func testOneAnsweredFromTheLockScreenIsNotAskedAgain() async throws {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        // One the stream is past, and one it has still to say.
+        site.confirm(id("c"))
+        for name in ["a", "c"] {
+            let info: [AnyHashable: Any] = ["gate": "confirm", "jobId": StandInSite.job, "confirmId": id(name)]
+            let answer = try XCTUnwrap(GateAnswer(action: AlertActions.reject, userInfo: info, text: nil))
+            let delivery = await answer.send()
+            XCTAssertEqual(delivery, .sent)
+        }
+        // The app comes back to the front.
+        await store.rejoin()
+        await refuse("b")
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+
+    func testOneAnsweredAtTheDeskMakesWayForTheNext() async {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        XCTAssertTrue(site.answer(id("a")))
+        await store.rejoin()
+        await refuse("b")
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+
+    func testAnAnswerThatCameTooLateGoesOnToTheNext() async {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        XCTAssertTrue(site.answer(id("a")))
+        await store.answerApproval(false)
+        await up("b")
+        XCTAssertNotNil(store.message, "it says what became of the last answer")
+        await store.answerApproval(false)
+        await finished()
+        XCTAssertEqual(site.answered, ["a", "b"].map(id))
+    }
+
+    func testAnAnswerAfterTheTurnEndedReadsTheThread() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        XCTAssertTrue(site.answer(id("a")))
+        await store.answerApproval(false)
+        await until("the thread") { store.messages.last?.id == "answer" }
+        XCTAssertNil(store.approval)
+        XCTAssertFalse(store.sending)
+        XCTAssertNotNil(store.message)
+    }
+
+    /// One asked while another is up is left to the stream, which brings what
+    /// jkai wrote before it as well. The server's list has only the question.
+    func testWhatIsAskedSinceComesWithWhatWasSaidBeforeIt() async {
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("a")
+        site.say("One more thing.")
+        site.confirm(id("c"))
+        await store.answerApproval(false)
+        await refuse("b")
+        await up("c")
+        XCTAssertTrue(store.messages.contains { $0.content.contains("One more thing.") })
+        await store.answerApproval(false)
+        await finished()
+        XCTAssertEqual(shown, ["a", "b", "c"])
+    }
+
+    /// A plan, a question and a key are answered on their own cards.
+    func testEveryKindOfCardTakesItsTurn() async {
+        site.ask(["type": "plan", "planId": id("p"), "plan": ["summary": "Three steps", "steps": [["id": "1", "title": "Look"]]]])
+        site.ask(["type": "clarify", "clarifyId": id("q"), "questions": [["id": "which", "text": "Which day?"]]])
+        site.ask(["type": "secret_request", "requestId": id("k"), "form": [
+            "id": id("k"), "title": "A key for the map", "jobId": StandInSite.job, "requestId": id("k"),
+            "fields": [["name": "key", "label": "Key", "secret": true] as [String: Any]],
+        ] as [String: Any]])
+        await open()
+        await until("the plan") { store.plan != nil }
+        await store.answerPlan("approved", adjustment: nil)
+        await until("the question") { store.clarify != nil }
+        XCTAssertNil(store.plan)
+        await store.answerClarify(["which": "Friday"])
+        await until("the key") { store.keyAsk != nil }
+        await store.rejectKey()
+        await finished()
+        XCTAssertEqual(shown, ["p", "q", "k"])
+        XCTAssertNil(store.keyAsk)
+    }
+
+    /// A member is told of no question by the server: only the stream says,
+    /// from the first frame, with another tool still at work behind them.
+    func testAReplayKeepsEveryQuestionItMet() async {
+        site.tells = .nothing
+        for name in ["a", "b", "c"] { site.confirm(id(name)) }
+        XCTAssertTrue(site.answer(id("b")))
+        site.result("weather")
+        await open()
+        for name in ["a", "c"] { await refuse(name) }
+        await finished()
+        XCTAssertEqual(shown, ["a", "c"])
+    }
+
+    /// The site before it listed them all: the latest is asked, as it was.
+    func testAnOlderSiteStillGetsItsAnswer() async {
+        site.tells = .latest
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        await open()
+        await up("b")
+        XCTAssertTrue(site.answer(id("a")))
+        await store.answerApproval(false)
+        await finished()
+        XCTAssertEqual(shown, ["b"])
+    }
+
+    /// With the stream kept open at a card (`features.presence`), an answer
+    /// given at the desk arrives on it.
+    func testAStreamHeldAtACardGoesOnToTheNext() async {
+        site.presence = true
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        store.startPresence()
+        await open()
+        await up("a")
+        XCTAssertTrue(site.answer(id("a")))
+        await refuse("b")
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+}
+
+/// strangeramblings.com, as far as one thread with one turn on it goes. What
+/// it says is what SR-Jkai-Core says: a question stays open until its answer
+/// has gone by on the stream, and nobody waiting for an answer is a 404.
+final class StandInSite: @unchecked Sendable {
+    static let shared = StandInSite()
+    static let thread = "stand-in-thread"
+    static let job = "stand-in-job"
+
+    /// What `/chat/active` says of the questions that are open.
+    enum Tells { case every, latest, nothing }
+
+    private let lock = NSRecursiveLock()
+    private var frames: [[String: Any]] = []
+    private var over = false
+    private var _answered: [String] = []
+    private var _tells = Tells.every
+    private var _presence = false
+
+    private func locked<T>(_ work: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return work()
+    }
+
+    var answered: [String] { locked { _answered } }
+    var tells: Tells { get { locked { _tells } } set { locked { _tells = newValue } } }
+    var presence: Bool { get { locked { _presence } } set { locked { _presence = newValue } } }
+
+    func reset() {
+        locked {
+            frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": "Right then."]]
+            over = false
+            _answered = []
+            _tells = .every
+            _presence = false
+        }
+    }
+
+    // MARK: What the turn does
+
+    func ask(_ frame: [String: Any]) { locked { frames.append(frame) } }
+
+    func confirm(_ id: String) {
+        ask(["type": "confirm", "confirmId": id, "prompt": "Add it?", "card": ["title": "Add this to your calendar?"]])
+    }
+
+    func say(_ text: String) { ask(["type": "token", "delta": text]) }
+
+    /// Another tool, finishing beside whatever is being asked.
+    func result(_ tool: String) { ask(["type": "tool_result", "tool": tool, "status": "ok"]) }
+
+    private static let kinds = [
+        "plan": ("planId", "plan_ack"), "confirm": ("confirmId", "confirm_ack"),
+        "clarify": ("clarifyId", "clarify_ack"), "secret_request": ("requestId", "secret_ack"),
+    ]
+
+    private func card(_ frame: [String: Any]) -> String? {
+        (frame["type"] as? String).flatMap { Self.kinds[$0] }.flatMap { frame[$0.0] as? String }
+    }
+
+    private var open: [(seq: Int, frame: [String: Any])] {
+        frames.enumerated().compactMap { seq, frame in
+            guard !over, let id = card(frame), !_answered.contains(id) else { return nil }
+            return (seq, frame)
+        }
+    }
+
+    /// Answer one, from anywhere. False when nobody was waiting for it.
+    @discardableResult
+    func answer(_ id: String) -> Bool {
+        locked {
+            guard let asked = open.first(where: { card($0.frame) == id })?.frame,
+                  let kind = (asked["type"] as? String).flatMap({ Self.kinds[$0] }) else { return false }
+            _answered.append(id)
+            frames.append(["type": kind.1, kind.0: id])
+            result("calendar_add")
+            if open.isEmpty {
+                say("All done.")
+                frames.append(["type": "done", "result": ["message": "All done."]])
+                over = true
+            }
+            return true
+        }
+    }
+
+    // MARK: What the site says
+
+    fileprivate func reply(_ request: URLRequest, body: Data?) -> (status: Int, type: String, body: Data) {
+        locked {
+            let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
+            case ("GET", "/api/workflows/orchestrator/chat/active"):
+                return json(active)
+            case ("GET", "/api/workflows/orchestrator/chat/stream"):
+                let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
+                let text = frames.enumerated().filter { $0.offset > after }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
+                return (200, "text/event-stream", Data((": hello\n\n" + text.joined()).utf8))
+            case ("PATCH", "/api/workflows/orchestrator/chat"):
+                let id = ["planId", "confirmId", "clarifyId", "requestId"].compactMap { sent[$0] as? String }.first ?? ""
+                return answer(id) ? json(["ok": true]) : json(["error": "no waiter registered for that key"], 404)
+            case ("POST", "/api/native/keys"):
+                let id = sent["requestId"] as? String ?? ""
+                return answer(id) ? json(["text": "Turned down."]) : json(["error": "Nobody is waiting for that."], 404)
+            case ("GET", "/api/native/chat/conversations/\(Self.thread)/messages"):
+                return json(["conversation": ["id": Self.thread, "title": "Calendar"], "hasOlder": false, "messages": messages])
+            case ("POST", "/api/workflows/orchestrator/chat/presence"):
+                return json(["ok": true])
+            default:
+                return json(["error": "The stand-in has no such page."], 404)
+            }
+        }
+    }
+
+    private var active: [String: Any] {
+        let running = !over, waiting = open
+        func gate(_ one: (seq: Int, frame: [String: Any])) -> [String: Any] {
+            ["kind": one.frame["type"] ?? "", "id": "gate:\(card(one.frame) ?? "")", "payload": one.frame]
+        }
+        let spoken = frames.filter { $0["type"] as? String == "token" }.compactMap { $0["delta"] as? String }.joined(separator: " ")
+        var out: [String: Any] = [
+            "jobId": running ? Self.job : NSNull(),
+            "turn": ["jobId": Self.job, "status": running ? (waiting.isEmpty ? "running" : "gated") : "done", "phase": "tool",
+                     "lastSeq": frames.count - 1, "partialText": spoken, "held": running] as [String: Any],
+            "openGate": (_tells == .nothing ? nil : waiting.last.map(gate)) ?? NSNull() as Any,
+            "features": ["presence": _presence, "events": false, "durable": true],
+        ]
+        if running, _tells == .every { out["openGates"] = waiting.map { gate($0).merging(["seq": $0.seq]) { $1 } } }
+        return out
+    }
+
+    private var messages: [[String: Any]] {
+        func row(_ id: String, _ role: String, _ content: String) -> [String: Any] {
+            ["id": id, "role": role, "content": content, "toolSteps": [Any](), "attachments": [Any]()]
+        }
+        return [row("question", "user", "Put these in my calendar")] + (over ? [row("answer", "assistant", "All done.")] : [])
+    }
+
+    private func json(_ object: [String: Any], _ status: Int = 200) -> (status: Int, type: String, body: Data) {
+        (status, "application/json", Data(Self.text(object).utf8))
+    }
+
+    private static func text(_ object: [String: Any]) -> String {
+        (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// The wire to it, under the app's own session.
+    final class Wire: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            let reply = StandInSite.shared.reply(request, body: Self.body(of: request))
+            guard let url = request.url, let response = HTTPURLResponse(
+                url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": reply.type]
+            ) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: reply.body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
+
+        /// A body reaches a `URLProtocol` as a stream.
+        private static func body(of request: URLRequest) -> Data? {
+            if let body = request.httpBody { return body }
+            guard let stream = request.httpBodyStream else { return nil }
+            stream.open()
+            defer { stream.close() }
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count <= 0 { break }
+                data.append(buffer, count: count)
+            }
+            return data
+        }
+    }
+}

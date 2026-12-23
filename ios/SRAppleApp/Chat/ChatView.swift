@@ -675,6 +675,7 @@ struct ChatScreen: View {
                     router.pendingFiles = []
                     for url in urls { attachFile(url) }
                 }
+                store.pressed = router.approvals.pressed()
                 await store.load()
                 // A turn running on this thread — started here before the app
                 // went away, or on the web, or on another phone: join it. (If
@@ -799,6 +800,7 @@ struct ChatScreen: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                store.pressed = router.approvals.pressed()
                 store.resume()
                 store.startPresence()
                 Task { await store.rejoin() }
@@ -903,6 +905,9 @@ struct ChatScreen: View {
                     atBottom = true
                     Task { await store.answerPlan(decision, adjustment: adjustment) }
                 }
+                // One question can take another's place in a single step, and
+                // what was typed for the first is not an answer to the second.
+                .id(plan.planId)
             }
         case .clarify:
             if let clarify = store.clarify {
@@ -910,6 +915,7 @@ struct ChatScreen: View {
                     atBottom = true
                     Task { await store.answerClarify(answers) }
                 }
+                .id(clarify.clarifyId)
             }
         case .approval:
             if let approval = store.approval {
@@ -917,6 +923,7 @@ struct ChatScreen: View {
                     atBottom = true
                     Task { await store.answerApproval(yes) }
                 }
+                .id(approval.confirmId)
             }
         case .key:
             if let ask = store.keyAsk {
@@ -926,6 +933,7 @@ struct ChatScreen: View {
                     atBottom = true
                     Task { await store.rejectKey() }
                 }
+                .id(ask)
             }
         }
     }
@@ -933,10 +941,14 @@ struct ChatScreen: View {
     /// Approve was pressed on this card's notification: ask for Face ID now
     /// that the card is up. Not before the app is — iOS refuses the prompt.
     private func answerIfPressed() {
-        guard scenePhase == .active, let approval = store.approval,
-              router.approvals.take(approval.confirmId) else { return }
-        atBottom = true
-        Task { await store.answerApproval(true) }
+        guard scenePhase == .active else { return }
+        if let approval = store.approval, router.approvals.take(approval.confirmId) {
+            atBottom = true
+            Task { await store.answerApproval(true) }
+        } else if let card = router.approvals.pressed() {
+            // The turn is waiting on several, and another one is up.
+            Task { await store.bringUp(card) }
+        }
     }
 
     /// The answer a follow-up would be about: the last thing in the thread,

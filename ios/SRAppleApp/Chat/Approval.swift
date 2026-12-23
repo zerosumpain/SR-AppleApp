@@ -81,11 +81,20 @@ struct ApprovalArrival: Equatable {
     static let goodFor: TimeInterval = 90
 
     private(set) var link: ApproveLink?
+    /// The card it was for, whether or not Face ID is asked for at once.
+    private var card: String?
     private var at = Date.distantPast
 
     mutating func arrived(_ link: ApproveLink, now: Date = Date()) {
         self.link = link.atOnce ? link : nil
+        card = link.confirmId
         at = now
+    }
+
+    /// The card to put up before any other the turn is waiting on. Left as it
+    /// is: it only says which comes first.
+    func pressed(now: Date = Date()) -> String? {
+        now.timeIntervalSince(at) < Self.goodFor && now >= at ? card : nil
     }
 
     /// Whether this card is the one that was approved, taking the press.
