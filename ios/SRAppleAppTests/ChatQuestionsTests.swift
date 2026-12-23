@@ -711,6 +711,21 @@ final class ChatQuestionsTests: XCTestCase {
         XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "All done."])
     }
 
+    /// Earlier turns are on their way as the thread is asked for again.
+    func testEarlierTurnsStayWhenTheThreadIsAskedForMeanwhile() async {
+        site.finish()
+        site.older = true
+        await open()
+        XCTAssertTrue(store.hasOlder)
+        site.slow = [0.5]
+        async let older: Void = store.loadOlder()
+        await until("them to be asked for") { site.slow.isEmpty }
+        await store.reloadFromServer()
+        await older
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(page, ["Long ago", "Put these in my calendar", "All done."])
+    }
+
     /// Opened with no signal, and then there is some.
     func testAThreadThatCouldNotBeReadIsReadOnceItCan() async {
         site.finish()
@@ -795,6 +810,84 @@ final class ChatQuestionsTests: XCTestCase {
         XCTAssertNil(store.failedSend)
         XCTAssertNil(store.message)
         XCTAssertNil(store.approval)
+    }
+
+    /// The thread was read whilst the message was on its way, and has it. Then
+    /// the reply to it is lost.
+    func testAMessageAlreadyOnThePageIsNotCalledUnsent() async {
+        site.finish()
+        await open()
+        site.deaf = true
+        site.tardy = [0.3]
+        async let read: Void = store.load()
+        await until("the thread to be asked for") { site.tardy.isEmpty }
+        await store.send("And another thing")
+        await read
+        XCTAssertNotNil(store.failedSend)
+        site.deaf = false
+        site.finish()
+        await store.load()
+        XCTAssertNil(store.failedSend)
+        XCTAssertNil(store.message)
+        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "And another thing", "All done."])
+    }
+
+    /// Opened with no signal, and what is asked every day does not go.
+    /// Yesterday's is no proof that today's did.
+    func testYesterdaysQuestionIsNotTakenForTodays() async {
+        site.finish()
+        site.age(days: 1)
+        site.offline = true
+        await open()
+        await store.send("Put these in my calendar")
+        XCTAssertNotNil(store.failedSend)
+        site.offline = false
+        await store.load()
+        await store.rejoin()
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertNotNil(store.message)
+        XCTAssertEqual(page, ["Put these in my calendar", "All done.", "Put these in my calendar"])
+    }
+
+    /// Something else is asked at the desk. What never went from here still
+    /// says so, below that answer, and can still be sent.
+    func testAMessageTurnedAwayStillSaysSoWhenTheDeskAsks() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.refuses = "Two conversations are already working."
+        await store.send("Never mind")
+        site.refuses = nil
+        site.next(saying: "Looking.")
+        await store.rejoin()
+        await until("the desk's turn") { page.contains("Looking.") }
+        XCTAssertEqual(page, ["Put these in my calendar", "And another thing", "Looking.", "Never mind"])
+        XCTAssertEqual(store.message, "Two conversations are already working.")
+        site.finish()
+        await until("the end of it") { !store.sending && page == ["Put these in my calendar", "And another thing", "All done.", "Never mind"] }
+        XCTAssertEqual(store.message, "Two conversations are already working.")
+        await store.retryFailedSend()
+        XCTAssertNil(store.failedSend)
+        XCTAssertEqual(site.turns, 3)
+        site.finish()
+        await finished()
+    }
+
+    /// Whether it was taken is not known, and coming back to the app joins the
+    /// turn it was sent over. It is still not known.
+    func testAMessageInDoubtStillSaysSoWhenTheOldTurnIsJoined() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.accepting = true
+        site.slow = [1]
+        async let send: Void = store.send("And another thing")
+        await until("the thread to be asked for") { site.slow.isEmpty }
+        await store.rejoin()
+        await send
+        await up("a")
+        XCTAssertNotNil(store.failedSend)
+        XCTAssertNotNil(store.message)
     }
 
     /// The same words as a message that did go are no proof of this one.
@@ -890,6 +983,9 @@ final class StandInSite: @unchecked Sendable {
     /// saved of one that was replaced.
     private var past: [String: [[String: Any]]] = [:]
     private var saved: Set<Int> = []
+    /// When each was asked, as the site dates it.
+    private var began: [Int: Date] = [:]
+    private var _older = false
 
     private func locked<T>(_ work: () -> T) -> T {
         lock.lock()
@@ -932,6 +1028,10 @@ final class StandInSite: @unchecked Sendable {
     var accepting: Bool { get { locked { _accepting } } set { locked { _accepting = newValue } } }
     /// The thread as it will be, these many seconds from now.
     var tardy: [Double] { get { locked { _tardy } } set { locked { _tardy = newValue } } }
+    /// There are earlier messages than the thread sends at first.
+    var older: Bool { get { locked { _older } } set { locked { _older = newValue } } }
+    /// All that has been said so far was said that long ago.
+    func age(days: Double) { locked { began = began.mapValues { $0.addingTimeInterval(-86_400 * days) } } }
     /// Messages are turned away, with this said.
     var refuses: String? { get { locked { _refuses } } set { locked { _refuses = newValue } } }
 
@@ -961,6 +1061,8 @@ final class StandInSite: @unchecked Sendable {
             _tardy = []
             past = [:]
             saved = []
+            began = [1: Date()]
+            _older = false
         }
     }
 
@@ -974,6 +1076,7 @@ final class StandInSite: @unchecked Sendable {
                 if !failed { saved.insert(_turns) }
             }
             _turns += 1
+            began[_turns] = Date()
             frames = [["type": "status", "text": "Working on it"], ["type": "token", "delta": words]]
             over = false
             failed = false
@@ -1095,7 +1198,11 @@ final class StandInSite: @unchecked Sendable {
                 next()
                 return json(["jobId": job])
             case ("GET", "/api/native/chat/conversations/\(Self.thread)/messages") where !_unread:
-                return json(["conversation": ["id": Self.thread, "title": "Calendar"], "hasOlder": false, "messages": messages])
+                let earlier = request.url?.query?.contains("before=") == true
+                var page: [String: Any] = ["conversation": ["id": Self.thread, "title": "Calendar"], "hasOlder": _older && !earlier,
+                                           "messages": earlier ? [row("long-ago", "user", "Long ago", .distantPast)] : messages]
+                if _older, !earlier { page["cursor"] = ["before": "2026-01-01T00:00:00Z", "beforeId": "question"] }
+                return json(page)
             case ("POST", "/api/workflows/orchestrator/chat/presence"):
                 return json(["ok": true])
             default:
@@ -1140,14 +1247,15 @@ final class StandInSite: @unchecked Sendable {
         return out
     }
 
+    private func row(_ id: String, _ role: String, _ content: String, _ at: Date) -> [String: Any] {
+        ["id": id, "role": role, "content": content, "createdAt": ISO8601DateFormatter().string(from: at), "toolSteps": [Any](), "attachments": [Any]()]
+    }
+
     private var messages: [[String: Any]] {
-        func row(_ id: String, _ role: String, _ content: String) -> [String: Any] {
-            ["id": id, "role": role, "content": content, "toolSteps": [Any](), "attachments": [Any]()]
-        }
-        return (1..._turns).flatMap { turn -> [[String: Any]] in
-            let n = turn == 1 ? "" : "-\(turn)"
-            return [row("question" + n, "user", turn == 1 ? "Put these in my calendar" : "And another thing")]
-                + (saved.contains(turn) || (turn == _turns && over && !failed) ? [row("answer" + n, "assistant", "All done.")] : [])
+        (1..._turns).flatMap { turn -> [[String: Any]] in
+            let n = turn == 1 ? "" : "-\(turn)", at = began[turn] ?? Date()
+            return [row("question" + n, "user", turn == 1 ? "Put these in my calendar" : "And another thing", at)]
+                + (saved.contains(turn) || (turn == _turns && over && !failed) ? [row("answer" + n, "assistant", "All done.", at)] : [])
         }
     }
 

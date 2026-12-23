@@ -271,10 +271,12 @@ final class ChatStore: ObservableObject {
     /// turn stopped at a card has said, saved only once it ends; and a message
     /// that never went.
     private func unsaved(since had: Set<String>, on page: [ChatMessage]) -> [ChatMessage] {
-        // It went after all, and only the reply to it was lost.
-        if notGone, let failed = failedSend, arrived(failed, on: page) {
+        // It went after all, and only the reply to it was lost: the thread has
+        // it once more than it had been said by then.
+        if notGone, let failed = failedSend, Self.said(failed.request.message, since: failed.triedAt, in: page) > failed.alike {
             messages.removeAll { $0.id == failed.bubbleId }
             failedSend = nil
+            if message == failed.reason { message = nil }
         }
         let unsent = notGone ? failedSend?.bubbleId : nil
         var ours = messages.filter {
@@ -288,15 +290,14 @@ final class ChatStore: ObservableObject {
         return ours
     }
 
-    /// Whether a message that seemed not to go is in the thread. Counted, as
-    /// the same words may have been said before.
-    private func arrived(_ failed: FailedSend, on page: [ChatMessage]) -> Bool {
-        let there = Set(page.map(\.id))
-        let same = { (row: ChatMessage) in row.isUser && row.content == failed.request.message }
-        let known = messages.filter {
-            same($0) && $0.id != failed.bubbleId && (there.contains($0.id) || $0.id.hasPrefix("local-"))
-        }
-        return page.filter(same).count > known.count
+    /// How often this has been said since then, as nearly as the phone's clock
+    /// and the site's agree. What is asked every day was asked yesterday too.
+    private static func said(_ words: String, since: Date, in rows: [ChatMessage]) -> Int {
+        let from = since.addingTimeInterval(-PendingSend.skew)
+        return rows.filter { row in
+            guard row.isUser, row.content.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return false }
+            return row.createdAt.flatMap(parseTimestamp).map { $0 >= from } ?? true
+        }.count
     }
 
     /// What a turn had said, put back under the thread as it was read again.
@@ -308,10 +309,17 @@ final class ChatStore: ObservableObject {
     /// site has it and has not said what became of it.)
     private var notGone: Bool { failedSend != nil && failedSend?.pendingSince == nil }
 
+    /// The last of the thread itself, which a message that never went is not in.
+    private var foot: ChatMessage? { messages.last { !notGone || $0.id != failedSend?.bubbleId } }
+
     func loadOlder() async {
         guard hasOlder, let cursor, !loading else { return }
         loading = true
-        defer { loaded() }
+        defer {
+            loading = false
+            // Reading the thread again now would take these off it.
+            again = false
+        }
         do {
             let page: MessagePage = try await client.send(
                 "api/native/chat/conversations/\(conversationId)/messages?limit=60&before=\(cursor.before)&beforeId=\(cursor.beforeId)"
@@ -428,6 +436,12 @@ final class ChatStore: ObservableObject {
         var pendingSince: Date? = nil
         /// Fresh-id re-sends already made for this message.
         var freshRetries = 0
+        /// When it was first tried, and how often it had been said just then.
+        let triedAt: Date
+        let alike: Int
+        /// The turn that was waiting on a card as it was sent.
+        let over: String?
+        let reason: String
     }
 
     @Published private(set) var failedSend: FailedSend?
@@ -459,7 +473,7 @@ final class ChatStore: ObservableObject {
     func retryFailedSend() async {
         guard let failed = failedSend, !sending else { return }
         guard let since = failed.pendingSince else {
-            await start(failed.request, attachments: failed.attachments)
+            await start(failed.request, attachments: failed.attachments, after: failed)
             return
         }
         failedSend = nil
@@ -471,7 +485,7 @@ final class ChatStore: ObservableObject {
         case .arrived:
             message = "That message arrived — it is in the thread above."
         case .resend(let fresh):
-            await start(fresh, attachments: failed.attachments,
+            await start(fresh, attachments: failed.attachments, after: failed,
                         pendingSince: since, freshRetries: failed.freshRetries + 1)
         case .giveUp(let reason):
             message = reason
@@ -479,7 +493,8 @@ final class ChatStore: ObservableObject {
         }
     }
 
-    private func start(_ request: TurnRequest, attachments: [ChatAttachment],
+    /// `after`: the attempt before this one, if it is being tried again.
+    private func start(_ request: TurnRequest, attachments: [ChatAttachment], after first: FailedSend? = nil,
                        pendingSince: Date? = nil, freshRetries: Int = 0) async {
         let attemptedAt = Date()
         // Whatever turn was waiting here is over once this is taken. Coming
@@ -499,12 +514,19 @@ final class ChatStore: ObservableObject {
         failedSend = nil
         message = nil
         activity = TurnActivity()
+        let triedAt = first?.triedAt ?? attemptedAt
+        let alike = first?.alike ?? Self.said(request.message, since: attemptedAt, in: messages)
 
         var userBubble = ChatMessage.pending(id: "local-user-\(UUID().uuidString)", role: "user", content: request.message)
         userBubble.attachments = attachments
         messages.append(userBubble)
         liveBubbleId = addBubble(for: nil)
         livePage = nil
+
+        func failed(_ reason: String) -> FailedSend {
+            FailedSend(request: request, attachments: attachments, bubbleId: userBubble.id,
+                       triedAt: triedAt, alike: alike, over: before?.job, reason: reason)
+        }
 
         let body: Data
         do {
@@ -518,13 +540,13 @@ final class ChatStore: ObservableObject {
         case .started(let job):
             begin(job)
         case .refused(let reason):
-            notSent(request, attachments: attachments, bubbleId: userBubble.id, reason: reason)
+            notSent(failed(reason))
             putBack(before)
         case .expired:
             finish(with: "This iPhone needs pairing again.")
             putBack(before)
         case .notSent(let reason):
-            notSent(request, attachments: attachments, bubbleId: userBubble.id, reason: reason)
+            notSent(failed(reason))
             putBack(before)
         case .stillPending:
             // The server holds this send and has not finished accepting it —
@@ -533,14 +555,18 @@ final class ChatStore: ObservableObject {
             // "Try again" then re-reads the thread and re-sends at most once
             // under a fresh id (`retryFailedSend`), never this id forever.
             let reason = "That message is still being accepted. Check the thread before sending it again."
-            notSent(request, attachments: attachments, bubbleId: userBubble.id, reason: reason)
+            notSent(failed(reason))
             failedSend?.pendingSince = pendingSince ?? attemptedAt
             failedSend?.freshRetries = freshRetries
             let at = moves
             await load()
-            // It was taken after all, and its turn has been joined meanwhile.
-            guard moves == at else { return }
             // `load` clears the banner on success; put the reason back.
+            guard moves == at else {
+                // A turn has been joined meanwhile, and `attach` has let go of
+                // the message if it may be its own.
+                if failedSend != nil { message = reason }
+                return
+            }
             if freshRetries >= PendingSend.freshRetryCap {
                 // Already re-sent once and still stuck: no more "Try again".
                 failedSend = nil
@@ -629,14 +655,14 @@ final class ChatStore: ObservableObject {
 
     /// The send did not get through. The question stays on screen with
     /// "Try again" in the banner; the empty answer under it goes.
-    private func notSent(_ request: TurnRequest, attachments: [ChatAttachment], bubbleId: String, reason: String) {
+    private func notSent(_ failed: FailedSend) {
         if let id = liveBubbleId { messages.removeAll { $0.id == id } }
         liveBubbleId = nil
         livePage = nil
         sending = false
         activity = TurnActivity()
-        failedSend = FailedSend(request: request, attachments: attachments, bubbleId: bubbleId)
-        message = reason
+        failedSend = failed
+        message = failed.reason
         streamTick &+= 1
         SRHaptic.bad()
     }
@@ -750,7 +776,9 @@ final class ChatStore: ObservableObject {
         if let job = probe.liveJob, job == gone || ended.dropFirst(over).contains(job) { return }
         // The site's record of a turn can be a moment behind its stream.
         if let job = probe.runningElsewhere?.jobId, seenOut.contains(job) { return }
-        if unread {
+        // (If a message seemed not to go, this may be its own turn. The thread
+        // can tell.)
+        if unread || (notGone && probe.liveJob != nil && probe.liveJob != jobId) {
             await load()
             guard moves == at else { return }
         }
@@ -847,8 +875,14 @@ final class ChatStore: ObservableObject {
     private func attach(_ job: String, open: [ActiveTurnProbe.OpenGate], turn: ActiveTurnProbe.Turn?, partialText: String) {
         clearCards()
         moves += 1
-        message = nil
-        failedSend = nil
+        // What never went is still to be sent. What was in doubt is settled,
+        // unless this is the turn it was sent over.
+        if let failed = failedSend, notGone || failed.over == job {
+            message = failed.reason
+        } else {
+            message = nil
+            failedSend = nil
+        }
         // A thread has one turn at a time, so any other it was following is over.
         if let hint = activeTurns.entry(for: conversationId)?.jobId, hint != job { activeTurns.clear(conversationId) }
         jobId = job
@@ -1015,7 +1049,7 @@ final class ChatStore: ObservableObject {
     /// (`GateHold`), so one answered at the desk meanwhile is not shown again.
     private func rejoinIfRunning() {
         guard !sending, jobId == nil, !SRDemo.isOn, let entry = activeTurns.entry(for: conversationId) else { return }
-        guard let last = messages.last, last.isUser else {
+        guard let last = foot, last.isUser else {
             activeTurns.clear(conversationId, jobId: entry.jobId)
             return
         }
@@ -1380,7 +1414,7 @@ final class ChatStore: ObservableObject {
         // Lost before anything was saved (a restart on a site without the
         // durable record, another slot): keep what it had said on screen
         // rather than leave the question looking unanswered.
-        if !partial.isEmpty, messages.last?.isUser == true {
+        if !partial.isEmpty, foot?.isUser == true {
             adrift = [addBubble(for: job, saying: partial)]
             streamTick &+= 1
         }
@@ -1738,11 +1772,13 @@ final class ChatStore: ObservableObject {
     }
 
     /// A bubble at the foot of the thread, for what a turn has said or says
-    /// next. Which turn is not known yet while its message is being sent.
+    /// next. Which turn is not known yet while its message is being sent. A
+    /// message that never went is not what it answers, and stays below it.
     @discardableResult
     private func addBubble(for job: String?, saying text: String = "") -> String {
         let id = "local-assistant-\(UUID().uuidString)"
-        messages.append(ChatMessage.pending(id: id, role: "assistant", content: text))
+        let last = messages.last.map { notGone && $0.id == failedSend?.bubbleId } ?? false
+        messages.insert(ChatMessage.pending(id: id, role: "assistant", content: text), at: messages.count - (last ? 1 : 0))
         turnOf[id] = job
         return id
     }
