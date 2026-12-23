@@ -653,7 +653,7 @@ struct ChatScreen: View {
             // somebody is typing. One longer than the screen starts at its top,
             // because it is read before it is answered; one that fits is shown
             // whole, as the foot of the thread is as far as this can scroll.
-            .task(id: asking) {
+            .task(id: Asked(kind: asking, card: store.cardId)) {
                 guard let asking else { return }
                 if draft.isEmpty { composerFocused = false }
                 try? await Task.sleep(for: .milliseconds(400))
@@ -872,6 +872,13 @@ struct ChatScreen: View {
 
     /// What hangs off the last turn.
     private enum Waiting: Hashable { case working, elsewhere, blocked, plan, clarify, approval, key }
+
+    /// The question on the page. A second approval after the first is another
+    /// question, though its card stands in the same place.
+    private struct Asked: Equatable {
+        let kind: Waiting?
+        let card: String?
+    }
 
     private var waiting: [Waiting] {
         var out: [Waiting] = []

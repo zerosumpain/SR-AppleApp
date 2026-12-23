@@ -248,6 +248,155 @@ final class ChatQuestionsTests: XCTestCase {
         await finished()
         XCTAssertEqual(shown, ["a", "b"])
     }
+
+    func testAPressOnAnotherWithTheStreamHeld() async {
+        site.presence = true
+        for name in ["a", "b"] { site.confirm(id(name)) }
+        store.startPresence()
+        await open()
+        await up("a")
+        await store.bringUp(id("b"))
+        for name in ["b", "a"] { await refuse(name) }
+        await finished()
+        XCTAssertEqual(shown, ["a", "b", "a"])
+    }
+
+    // MARK: Answered at the desk
+
+    /// One asked while another was up, and answered at the desk before it.
+    func testOneAskedAndAnsweredBehindTheCardIsNeverShown() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.confirm(id("b"))
+        XCTAssertTrue(site.answer(id("b")))
+        await refuse("a")
+        await finished()
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// Two of three answered at the desk, one of them not yet said here.
+    func testOnlyTheOneStillOpenIsAsked() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        for name in ["b", "c"] { site.confirm(id(name)) }
+        for name in ["a", "b"] { XCTAssertTrue(site.answer(id(name))) }
+        await store.rejoin()
+        await refuse("c")
+        await finished()
+        XCTAssertEqual(shown, ["a", "c"])
+    }
+
+    /// Another tab, or a pocket, in the middle of a turn: a question is asked
+    /// and answered at the desk, the turn ends, and the thread is opened again.
+    func testOneAskedAndAnsweredWhileThePhoneWasAwayIsNeverShown() async {
+        site.busy = true
+        site.confirm(id("a"))
+        await open()
+        await refuse("a")
+        await until("the turn to go on") { store.sending }
+        store.stop()
+        store.stopPresence()
+        site.confirm(id("b"))
+        XCTAssertTrue(site.answer(id("b")))
+        site.finish()
+        store.resume()
+        store.startPresence()
+        await open()
+        await finished()
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// On a slow line the answer can be a good way behind the question. The
+    /// card is up by then, and the server is asked.
+    func testAnAnswerThatIsSlowToFollowTakesTheCardDown() async {
+        site.busy = true
+        site.confirm(id("a"))
+        await open()
+        await refuse("a")
+        site.confirm(id("b"))
+        site.streamsTo = site.length
+        XCTAssertTrue(site.answer(id("b")))
+        await until("b to come and go") { shown.last == "b" && store.approval == nil }
+        site.finish()
+        site.streamsTo = .max
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+
+    /// No to a key that was given at the desk, with another question open.
+    func testAKeyTurnedDownTooLateGoesOnToTheNext() async {
+        site.key(id("k"))
+        site.confirm(id("b"))
+        await open()
+        await until("the key") { store.keyAsk?.requestId == id("k") }
+        XCTAssertTrue(site.answer(id("k")))
+        await store.rejectKey()
+        XCTAssertNil(store.keyAsk)
+        XCTAssertNotNil(store.message)
+        await refuse("b")
+        await finished()
+        XCTAssertEqual(shown, ["k", "b"])
+    }
+
+    // MARK: What the server said is no longer so
+
+    /// Asked with nothing open; by the time the answer is in, there is.
+    func testALateReplyDoesNotTakeDownANewerCard() async {
+        site.busy = true
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        XCTAssertTrue(site.answer(id("a")))
+        site.late = [2.5]
+        async let slow: Void = store.rejoin()
+        await until("the slow one to be asked") { site.late.isEmpty }
+        await store.rejoin()
+        site.confirm(id("b"))
+        await up("b")
+        await slow
+        XCTAssertEqual(store.approval?.confirmId, id("b"))
+        await refuse("b")
+        site.finish()
+        await finished()
+        XCTAssertEqual(shown, ["a", "b"])
+    }
+
+    /// Asked with a card up; by the time the answer is in, the turn is over.
+    func testALateReplyDoesNotBringATurnBack() async {
+        site.confirm(id("a"))
+        await open()
+        await up("a")
+        site.late = [1]
+        async let slow: Void = store.rejoin()
+        await until("the slow one to be asked") { site.late.isEmpty }
+        XCTAssertTrue(site.answer(id("a")))
+        await store.serverTurnEnded(jobId: StandInSite.job)
+        await finished()
+        await slow
+        await finished()
+        XCTAssertEqual(store.messages.map(\.id), ["question", "answer"])
+        XCTAssertEqual(shown, ["a"])
+    }
+
+    /// The server lets the turn go with a question still to come up.
+    func testNoCardGoesUpForATurnThatIsGone() async {
+        site.tells = .nothing
+        site.vanishes = true
+        site.confirm(id("a"))
+        await open()
+        await until("the turn to be let go") { !store.sending }
+        try? await Task.sleep(for: .seconds(GateHold.settle + 0.3))
+        XCTAssertEqual(shown, [])
+        XCTAssertEqual(store.messages.last?.content, "Right then.")
+
+        // Found again, and what it had said is not said twice.
+        site.vanishes = false
+        await store.rejoin()
+        await up("a")
+        XCTAssertEqual(store.messages.map(\.content), ["Put these in my calendar", "Right then."])
+    }
 }
 
 /// strangeramblings.com, as far as one thread with one turn on it goes. What
@@ -267,6 +416,11 @@ final class StandInSite: @unchecked Sendable {
     private var _answered: [String] = []
     private var _tells = Tells.every
     private var _presence = false
+    private var _busy = false
+    private var _vanishes = false
+    private var gone = false
+    private var _late: [Double] = []
+    private var _streamsTo = Int.max
 
     private func locked<T>(_ work: () -> T) -> T {
         lock.lock()
@@ -277,6 +431,18 @@ final class StandInSite: @unchecked Sendable {
     var answered: [String] { locked { _answered } }
     var tells: Tells { get { locked { _tells } } set { locked { _tells = newValue } } }
     var presence: Bool { get { locked { _presence } } set { locked { _presence = newValue } } }
+    /// Another tool is at work: the turn does not end with the last answer.
+    var busy: Bool { get { locked { _busy } } set { locked { _busy = newValue } } }
+    /// The server loses the turn once it has said what there is.
+    var vanishes: Bool {
+        get { locked { _vanishes } }
+        set { locked { _vanishes = newValue; gone = false } }
+    }
+    /// `/chat/active` says how things are now, and these many seconds late.
+    var late: [Double] { get { locked { _late } } set { locked { _late = newValue } } }
+    /// How much of the stream is getting through.
+    var streamsTo: Int { get { locked { _streamsTo } } set { locked { _streamsTo = newValue } } }
+    var length: Int { locked { frames.count } }
 
     func reset() {
         locked {
@@ -285,6 +451,11 @@ final class StandInSite: @unchecked Sendable {
             _answered = []
             _tells = .every
             _presence = false
+            _busy = false
+            _vanishes = false
+            gone = false
+            _late = []
+            _streamsTo = .max
         }
     }
 
@@ -294,6 +465,13 @@ final class StandInSite: @unchecked Sendable {
 
     func confirm(_ id: String) {
         ask(["type": "confirm", "confirmId": id, "prompt": "Add it?", "card": ["title": "Add this to your calendar?"]])
+    }
+
+    func key(_ id: String) {
+        ask(["type": "secret_request", "requestId": id, "form": [
+            "id": id, "title": "A key for the map", "jobId": Self.job, "requestId": id,
+            "fields": [["name": "key", "label": "Key", "secret": true] as [String: Any]],
+        ] as [String: Any]])
     }
 
     func say(_ text: String) { ask(["type": "token", "delta": text]) }
@@ -326,16 +504,25 @@ final class StandInSite: @unchecked Sendable {
             _answered.append(id)
             frames.append(["type": kind.1, kind.0: id])
             result("calendar_add")
-            if open.isEmpty {
-                say("All done.")
-                frames.append(["type": "done", "result": ["message": "All done."]])
-                over = true
-            }
+            if open.isEmpty, !_busy { finish() }
             return true
         }
     }
 
+    func finish() {
+        locked {
+            say("All done.")
+            frames.append(["type": "done", "result": ["message": "All done."]])
+            over = true
+        }
+    }
+
     // MARK: What the site says
+
+    /// How late the next answer to `/chat/active` is.
+    fileprivate func delay(_ request: URLRequest) -> Double {
+        locked { request.url?.path.hasSuffix("/chat/active") == true && !_late.isEmpty ? _late.removeFirst() : 0 }
+    }
 
     fileprivate func reply(_ request: URLRequest, body: Data?) -> (status: Int, type: String, body: Data) {
         locked {
@@ -345,8 +532,10 @@ final class StandInSite: @unchecked Sendable {
                 return json(active)
             case ("GET", "/api/workflows/orchestrator/chat/stream"):
                 let after = request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init) ?? -1
-                let text = frames.enumerated().filter { $0.offset > after }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
-                return (200, "text/event-stream", Data((": hello\n\n" + text.joined()).utf8))
+                let text = frames.enumerated().filter { $0.offset > after && $0.offset < _streamsTo }.map { "id: \($0.offset)\ndata: \(Self.text($0.element))\n\n" }
+                gone = _vanishes
+                let end = gone ? "data: {\"type\":\"error\",\"message\":\"job not found\"}\n\n" : ""
+                return (200, "text/event-stream", Data((": hello\n\n" + text.joined() + end).utf8))
             case ("PATCH", "/api/workflows/orchestrator/chat"):
                 let id = ["planId", "confirmId", "clarifyId", "requestId"].compactMap { sent[$0] as? String }.first ?? ""
                 return answer(id) ? json(["ok": true]) : json(["error": "no waiter registered for that key"], 404)
@@ -364,7 +553,7 @@ final class StandInSite: @unchecked Sendable {
     }
 
     private var active: [String: Any] {
-        let running = !over, waiting = open
+        let running = !over && !gone, waiting = open
         func gate(_ one: (seq: Int, frame: [String: Any])) -> [String: Any] {
             ["kind": one.frame["type"] ?? "", "id": "gate:\(card(one.frame) ?? "")", "payload": one.frame]
         }
@@ -406,9 +595,13 @@ final class StandInSite: @unchecked Sendable {
             guard let url = request.url, let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": reply.type]
             ) else { return }
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: reply.body)
-            client?.urlProtocolDidFinishLoading(self)
+            let send = { [self] in
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: reply.body)
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            let delay = StandInSite.shared.delay(request)
+            if delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: send) } else { send() }
         }
 
         override func stopLoading() {}

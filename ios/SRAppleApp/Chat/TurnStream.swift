@@ -404,21 +404,27 @@ struct TurnStreamResume: Equatable {
     ]
 }
 
-/// Gates replayed into a REJOINED turn.
+/// Questions that may be old ones.
 ///
-/// A turn picked up again after a relaunch is streamed from the start, into a
-/// fresh bubble. If it stopped at a plan or a question and was answered at the
-/// desk, the replay carries that gate AND everything after it — and acting on
-/// the gate the moment it arrives would park the turn on a card nobody needs.
-/// So in a rejoin a gate is HELD; anything that shows the turn moved on drops
-/// it; the ones still held once the replay has gone quiet are the real ones.
+/// A phone that was away catches up from the stream: the whole turn after a
+/// relaunch, or what it missed from another tab or a pocket. If the turn
+/// stopped at a plan or a question and was answered at the desk, that carries
+/// the gate AND everything after it — and acting on the gate the moment it
+/// arrives would park the turn on a card nobody needs. So a gate is HELD;
+/// anything that shows the turn moved on drops it; the ones still held once
+/// the stream has gone quiet are the real ones.
 ///
 /// Ones, because a turn's tools run side by side: it can stop at three
 /// approvals at once, with another tool's results still arriving behind them.
 enum GateHold {
     static let gates: Set<String> = ["plan", "confirm", "clarify", "secret_request", "approval"]
-    /// How long the replay must be quiet before a held gate is believed.
+    /// How long a whole turn's replay must be quiet before a held gate is
+    /// believed.
     static let settle: TimeInterval = 1.2
+    /// The same, for a turn the phone was following: too short to notice on a
+    /// question asked just now, and longer than an answer takes to follow the
+    /// question it is for when both are old.
+    static let pause: TimeInterval = 0.3
 
     /// The questions met and not seen answered, oldest first, after one more
     /// frame. PURE.

@@ -34,6 +34,7 @@ The answers that settled the design:
 | Does a yes to an idea need Face ID | Yes | It starts a build, which spends | One flag on the site |
 | Approve on the lock screen | Opens the app for Face ID | iOS only offers the prompt in the app. Where the notification showed all of it the prompt comes at once, otherwise the card first | `AlertActions` |
 | Several approvals open at once | One at a time: the one that was pressed, then the oldest | A turn's tools run side by side, so three things for the calendar are three approvals. The server lists them all, the phone keeps the ones its place in the stream is past, and none is asked twice | `TurnRejoin`, `AnsweredCards` |
+| When a question goes up | A third of a second after it arrives | A phone that was away catches up from the stream, and one answered at the desk has its answer right behind it. Put up at once, it stood in front of a turn that was already over | `GateHold.pause` |
 | Approve on the Watch | Says to use the iPhone | A wrist cannot open the Enclave's key | n/a |
 | The look for somebody who never picked one | Daylight | It is the one that answers "colours and themes need updating" without anybody opening Settings. A choice already made is kept | `SRPaletteChoice` |
 | A new key that the service turns down | Nothing is replaced | The old one may still be good | n/a |
