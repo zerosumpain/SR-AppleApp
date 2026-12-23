@@ -124,9 +124,8 @@ struct HealthScreen: View {
             case .insights: HealthInsightsScreen(hub: hub, noticed: noticed)
             case .sleep: SleepAnalyticsScreen(hub: hub)
             case .measure(let key): MeasureScreen(key: key)
+            case .link(let measure, let link): ReadLinkOpening(measure: measure, link: link)
             case .instruments: if let h = hub.hub { InstrumentsScreen(hub: h) }
-            case .forecast: if let h = hub.hub { ForecastScreen(hub: h) }
-            case .forecastDetail(let key): if let h = hub.hub { ForecastScreen(hub: h, focus: key) }
             case .tripwires: if let h = hub.hub { TripwiresScreen(hub: h) }
             case .moves: if let h = hub.hub { MovesScreen(hub: h) }
             case .experiments: if let h = hub.hub { ExperimentsScreen(hub: h) }
@@ -369,23 +368,6 @@ fileprivate extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-// MARK: - On the band
-
-/// "These are not you", said on the band where the figures are.
-struct SRInkMockNote: View {
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(SR.accentOnDark)
-            Text("Demonstration data — no real measurement landed in this window, so these figures are synthetic.")
-                .font(SR.Text.mono())
-                .foregroundStyle(SR.onInk(.note))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 extension HealthFigure {
     /// The value and the unit apart, for a tile that sets them in two faces.
     /// Percent stays attached — "62 %" reads as two things.
@@ -399,128 +381,9 @@ extension HealthFigure {
     }
 }
 
-/// A figure, as a tappable tile with its movement.
-struct FigureTile: View {
-    let figure: HealthFigure
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(figure.label.uppercased())
-                .font(SR.Text.label())
-                .tracking(1.2)
-                .foregroundStyle(SR.inkMuted)
-                .lineLimit(1)
-
-            Text(figure.displayWithUnit)
-                .font(SR.Text.figure(30))
-                .foregroundStyle(SR.ink)
-                // See SRTileGrid: the grid folds at accessibility sizes rather
-                // than the figure shrinking back to where it started.
-                .lineLimit(1)
-
-            HStack(spacing: 5) {
-                if let delta = figure.deltaDisplay {
-                    Image(systemName: figure.direction == "down" ? "arrow.down.right" : "arrow.up.right")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(delta).font(SR.Text.mono())
-                } else {
-                    Text(figure.caption).font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
-                }
-            }
-            .foregroundStyle(tone)
-            .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(SR.cardPadding)
-        .frame(minHeight: 104, alignment: .topLeading)
-        .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "\(figure.label): \(figure.displayWithUnit)"
-            + (figure.deltaDisplay.map { ", \($0) \(figure.caption)" } ?? ", \(figure.caption)")
-            + (figure.improving == nil ? "" : figure.improving! ? ", improving" : ", worse")
-        )
-    }
-
-    /// The accent's counterpart, not the accent. Colour here means "the number
-    /// moved in the good direction for THIS metric", which is not the same
-    /// question as "this is the important thing on the screen".
-    private var tone: Color {
-        guard let improving = figure.improving else { return SR.inkGhost }
-        return improving ? SR.good : SR.accent
-    }
-}
-
-/// One figure, thirty days of it.
-/// A figure opened from Home by its key. Today's copy is the fallback: the
-/// summary's has the fourteen days behind it, and is what is drawn once it
-/// is in.
+/// A figure opened from Home, by the figure: its page is the measure's own.
 struct HealthFigureRef: Hashable {
     let today: HealthFigure
-}
-
-struct HealthFigureByKey: View {
-    let ref: HealthFigureRef
-    @ObservedObject var store: HealthStore
-
-    var body: some View {
-        let full = store.summary?.figures.first { $0.key == ref.today.key }
-        FigureDetail(figure: full ?? ref.today)
-            .task { if store.summary == nil { await store.load() } }
-    }
-}
-
-struct FigureDetail: View {
-    let figure: HealthFigure
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(figure.displayWithUnit)
-                        .font(SR.Text.hero(48))
-                        .foregroundStyle(SR.ink)
-                    Text(figure.caption)
-                        .font(SR.Text.mono())
-                        .tracking(1.1)
-                        .foregroundStyle(SR.inkMuted)
-                    if let delta = figure.deltaDisplay {
-                        Text(delta + (figure.improving == true ? " — the good direction" : ""))
-                            .font(SR.Text.secondary())
-                            .foregroundStyle(figure.improving == true ? SR.good : SR.accent)
-                    }
-                }
-
-                if let series = figure.series, series.count > 1 {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SRSectionLabel(text: "Last \(series.count) days", trailing: range(series))
-                        SRSparkline(values: series)
-                            .frame(height: 120)
-                    }
-                } else {
-                    Text("No history for this figure yet.")
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkMuted)
-                }
-
-                Text("Measured and derived on the website. The phone shows what /health computed; it does not recompute anything.")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, SR.gutter)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .srPaper()
-        .navigationTitle(figure.label)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func range(_ series: [Double]) -> String {
-        guard let low = series.min(), let high = series.max() else { return "" }
-        return "\(Int(low.rounded()))–\(Int(high.rounded()))"
-    }
 }
 
 /// A line, and the band it moves in. No axes, no grid.

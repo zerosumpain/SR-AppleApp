@@ -36,22 +36,6 @@ struct HubDigest: Decodable {
         let factors: [Factor]
     }
 
-    struct Planner: Decodable, Hashable {
-        let headline: String
-        let detail: String?
-    }
-
-    struct Tile: Decodable, Hashable, Identifiable {
-        let key: String
-        let label: String
-        let display: String
-        let unit: String?
-        let foot: String?
-        let tone: HubTone
-        let series: [Double]
-        var id: String { key }
-    }
-
     struct Instrument: Decodable, Hashable, Identifiable {
         let key: String
         let label: String
@@ -61,23 +45,6 @@ struct HubDigest: Decodable {
         let tone: HubTone
         let reading: String
         let meaning: String
-        var id: String { key }
-    }
-
-    struct Forecast: Decodable, Hashable, Identifiable {
-        struct Point: Decodable, Hashable { let date: String; let value: Double }
-        struct ConePoint: Decodable, Hashable { let date: String; let value: Double; let low: Double; let high: Double }
-        let key: String
-        let label: String
-        let unit: String?
-        let horizonDays: Int
-        let now: Double?
-        let projected: Double?
-        let low: Double?
-        let high: Double?
-        let reading: String
-        let history: [Point]
-        let cone: [ConePoint]
         var id: String { key }
     }
 
@@ -102,7 +69,7 @@ struct HubDigest: Decodable {
 
         var tripped: Bool { state == "tripped" }
         var close: Bool { state == "close" }
-        /// The ones worth a line on the main tab.
+        /// The ones that need a look.
         var live: Bool { tripped || close }
     }
 
@@ -118,18 +85,6 @@ struct HubDigest: Decodable {
         let slipping: Int
         let noRead: Int
         let gettable: [Gettable]
-    }
-
-    struct Plan: Decodable, Hashable {
-        struct Evidence: Decodable, Hashable, Identifiable {
-            let label: String
-            let display: String
-            var id: String { label }
-        }
-        let sport: String
-        let headline: String
-        let why: [String]
-        let evidence: [Evidence]
     }
 
     struct Experiment: Decodable, Hashable, Identifiable {
@@ -156,14 +111,10 @@ struct HubDigest: Decodable {
     let isMock: Bool
     let lede: String?
     let readiness: Readiness?
-    let planner: Planner?
-    let tiles: [Tile]
     let instruments: [Instrument]
-    let forecasts: [Forecast]
     let moves: [Move]
     let tripwires: [Tripwire]
     let segments: Segments?
-    let plan: Plan?
     let experiments: [Experiment]
     let verdict: Verdict?
     /// Overnight vitals, the Watch beside the WHOOP strap. Optional: servers

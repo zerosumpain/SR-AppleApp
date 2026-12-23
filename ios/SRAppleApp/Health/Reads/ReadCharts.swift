@@ -604,26 +604,67 @@ struct YearChart: Equatable {
 enum WebLayout {
     struct Spot: Equatable {
         let at: CGPoint
-        /// Where its name goes: outside the circle, on its own side.
+        /// The middle of where its name goes, clear of the circle.
         let name: CGPoint
-        /// -1 to the left of the circle, 1 to the right, 0 over or under it.
+        /// Which way its words run from the mark: -1 ends at it, 1 begins at
+        /// it, 0 is over it.
         let side: Int
     }
 
-    /// Round from the top, clockwise. PURE.
-    static func spots(_ count: Int, in size: CGSize, radius: CGFloat, mark: CGFloat) -> [Spot] {
+    /// Between a mark and its name.
+    static let gap: CGFloat = 5
+
+    /// Round from the foot, clockwise, each with its name out to its own side
+    /// in a box of `name`. The first is always at the foot, for the page's line
+    /// to leave from, so its name stands clear to the right of that. PURE.
+    static func spots(_ count: Int, in size: CGSize, radius: CGFloat, mark: CGFloat, name: CGSize) -> [Spot] {
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
         return (0..<count).map { index in
-            // From the foot, so there is always one there for the page's line
-            // to leave from.
             let angle = CGFloat.pi / 2 + 2 * CGFloat.pi * CGFloat(index) / CGFloat(max(1, count))
             let dx = cos(angle), dy = sin(angle)
-            let side = abs(dx) < 0.25 ? 0 : dx > 0 ? 1 : -1
-            let out = radius + mark / 2 + (side == 0 ? 12 : 6)
-            return Spot(at: CGPoint(x: centre.x + dx * radius, y: centre.y + dy * radius),
-                        name: CGPoint(x: centre.x + dx * out, y: centre.y + dy * out), side: side)
+            let at = CGPoint(x: centre.x + dx * radius, y: centre.y + dy * radius)
+            if index == 0 {
+                return Spot(at: at, name: CGPoint(x: at.x + gap * 2 + name.width / 2, y: at.y + mark / 2 + gap + name.height / 2), side: 1)
+            }
+            // Straight over the top is the only one with no side to go to.
+            guard abs(dx) > 0.01 else { return Spot(at: at, name: CGPoint(x: at.x, y: at.y - mark / 2 - gap - name.height / 2), side: 0) }
+            let side: CGFloat = dx > 0 ? 1 : -1
+            return Spot(at: at, name: CGPoint(x: at.x + side * (mark / 2 + gap + name.width / 2), y: at.y), side: Int(side))
         }
     }
+
+    /// The marks and the names' boxes, none of them over another. PURE.
+    static func clear(_ spots: [Spot], mark: CGFloat, name: CGSize) -> Bool {
+        let names = spots.map { CGRect(x: $0.name.x - name.width / 2, y: $0.name.y - name.height / 2, width: name.width, height: name.height) }
+        let all = names + spots.map { CGRect(x: $0.at.x - mark / 2, y: $0.at.y - mark / 2, width: mark, height: mark) }
+        return !names.indices.contains { index in
+            all.indices.contains { $0 != index && names[index].insetBy(dx: 1, dy: 1).intersects(all[$0]) }
+        }
+    }
+
+    /// How big a mark is, and the room its name has: two lines of it where they
+    /// all clear each other, else one, else a smaller mark as well. PURE.
+    static func fit(_ count: Int, in width: CGFloat) -> (mark: CGFloat, name: CGSize) {
+        let sizes: [(mark: CGFloat, name: CGSize)] = [(34, CGSize(width: 62, height: 31)), (34, CGSize(width: 62, height: 16)), (26, CGSize(width: 62, height: 16))]
+        return sizes.first { mark, name in
+            let radius = Self.radius(in: width, mark: mark, name: name), size = CGSize(width: width, height: tall(radius, mark: mark, name: name))
+            return clear(Self.spots(count, in: size, radius: radius, mark: mark, name: name), mark: mark, name: name)
+        } ?? sizes[2]
+    }
+
+    /// How big the whole of it is, across a page this wide. PURE.
+    static func size(_ count: Int, in width: CGFloat) -> CGSize {
+        let (mark, name) = fit(count, in: width)
+        return CGSize(width: width, height: tall(radius(in: width, mark: mark, name: name), mark: mark, name: name))
+    }
+
+    /// How far out they can stand and leave the widest name room at the edge. PURE.
+    static func radius(in width: CGFloat, mark: CGFloat, name: CGSize) -> CGFloat {
+        min(120, max(60, width / 2 - mark / 2 - gap - name.width - 8))
+    }
+
+    /// How tall it is: over the top one's name and under the foot's. PURE.
+    static func tall(_ radius: CGFloat, mark: CGFloat, name: CGSize) -> CGFloat { 2 * (radius + mark / 2 + gap + name.height) }
 
     /// The bend of a line between two of them: in towards the middle, so
     /// neighbours do not lie along the rim. PURE.

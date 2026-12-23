@@ -1220,25 +1220,68 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Health, scrolled further")
     }
 
-    /// Insights, one push off the Health tab.
+    /// What goes with what, all the way down, and the web on one of its own.
     @MainActor func testShowcaseHealthInsights() {
         let app = launch()
-        openTab(app, "Health")
-        let insights = byId(app, "health-insights")
-        guard scroll(app, to: insights) else {
-            soft(false, "no Insights tile on the Health tab")
-            return
-        }
-        insights.tap()
-        settle(app)
+        guard openHealth(app, "health-insights", page: "insights") else { return }
+        let sleep = byId(app, "insights-node-sleep")
+        settle(app, on: sleep, seconds: 2)
         attach(app, "Showcase — Health, insights")
-
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Health, insights scrolled")
+        if sleep.exists {
+            sleep.tap()
+            settle(app)
+            attach(app, "Showcase — Insights, sleep picked")
+            sleep.tap()
+        }
+        for index in 2...8 {
+            pageDown(app)
+            attach(app, "Showcase — Insights, \(index)")
+        }
     }
 
-    /// The health notes, under "The read" in Insights.
+    /// The pages behind it, each from its own way in.
+    @MainActor func testShowcaseHealthInsightsPages() {
+        let app = launch()
+        guard openHealth(app, "health-insights", page: "insights") else { return }
+        settle(app, on: byId(app, "insights-node-sleep"), seconds: 2)
+        for (way, page, name, screens) in [("insights-tripwires", "tripwires", "Tripwires", 3), ("insights-moves", "moves", "Moves", 2),
+                                           ("insights-instruments", "instruments", "Instruments", 3), ("insights-experiments", "experiments", "Experiments", 2),
+                                           ("insights-verdict", "verdict", "The verdict", 1)] {
+            let door = byId(app, way)
+            guard scroll(app, to: door) else { soft(false, "no \(way) on Insights"); continue }
+            door.tap()
+            settle(app, on: byId(app, "\(page)-sentence"), seconds: 2)
+            soft(byId(app, page).exists, "\(way) did not open \(page)")
+            walk(app, name, screens: screens)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            settle(app)
+        }
+    }
+
+    /// Last night and both devices, inside the measure.
+    @MainActor func testShowcaseHealthSleep() {
+        let app = launch()
+        guard openHealth(app, "health-sleep", page: "sleep-analytics") else { return }
+        settle(app, on: byId(app, "health-measure-sentence"), seconds: 2)
+        walk(app, "Sleep", screens: 9)
+    }
+
+    /// The web and the night in the looks that treat them most differently, and
+    /// at the largest ordinary text.
+    @MainActor func testShowcaseHealthInsightsLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light"), ("aurora", "dark")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-insights", page: "insights") else { continue }
+            settle(app, on: byId(app, "insights-node-sleep"), seconds: 2)
+            walk(app, "Insights, \(look), \(mode)", screens: 4)
+        }
+        let large = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        guard openHealth(large, "health-insights", page: "insights") else { return }
+        settle(large, on: byId(large, "insights-node-sleep"), seconds: 2)
+        walk(large, "Insights, large text", screens: 4)
+    }
+
+    /// The health notes, near the foot of Insights.
     @MainActor func testShowcaseHealthNoticed() {
         let app = launch()
         openTab(app, "Health")

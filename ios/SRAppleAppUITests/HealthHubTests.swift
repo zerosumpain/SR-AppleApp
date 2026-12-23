@@ -65,21 +65,22 @@ final class HealthHubTests: XCTestCase {
         shoot(app, "Health — further in")
     }
 
-    /// Sleep analytics: last night, the week from both devices, the overnight
-    /// vitals and /health's sleep reads, one push off the tab. In by the strip
-    /// under the bar: its chips were out of sight for two months and nothing
-    /// here had ever tapped one.
-    @MainActor func testSleepAnalyticsOpensWithTheNight() {
+    /// Sleep: the measure, with last night, the week from both devices and the
+    /// overnight vitals inside it, one push off the tab. In by the strip under
+    /// the bar: its chips were out of sight for two months and nothing here had
+    /// ever tapped one.
+    @MainActor func testSleepOpensWithTheNight() {
         let app = openHealth()
         let chip = app.buttons["health-strip-sleep"]
         XCTAssertTrue(chip.waitForExistence(timeout: 10) && chip.isHittable, "the strip under the bar has no chips to tap")
         chip.tap()
-        XCTAssertTrue(app.navigationBars["Sleep analytics"].waitForExistence(timeout: 10), "Sleep analytics did not open")
-        XCTAssertTrue(app.descendants(matching: .any)["sleep-last-night"].firstMatch.waitForExistence(timeout: 10), "no last night")
-        shoot(app, "Health — sleep analytics")
+        XCTAssertTrue(app.navigationBars["Sleep"].waitForExistence(timeout: 10), "Sleep did not open")
+        XCTAssertTrue(app.descendants(matching: .any)["health-measure-sentence"].firstMatch.waitForExistence(timeout: 10), "no sentence over it")
+        XCTAssertTrue(reveal(app, app.descendants(matching: .any)["sleep-last-night"].firstMatch), "no last night")
+        shoot(app, "Health — sleep")
         XCTAssertTrue(reveal(app, app.descendants(matching: .any)["sleep-week"].firstMatch), "no week of nights")
-        XCTAssertTrue(reveal(app, app.descendants(matching: .any)["health-vital-rhr"].firstMatch), "no overnight vitals")
-        shoot(app, "Health — sleep analytics, vitals")
+        XCTAssertTrue(reveal(app, app.descendants(matching: .any)["health-vital-rhr"].firstMatch, swipes: 16), "no overnight vitals")
+        shoot(app, "Health — sleep, both ways")
     }
 
     /// The rings are the readiness answer, not a door to a second Readiness
@@ -99,53 +100,60 @@ final class HealthHubTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["HRV"].waitForExistence(timeout: 10), "HRV did not open its page")
     }
 
-    /// Insights: the read and the live tripwires, one push off the tab.
-    @MainActor func testTheReadDrawsInInsights() {
+    /// Insights opens on what goes with what. One of them touched shows its own
+    /// links, and a link opens the page about the two.
+    @MainActor func testTheWebDrawsAndALinkOpens() {
         let app = openInsights()
-        // A List builds rows as they scroll in, so nothing below the top
-        // EXISTS until it is on screen: scroll first, then assert.
-        let lede = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Today: recovery at")).firstMatch
-        XCTAssertTrue(reveal(app, lede), "the one-line read did not draw")
-        shoot(app, "Health — the read")
-
-        let tripped = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "TRIPPED")).firstMatch
-        XCTAssertTrue(reveal(app, tripped), "a live tripwire should be in Insights")
-        XCTAssertFalse(app.staticTexts["THE PLANNER WOULD COMMISSION"].exists, "Today is gone from Insights")
-        shoot(app, "Health — tripwires and moves")
-    }
-
-    /// The forecast is a two-by-two grid on the page: four tiles, each one
-    /// element, each opening the charts.
-    @MainActor func testTheForecastGridPushes() {
-        let app = openInsights()
-        let tiles = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "forecast:"))
-        XCTAssertTrue(reveal(app, tiles.firstMatch), "no forecast tile")
-        XCTAssertEqual(tiles.count, 4, "the demo's four forecasts should be four tiles")
-        shoot(app, "Health — forecast grid")
-        tiles.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Sleep"].waitForExistence(timeout: 10), "the Sleep tile should open Sleep's forecast")
-        shoot(app, "Health — forecast")
+        XCTAssertTrue(app.descendants(matching: .any)["insights-sentence"].firstMatch.waitForExistence(timeout: 10), "no sentence over Insights")
+        let sleep = app.buttons["insights-node-sleep"]
+        XCTAssertTrue(sleep.waitForExistence(timeout: 10) && sleep.isHittable, "no web of what goes with what")
+        shoot(app, "Health — what goes with what")
+        sleep.tap()
+        XCTAssertTrue(reveal(app, app.staticTexts["What goes with sleep"]), "touching Sleep did not show its own links")
+        let link = app.buttons["insights-link-bed-sleep"]
+        XCTAssertTrue(reveal(app, link), "bedtime is not among the links of Sleep")
+        shoot(app, "Health — what goes with sleep")
+        link.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["health-link"].firstMatch.waitForExistence(timeout: 10), "the link did not open its page")
         // ONE screen was pushed: a single Back is Insights again.
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 10), "one Back should return to Insights")
     }
 
-    @MainActor func testTheFullPicturePushes() {
+    /// What has crossed its line, and where each measure is heading.
+    @MainActor func testWhatNeedsALookAndWhatIsAhead() {
         let app = openInsights()
-        let instruments = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Instruments")).firstMatch
-        XCTAssertTrue(reveal(app, instruments, swipes: 14), "the full picture did not draw")
-        shoot(app, "Health — the full picture")
+        let tripped = app.descendants(matching: .any)["tripwire-sleep-balance"].firstMatch
+        XCTAssertTrue(reveal(app, tripped), "a live tripwire should be in Insights")
+        XCTAssertTrue(tripped.label.contains("Tripped"), "it does not say it has tripped: \(tripped.label)")
+        shoot(app, "Health — needs a look")
+        let ahead = app.buttons["insights-ahead-recovery"]
+        XCTAssertTrue(reveal(app, ahead, swipes: 16), "no forecast for recovery")
+        shoot(app, "Health — four weeks from now")
+        ahead.tap()
+        XCTAssertTrue(app.navigationBars["Recovery"].waitForExistence(timeout: 10), "its forecast should open Recovery")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 10), "one Back should return to Insights")
+    }
+
+    @MainActor func testThePagesBehindInsightsOpen() {
+        let app = openInsights()
+        let instruments = app.buttons["insights-instruments"]
+        XCTAssertTrue(reveal(app, instruments, swipes: 22), "no way into the instruments")
+        shoot(app, "Health — further in from Insights")
 
         instruments.tap()
-        XCTAssertTrue(app.staticTexts["ACWR · EWMA"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Instruments"].waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(app, app.buttons["instrument-acwr"]), "no load ratio among the instruments")
         shoot(app, "Health — instruments")
         app.navigationBars.buttons.firstMatch.tap()
 
-        let verdict = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The verdict")).firstMatch
-        XCTAssertTrue(reveal(app, verdict), "no verdict row")
+        let verdict = app.buttons["insights-verdict"]
+        XCTAssertTrue(reveal(app, verdict), "no way into the verdict")
         verdict.tap()
-        XCTAssertTrue(app.staticTexts["CAPABLE."].waitForExistence(timeout: 10))
+        let sentence = app.descendants(matching: .any)["verdict-sentence"].firstMatch
+        XCTAssertTrue(sentence.waitForExistence(timeout: 10))
+        XCTAssertTrue(sentence.label.contains("Capable."), "the verdict does not open on its headline: \(sentence.label)")
         shoot(app, "Health — the verdict")
     }
 }

@@ -1,28 +1,29 @@
 import SwiftUI
 
-/// One daydream note: what kind of thing it is, the title (a link to the note
-/// on the site), the body, and the three answers.
-///
-/// The same row on the Daydream page (inside a card) and on the Health tab (a
-/// list row), so every control is its own plain button — inside a `List` row
-/// a default button makes the WHOLE row one tap target, and a thumbs-up would
-/// also open the note.
+/// One daydream note, as a stop on Insights: the title (a link to the note on
+/// the site), the body, and the three answers. Every control is its own plain
+/// button, so a thumbs-up does not also open the note.
 struct NoticedNoteRow: View {
     let note: DaydreamNote
     @ObservedObject private var feedback = NoticedFeedback.shared
     @Environment(\.openURL) private var openURL
+    @Environment(\.srPoster) private var poster
     @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            kicker
+        SRLineRow(mark: .symbol(note.channel.icon, .daydream), tint: SR.Hue.daydream.onPage, alignment: .top) {
+            words
+        }
+    }
 
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 6) {
             Button {
                 SRHaptic.tap()
                 openURL(link)
             } label: {
                 Text(note.title)
-                    .font(SR.Text.title(16))
+                    .font(SRType.rounded(17, .bold, .headline))
                     .foregroundStyle(SR.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -33,9 +34,13 @@ struct NoticedNoteRow: View {
             .accessibilityHint("Opens the note on the website")
             .accessibilityIdentifier("noticed-title")
 
+            Text([note.outcome.label, shortAgo(note.createdAt)].filter { !$0.isEmpty }.joined(separator: ", "))
+                .font(SR.Text.secondary(14))
+                .foregroundStyle(SR.inkMuted)
+
             if !note.body.isEmpty {
                 Text(note.body)
-                    .font(SR.Text.secondary())
+                    .font(SR.Text.secondary(14))
                     .foregroundStyle(SR.inkSecondary)
                     .lineSpacing(2)
                     .lineLimit(expanded ? nil : 3)
@@ -52,28 +57,11 @@ struct NoticedNoteRow: View {
 
             actions
         }
-        .padding(.vertical, 4)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
     }
 
     // MARK: - Parts
-
-    private var kicker: some View {
-        HStack(spacing: 6) {
-            Image(systemName: note.channel.icon)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(SR.accent)
-                .accessibilityHidden(true)
-            Text(note.outcome.label.uppercased())
-                .font(SR.Text.label())
-                .tracking(1.2)
-                .foregroundStyle(SR.accent)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            Text(shortAgo(note.createdAt))
-                .font(SR.Text.mono())
-                .foregroundStyle(SR.inkMuted)
-        }
-    }
 
     private var actions: some View {
         let current = feedback.verdict(for: note)
@@ -109,7 +97,7 @@ struct NoticedNoteRow: View {
             if feedback.didFail(note) {
                 Text("Not saved. Try again.")
                     .font(SR.Text.mono())
-                    .foregroundStyle(SR.error)
+                    .foregroundStyle(poster?.drawn(SR.error) ?? SR.error)
             } else if let status = statusLine(current) {
                 Text(status)
                     .font(SR.Text.mono())
@@ -126,9 +114,9 @@ struct NoticedNoteRow: View {
         } label: {
             Image(systemName: on ? "\(icon).fill" : icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(on ? SR.accent : SR.inkMuted)
+                .foregroundStyle(on ? own : SR.inkMuted)
                 .frame(width: 40, height: 34)
-                .background(on ? SR.accent.opacity(0.12) : Color.clear, in: Capsule())
+                .background(on ? own.opacity(0.14) : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -136,6 +124,8 @@ struct NoticedNoteRow: View {
         .accessibilityAddTraits(on ? AccessibilityTraits.isSelected : [])
         .accessibilityIdentifier(id)
     }
+
+    private var own: Color { poster?.mark ?? SR.Hue.daydream.onPage }
 
     private func statusLine(_ verdict: DaydreamVerdict?) -> String? {
         switch verdict {

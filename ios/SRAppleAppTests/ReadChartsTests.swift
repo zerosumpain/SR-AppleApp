@@ -262,15 +262,28 @@ final class ReadChartsTests: XCTestCase {
     // MARK: - The web, and a route
 
     func testTheWebHasOneAtTheFootForTheLineToLeaveFrom() {
-        let size = CGSize(width: 300, height: 260)
-        for count in 1...10 {
-            let spots = WebLayout.spots(count, in: size, radius: 90, mark: 30)
-            XCTAssertEqual(spots.count, count)
-            XCTAssertEqual(spots[0].at.x, 150, accuracy: 0.01)
-            XCTAssertEqual(spots[0].at.y, 220, accuracy: 0.01)
-            XCTAssertTrue(spots.allSatisfy { $0.at.y <= spots[0].at.y + 0.01 })
-            for spot in spots where spot.side != 0 { XCTAssertEqual(spot.name.x > spot.at.x, spot.side > 0) }
+        // A phone, a small one, and the smallest.
+        for width in [402.0, 375.0, 320.0] {
+            for count in 1...14 {
+                let (mark, name) = WebLayout.fit(count, in: width), radius = WebLayout.radius(in: width, mark: mark, name: name)
+                let size = CGSize(width: width, height: WebLayout.tall(radius, mark: mark, name: name))
+                let spots = WebLayout.spots(count, in: size, radius: radius, mark: mark, name: name)
+                XCTAssertEqual(spots.count, count)
+                XCTAssertEqual(spots[0].at.x, width / 2, accuracy: 0.01)
+                XCTAssertEqual(spots[0].at.y, size.height / 2 + radius, accuracy: 0.01)
+                XCTAssertTrue(spots.allSatisfy { $0.at.y <= spots[0].at.y + 0.01 })
+                let names = spots.map { CGRect(x: $0.name.x - name.width / 2, y: $0.name.y - name.height / 2, width: name.width, height: name.height) }
+                for box in names { XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: -0.5).contains(box), "\(count) at \(width)") }
+                // Thirteen is everything there is to link.
+                if count <= (width > 330 ? 13 : 11) { XCTAssertTrue(WebLayout.clear(spots, mark: mark, name: name), "\(count) at \(width)") }
+                // The page's line goes down from the foot, and nothing is in it.
+                let line = CGRect(x: width / 2 - 2, y: spots[0].at.y + mark / 2, width: 4, height: 60)
+                XCTAssertFalse(names.contains { $0.intersects(line) })
+            }
         }
+        XCTAssertEqual(WebLayout.fit(11, in: 402).name.height, 31)
+        XCTAssertEqual(WebLayout.fit(11, in: 402).mark, 34)
+        XCTAssertEqual(WebLayout.fit(11, in: 375).name.height, 16)
         let bend = WebLayout.bend(CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), centre: CGPoint(x: 50, y: 100), pull: 0.5)
         XCTAssertEqual(bend, CGPoint(x: 50, y: 50))
     }

@@ -38,15 +38,18 @@ struct MeasureScreen: View {
 }
 
 /// The page, for a measure on its own. `inside` is what a page has of its own
-/// to say after lately (last night's stages, on Sleep).
-struct MeasureLine<Inside: View>: View {
+/// to say after lately, and `further` after what goes with it (on Sleep, last
+/// night's stages, and what else was read overnight).
+struct MeasureLine<Inside: View, Further: View>: View {
     let read: MeasureRead
     @ViewBuilder let inside: Inside
+    @ViewBuilder let further: Further
     @EnvironmentObject private var router: Router
 
-    init(read: MeasureRead, @ViewBuilder inside: () -> Inside) {
+    init(read: MeasureRead, @ViewBuilder inside: () -> Inside, @ViewBuilder further: () -> Further) {
         self.read = read
         self.inside = inside()
+        self.further = further()
     }
 
     private var hue: SR.Hue { ReadMark.hue(read.key) }
@@ -67,8 +70,9 @@ struct MeasureLine<Inside: View>: View {
         .srPoster(1, room: 10, foot: 8)
         VStack(alignment: .leading, spacing: 0) {
             ReadLinks(links: read.links, unlinked: read.unlinked, subject: read.label)
+            further
         }
-        .srPoster(2, foot: read.links.isEmpty && read.unlinked == nil ? 0 : 8)
+        .srPoster(2, foot: read.links.isEmpty && read.unlinked == nil && Further.self == EmptyView.self ? 0 : 8)
         VStack(alignment: .leading, spacing: 0) {
             ahead
             about
@@ -136,8 +140,8 @@ struct MeasureLine<Inside: View>: View {
     }
 }
 
-extension MeasureLine where Inside == EmptyView {
-    init(read: MeasureRead) { self.init(read: read) { EmptyView() } }
+extension MeasureLine where Inside == EmptyView, Further == EmptyView {
+    init(read: MeasureRead) { self.init(read: read) { EmptyView() } further: { EmptyView() } }
 }
 
 /// The head of a measure's page: how far back to look, what it reads, and the

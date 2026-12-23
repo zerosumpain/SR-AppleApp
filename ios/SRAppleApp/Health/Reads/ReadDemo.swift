@@ -79,8 +79,12 @@ enum ReadDemo {
     static func answer(_ path: String, now: Date) -> String? {
         let home = "api/native/health/"
         guard path.hasPrefix(home), let answer = answers[String(path.dropFirst(home.count))] else { return nil }
+        return text(answer, today: day(now))
+    }
+
+    static func day(_ now: Date) -> ReadWords.Day {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
-        return text(answer, today: .init(year: parts.year ?? 2026, month: parts.month ?? 1, day: parts.day ?? 1))
+        return .init(year: parts.year ?? 2026, month: parts.month ?? 1, day: parts.day ?? 1)
     }
 
     static func text(_ answer: Any, today: ReadWords.Day) -> String? {

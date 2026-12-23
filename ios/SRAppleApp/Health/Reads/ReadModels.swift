@@ -372,7 +372,9 @@ struct MeasuresRead: Decodable, Equatable {
 
     struct Edge: Decodable, Hashable, Identifiable {
         let from: String
+        /// The one it is about, whose page writes it up under `link`.
         let to: String
+        let link: String?
         let strength: String
         let rises: Bool
         let detail: String

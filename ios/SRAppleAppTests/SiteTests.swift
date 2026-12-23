@@ -286,19 +286,23 @@ final class SiteURLTests: XCTestCase {
     /// check that the Swift model still matches the contract. A field renamed on
     /// one side fails HERE, not as an empty Health tab.
     func testTheHealthDigestDecodes() throws {
-        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub.utf8))
+        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub(Date()).utf8))
         XCTAssertEqual(hub.instruments.count, 8)
-        XCTAssertEqual(hub.forecasts.count, 4)
         XCTAssertFalse(hub.moves.isEmpty)
         XCTAssertFalse(hub.tripwires.isEmpty)
         XCTAssertNotNil(hub.readiness)
         XCTAssertNotNil(hub.verdict)
         XCTAssertTrue(hub.isMock, "the fixture is the mock series and must say so")
         XCTAssertTrue(hub.tripwires.contains(where: \.live), "the fixture should exercise the live-tripwire rows")
+        // Home, Health and the pages behind it tell one story.
+        XCTAssertEqual(hub.readiness?.score, 72)
+        XCTAssertEqual(hub.sleep?.lastNight?.asleep, "7h24m")
+        XCTAssertFalse(SRDemoFixtures.healthHub(Date()).contains("{{"), "a date was left unwritten")
+        XCTAssertNil(hub.segments?.gettable.first { near in !SRDemoFixtures.demoSegments.contains { $0.name == near.name } }, "a best within reach on a segment the demo has not got")
     }
 
     func testTheDigestCarriesBothDevicesOvernight() throws {
-        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub.utf8))
+        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub(Date()).utf8))
         let vitals = try XCTUnwrap(hub.vitals)
         XCTAssertEqual(vitals.rows.map(\.key), ["rhr", "breathing", "spo2", "temperature"])
         let temperature = try XCTUnwrap(vitals.rows.first { $0.key == "temperature" })
@@ -309,7 +313,7 @@ final class SiteURLTests: XCTestCase {
     }
 
     func testTheDigestCarriesTheNight() throws {
-        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub.utf8))
+        let hub = try JSONDecoder().decode(HubDigest.self, from: Data(SRDemoFixtures.healthHub(Date()).utf8))
         let sleep = try XCTUnwrap(hub.sleep)
         let night = try XCTUnwrap(sleep.lastNight)
         XCTAssertEqual(night.stages.map(\.key), ["deep", "rem", "light", "awake"])
@@ -319,7 +323,7 @@ final class SiteURLTests: XCTestCase {
     }
 
     func testABadSleepBlockCostsOnlyItself() throws {
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(SRDemoFixtures.healthHub.utf8)) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(SRDemoFixtures.healthHub(Date()).utf8)) as? [String: Any])
         json["sleep"] = "soon"
         let hub = try JSONDecoder().decode(HubDigest.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertNil(hub.sleep?.lastNight)
@@ -330,7 +334,7 @@ final class SiteURLTests: XCTestCase {
 
     func testADigestFromBeforeVitalsStillDecodes() throws {
         // Servers before 2026-10-04 send no `vitals`; a bad row costs only itself.
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(SRDemoFixtures.healthHub.utf8)) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(SRDemoFixtures.healthHub(Date()).utf8)) as? [String: Any])
         json.removeValue(forKey: "vitals")
         let old = try JSONDecoder().decode(HubDigest.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertNil(old.vitals)

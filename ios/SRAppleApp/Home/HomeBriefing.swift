@@ -699,5 +699,6 @@ enum HomeBriefing {
 
 extension String {
     /// "Starts 14:00" → "starts 14:00".
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+    /// As it goes in the middle of a sentence. HRV and VO₂max keep theirs.
+    var lowercasedFirst: String { dropFirst().first?.isUppercase == true ? self : prefix(1).lowercased() + dropFirst() }
 }

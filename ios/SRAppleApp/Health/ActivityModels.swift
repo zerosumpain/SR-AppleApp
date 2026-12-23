@@ -472,17 +472,16 @@ enum HealthRoute: Hashable {
     case planRoute
     case nearbyRoutes
     case offlineMaps
-    // The read, tripwires, moves and "The full picture" — the tab's fourth area.
+    /// What goes with what, how everything is going, and where it is heading.
     case insights
-    // Overnight vitals, the Watch beside the WHOOP strap — the fifth area.
+    /// Sleep, which is a measure with last night and both devices inside it.
     case sleep
     /// One measure all the way through, by its key: "recovery", "hrv", "rhr"…
     case measure(String)
+    /// Two things that go together, by the measure it is about and the link's key.
+    case link(measure: String, link: String)
     // /health's deeper sections, each pushed from Insights.
     case instruments
-    case forecast
-    /// One forecast, by key, from its tile in Insights.
-    case forecastDetail(String)
     case tripwires
     case moves
     case experiments

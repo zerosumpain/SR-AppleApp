@@ -61,6 +61,8 @@ enum SRStopMark {
     case ring(Color)
     /// A place that is always there: its own symbol on its own colour.
     case symbol(String, SR.Hue)
+    /// A place in an order, on its feature's colour.
+    case number(Int, SR.Hue)
     /// Today's rings, as far round as each has got.
     case goals([Double])
     /// Somebody's.
@@ -90,6 +92,9 @@ struct SRStopMarkView: View {
         case .symbol(let name, let hue):
             SRSymbolMark(symbol: name, hue: hue)
                 .overlay(Circle().stroke(behind, lineWidth: 1.5))
+        case .number(let place, let hue):
+            SRSymbolMark(symbol: "", hue: hue, number: place)
+                .overlay(Circle().stroke(behind, lineWidth: 1.5))
         case .goals(let shares):
             SRGoalRings(shares: shares)
                 .frame(width: 30, height: 30)
@@ -106,15 +111,29 @@ struct SRSymbolMark: View {
     let hue: SR.Hue
     var size: CGFloat = 28
     var glyph: CGFloat = 13
+    /// In place of the symbol.
+    var number: Int? = nil
     @Environment(\.srPoster) private var poster
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: glyph, weight: .bold))
+        sign
             .foregroundStyle(ink)
             .frame(width: size, height: size)
             .background { disc }
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var sign: some View {
+        if let number {
+            Text("\(number)")
+                .font(SRType.rounded(glyph + 3, .heavy, .subheadline).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 3)
+        } else {
+            Image(systemName: symbol).font(.system(size: glyph, weight: .bold))
+        }
     }
 
     /// The reader's own colour for this feature, on this poster.
