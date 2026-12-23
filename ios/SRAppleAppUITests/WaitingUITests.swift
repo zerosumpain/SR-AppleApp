@@ -54,4 +54,45 @@ final class WaitingUITests: XCTestCase {
         answer.tap()
         XCTAssertTrue(said(app, "jkai has rewritten the brief").waitForExistence(timeout: 10), "it does not say what happened")
     }
+
+    /// A key jkai asked for in a thread, typed in the private form. The app
+    /// used to stop dead as the form closed, with the key saved: the thread
+    /// was being laid out over and over behind it. So this ends by using it.
+    @MainActor func testAKeyIsSavedAndTheThreadCarriesOn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SRDemo", "-SRDemoKeys"]
+        app.launch()
+        XCTAssertTrue(app.openTab("Chat"), "no Chat")
+        let thread = app.descendants(matching: .any)["thread-demo-thread-training"].firstMatch
+        XCTAssertTrue(app.scrollDown(to: thread), "no thread to open")
+        thread.waitUntilStill()
+        thread.tap()
+        let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 15), "no composer")
+        composer.tap()
+        composer.typeText("When is high tide on Saturday?")
+        app.buttons["chat-send"].tap()
+
+        let add = app.buttons["key-ask-open"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 15), "jkai did not ask for the key")
+        add.waitUntilStill()
+        XCTAssertTrue(add.isHittable, "the keyboard covers the card")
+        add.tap()
+        let key = app.secureTextFields["key-form-api_key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 15), "no box for the key")
+        key.waitUntilStill()
+        key.tap()
+        key.typeText("demo-key-0000")
+        app.buttons["key-form-save"].tap()
+        let done = app.buttons["key-form-done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "the key was not saved")
+        done.tap()
+
+        XCTAssertTrue(said(app, "10:42").waitForExistence(timeout: 20), "the turn did not carry on")
+        XCTAssertFalse(add.exists, "the card is still up")
+        composer.tap()
+        composer.typeText("Thanks")
+        app.buttons["chat-send"].tap()
+        XCTAssertTrue(said(app, "demo reply").waitForExistence(timeout: 20), "the thread does not answer any more")
+    }
 }
