@@ -369,11 +369,12 @@ final class StandInSite: @unchecked Sendable {
             ["kind": one.frame["type"] ?? "", "id": "gate:\(card(one.frame) ?? "")", "payload": one.frame]
         }
         let spoken = frames.filter { $0["type"] as? String == "token" }.compactMap { $0["delta"] as? String }.joined(separator: " ")
+        let latest: Any = _tells == .nothing ? NSNull() : waiting.last.map { gate($0) as Any } ?? NSNull()
         var out: [String: Any] = [
             "jobId": running ? Self.job : NSNull(),
             "turn": ["jobId": Self.job, "status": running ? (waiting.isEmpty ? "running" : "gated") : "done", "phase": "tool",
                      "lastSeq": frames.count - 1, "partialText": spoken, "held": running] as [String: Any],
-            "openGate": (_tells == .nothing ? nil : waiting.last.map(gate)) ?? NSNull() as Any,
+            "openGate": latest,
             "features": ["presence": _presence, "events": false, "durable": true],
         ]
         if running, _tells == .every { out["openGates"] = waiting.map { gate($0).merging(["seq": $0.seq]) { $1 } } }
