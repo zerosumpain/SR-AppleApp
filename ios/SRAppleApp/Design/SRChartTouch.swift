@@ -8,31 +8,46 @@ extension View {
     ///
     /// Apple's own takes a finger as soon as it lands, and in an app built with
     /// the iOS 26 SDK the page then does not scroll under it: a page of charts
-    /// stuck wherever a thumb came down on one. Here a finger drawn sideways
-    /// reads the chart, and so does one held still for a moment. A tap reads it
-    /// for a few seconds. Up or down, it is the page's.
+    /// stuck wherever a thumb came down on one. Here a tap reads the chart, a
+    /// finger drawn sideways does, and so does one held still for a moment. Up
+    /// or down, it is the page's.
     ///
-    /// `touched` is nil again once nothing is being read. Goes on after
-    /// whatever sets the chart's size.
+    /// What was read stays for a few seconds once the finger has gone, and then
+    /// `touched` is nil again. Goes on after whatever sets the chart's size.
     func srChartTouch<Value: Plottable>(_ touched: Binding<Value?>) -> some View {
         chartOverlay { chart in
             GeometryReader { room in
                 SRFinger { finger in
-                    guard let finger, let plot = chart.plotFrame else {
+                    guard let finger else {
                         touched.wrappedValue = nil
                         return
                     }
+                    guard let plot = chart.plotFrame else { return }
                     // Off either end it goes on reading the day at that end.
                     let across = room[plot]
                     let x = min(max(finger.x - across.minX, 0.5), max(across.width - 0.5, 0.5))
-                    touched.wrappedValue = chart.value(atX: x, as: Value.self)
+                    let read: Value? = chart.nearest(x)
+                    if let read { touched.wrappedValue = read }
                 }
             }
         }
     }
 }
 
-/// Where a finger is on what this is laid over; nil once it has gone.
+private extension ChartProxy {
+    /// What is at `x`. Between two columns there may be nothing: the nearer of
+    /// them, then.
+    func nearest<Value: Plottable>(_ x: CGFloat) -> Value? {
+        for off in stride(from: CGFloat(0), through: 24, by: 2) {
+            if let left = self.value(atX: x - off, as: Value.self) { return left }
+            if let right = self.value(atX: x + off, as: Value.self) { return right }
+        }
+        return nil
+    }
+}
+
+/// Where a finger is on what this is laid over; nil once it has been gone for a
+/// few seconds.
 private struct SRFinger: UIViewRepresentable {
     let moved: (CGPoint?) -> Void
 
@@ -45,11 +60,12 @@ private struct SRFinger: UIViewRepresentable {
         let drawn = UIPanGestureRecognizer(target: reader, action: #selector(Coordinator.read))
         drawn.maximumNumberOfTouches = 1
         let held = UILongPressGestureRecognizer(target: reader, action: #selector(Coordinator.read))
-        held.minimumPressDuration = 0.2
-        let tapped = UITapGestureRecognizer(target: reader, action: #selector(Coordinator.tapped))
-        for gesture in [drawn, held, tapped] {
-            gesture.delegate = reader
-            view.addGestureRecognizer(gesture)
+        held.minimumPressDuration = 0.25
+        let tapped = UITapGestureRecognizer(target: reader, action: #selector(Coordinator.read))
+        let all: [UIGestureRecognizer] = [drawn, held, tapped]
+        for finger in all {
+            finger.delegate = reader
+            view.addGestureRecognizer(finger)
         }
         return view
     }
@@ -59,7 +75,6 @@ private struct SRFinger: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var moved: (CGPoint?) -> Void
-        /// A tap has no end to it, so what it reads goes by itself.
         private var fading: Task<Void, Never>?
 
         init(_ moved: @escaping (CGPoint?) -> Void) { self.moved = moved }
@@ -67,14 +82,18 @@ private struct SRFinger: UIViewRepresentable {
         @objc func read(_ finger: UIGestureRecognizer) {
             fading?.cancel()
             switch finger.state {
-            case .began, .changed: moved(finger.location(in: finger.view))
-            default: moved(nil)
+            case .began, .changed:
+                moved(finger.location(in: finger.view))
+            case .ended:
+                // All there is of a tap; a drag has been here already.
+                if finger is UITapGestureRecognizer { moved(finger.location(in: finger.view)) }
+                fade()
+            default:
+                moved(nil)
             }
         }
 
-        @objc func tapped(_ finger: UITapGestureRecognizer) {
-            fading?.cancel()
-            moved(finger.location(in: finger.view))
+        private func fade() {
             fading = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(4))
                 if !Task.isCancelled { self?.moved(nil) }
@@ -102,8 +121,9 @@ private struct SRFinger: UIViewRepresentable {
         /// along a chart: that waits to see whether this is reading it. A drag
         /// from the very edge still goes back, and a scroll waits for nothing.
         func gestureRecognizer(_ finger: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            guard finger is UIPanGestureRecognizer, other is UIPanGestureRecognizer else { return false }
-            return !(other.view is UIScrollView) && !(other is UIScreenEdgePanGestureRecognizer)
+            guard finger is UIPanGestureRecognizer, let chart = finger.view else { return false }
+            if #available(iOS 26.0, *), other === SwipeBackHold.navigationController(above: chart)?.interactiveContentPopGestureRecognizer { return true }
+            return other is UIPanGestureRecognizer && !(other.view is UIScrollView) && !(other is UIScreenEdgePanGestureRecognizer)
         }
     }
 }
