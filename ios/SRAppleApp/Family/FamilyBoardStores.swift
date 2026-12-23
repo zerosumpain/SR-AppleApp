@@ -53,7 +53,8 @@ final class FamilyStepsStore: ObservableObject {
             if let failure = error as? SiteError, failure.status == 401 || failure.status == 403 {
                 board = nil; FamilyWidgetBridge.clear()
             }
-            message = board == nil ? Self.sentence(for: error) : nil
+            // Yesterday's board is no answer about today.
+            message = board.map { FamilySteps.isToday($0) } == true ? nil : Self.sentence(for: error)
         }
         if AccessStore.shared.viewingAs == nil { live = await LiveSteps.today() }
     }

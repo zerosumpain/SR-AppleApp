@@ -42,7 +42,9 @@ enum SRStoreShots {
         ("z-ai/glm-5.2", "compact"),
         // Other companies' products.
         ("WHOOP's", "the strap's"),
+        ("WHOOP strap", "strap"),
         ("WHOOP", "strap"),
+        ("Whoop's", "The strap's"),
         ("iPhone", "Phone"),
         ("Gmail", "Mail"),
         ("Google", "the mail provider"),

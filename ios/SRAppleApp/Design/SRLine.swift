@@ -405,6 +405,7 @@ struct SRStopDetail: View {
             .foregroundStyle(SR.inkSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? max(3, lines) : lines)
             .multilineTextAlignment(.leading)
+            .accessibilityLabel(text)
     }
 }
 
@@ -475,7 +476,7 @@ struct SRLineHeading: View {
     var ramp: [Color] = []
 
     var body: some View {
-        Text(text)
+        Text(text.heldTogether)
             .font(SR.Text.label(13))
             .foregroundStyle(SR.inkMuted)
             .anchorPreference(key: SRLineAnchors.self, value: .top) { [.init(anchor: $0, heading: true)] }
@@ -485,6 +486,7 @@ struct SRLineHeading: View {
             .padding(.bottom, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SRSpanBehind(span: span, ramp: ramp))
+            .accessibilityLabel(text)
             .accessibilityAddTraits(.isHeader)
     }
 }

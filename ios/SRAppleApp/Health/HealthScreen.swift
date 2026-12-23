@@ -136,7 +136,11 @@ struct HealthScreen: View {
         .onDisappear { feedback.settleHeld() }
         // Home stops the rings when the app leaves the front, whichever tab
         // was on it, and only Home's own task would start them again.
-        .onChange(of: scenePhase) { _, phase in if phase == .active { rings.start() } }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            rings.start()
+            wake()
+        }
         .task {
             // The rings are local and answer at once; then the sentence and
             // the figures, one small request; then everything else together,
@@ -279,7 +283,7 @@ struct HealthScreen: View {
     private var behind: HealthLine.Behind {
         var b = HealthLine.Behind(noticed: noticed.notes.filter(feedback.isShowing).count)
         guard let hub = hub.hub else { return b }
-        b.tripped = hub.tripwires.filter(\.tripped).map(\.signal)
+        b.tripped = hub.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.map(\.signal)
         b.close = hub.tripwires.filter(\.close).map(\.signal)
         b.watching = !hub.tripwires.isEmpty
         if let segments = hub.segments {
@@ -303,6 +307,16 @@ struct HealthScreen: View {
         await activities.load()
     }
 
+    /// Taken out again after long enough for a night to have come in: this page
+    /// and the ones pushed over it draw from these two.
+    private func wake() {
+        guard let made = store.summary.flatMap({ isoDate($0.generatedAt) }), Date().timeIntervalSince(made) > 300 else { return }
+        Task {
+            await store.load()
+            await hub.load()
+        }
+    }
+
     /// See `ThreadListScreen.startThread` — a closure that is only a `Task`
     /// infers `Task<(), Never>` as its return type, and coercing that into an
     /// action tuple crashes the type checker.
@@ -316,8 +330,12 @@ struct HealthScreen: View {
         switch kind {
         case .sleep: router.push(HealthRoute.sleep, on: .health)
         case .week: router.push(HealthRoute.activities, on: .health)
-        // On this stack, so Back comes back here.
-        case .steps: if access.familyBoards { router.push(FamilyPage.steps, on: .health) } else { open("steps") }
+        // On this stack, so Back comes back here. Without the family's boards
+        // there is the site's own page about them, or Home's.
+        case .steps:
+            if access.familyBoards { router.push(FamilyPage.steps, on: .health) }
+            else if AccessStore.ownerSite { router.push(HealthRoute.measure("steps"), on: .health) }
+            else { router.openFamilyPage(.steps) }
         case .recovery: open("recovery")
         case .hrv: open("hrv")
         case .heart: open("rhr")

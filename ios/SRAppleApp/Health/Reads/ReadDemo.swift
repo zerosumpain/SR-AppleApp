@@ -108,8 +108,7 @@ enum ReadDemo {
     }
 
     static func day(_ now: Date) -> ReadWords.Day {
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
-        return .init(year: parts.year ?? 2026, month: parts.month ?? 1, day: parts.day ?? 1)
+        ReadWords.day(now)
     }
 
     static func text(_ answer: Any, today: ReadWords.Day) -> String? {

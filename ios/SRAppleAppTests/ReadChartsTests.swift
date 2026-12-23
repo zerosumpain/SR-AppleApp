@@ -12,16 +12,19 @@ final class ReadChartsTests: XCTestCase {
 
     /// `count` days to `last`, with whatever else a test needs.
     private func measure(_ values: [Double?], from: String = "2026-01-01", mean: [Double?]? = nil, low: Double? = nil, high: Double? = nil,
-                         format: String = "percent", fromZero: Bool = false, extra: String = "") throws -> MeasureRead {
+                         format: String = "percent", fromZero: Bool = false, over: Int = 7, lately: String? = nil, extra: String = "") throws -> MeasureRead {
         func list(_ all: [Double?]) -> String { "[" + all.map { $0.map { "\($0)" } ?? "null" }.joined(separator: ",") + "]" }
         let same = { (v: Double?) in list(values.map { _ in v }) }
+        let usual = """
+        [{"key":"latest","title":"This morning","detail":"9 below your normal","figure":"45%","tone":"none","trend":null},
+         {"key":"week","title":"The last seven days","detail":"Level with the four weeks before","figure":"53%","tone":"watch",
+          "trend":{"kind":"days","values":[1,2,3]}}]
+        """
         return try decode("""
         {"key":"recovery","label":"Recovery","format":"\(format)","fromZero":\(fromZero),"higherIsBetter":true,
          "lead":[{"text":"Recovery has averaged ","weight":"plain"},{"text":"53%","weight":"strong"},{"text":" this week.","weight":"plain"}],
-         "days":{"from":"\(from)","values":\(list(values)),"mean":\(list(mean ?? values)),"low":\(same(low)),"high":\(same(high))},
-         "lately":[{"key":"latest","title":"This morning","detail":"9 below your normal","figure":"45%","tone":"none","trend":null},
-                   {"key":"week","title":"The last seven days","detail":"Level with the four weeks before","figure":"53%","tone":"watch",
-                    "trend":{"kind":"days","values":[1,2,3]}}]\(extra)}
+         "days":{"from":"\(from)","values":\(list(values)),"mean":\(list(mean ?? values)),"over":\(over),"low":\(same(low)),"high":\(same(high))},
+         "lately":\(lately ?? usual)\(extra)}
         """)
     }
 
@@ -167,6 +170,58 @@ final class ReadChartsTests: XCTestCase {
         let far = MeasureChart(read, span: .quarter)
         XCTAssertEqual(far.reading(nil)?.when, "The last seven days")
         XCTAssertEqual(far.reading(far.line.last), .init(figure: "42%", when: "The week to Fri 10 Apr", note: "44% on the day itself"))
+    }
+
+    /// VO₂max: its line is of four weeks, and the site has no week to give it.
+    func testASlowMeasuresLineIsOfFourWeeks() throws {
+        let values = (0..<180).map { $0 % 9 == 0 ? 41.0 : nil }
+        let stops = #"[{"key":"latest","title":"Latest reading","figure":"41.0"},{"key":"month","title":"The last four weeks","detail":"Level","figure":"42.0"}]"#
+        let read = try measure(values, mean: values.map { _ in 42 }, format: "vo2", over: 28, lately: stops)
+        let chart = MeasureChart(read, span: .quarter)
+        XCTAssertEqual(chart.stop, "month")
+        XCTAssertEqual(chart.reading(nil), .init(figure: "42.0", when: "The last four weeks", note: "Level"))
+        XCTAssertEqual(chart.reading(chart.line.last)?.when, "The four weeks to Mon 29 Jun")
+        // And a week the site has not named is read as any other is.
+        let bare = MeasureChart(try measure((0..<100).map { _ in 44 }, mean: (0..<100).map { _ in 42 }, lately: "[]"), span: .quarter)
+        XCTAssertEqual(bare.reading(nil)?.when, "The week to Fri 10 Apr")
+    }
+
+    func testSteppingThroughAChartGoesOverTheGaps() throws {
+        let chart = MeasureChart(try measure([50, 51, nil, nil, nil, 52, 53]), span: .fortnight)
+        XCTAssertEqual(chart.step(-1, from: nil)?.day, 5, "from the newest, where nothing is touched")
+        XCTAssertEqual(chart.step(-1, from: chart.nearest(5))?.day, 1)
+        XCTAssertEqual(chart.step(1, from: chart.nearest(1))?.day, 5)
+        XCTAssertEqual(chart.step(1, from: chart.line.last)?.day, 6)
+        XCTAssertEqual(chart.step(-1, from: chart.line.first)?.day, 0)
+        XCTAssertNil(MeasureChart(try measure([]), span: .fortnight).step(1, from: nil))
+    }
+
+    func testAMonthWithAFewDaysInItWasMeasured() {
+        let months: [ReadMonth] = [.init(month: "2026-11", value: 40, days: 30), .init(month: "2026-12", value: 60, days: 31),
+                                   .init(month: "2027-01", value: 71, days: 3), .init(month: "2027-02", value: nil, days: 0)]
+        let columns = ReadColumns.months(months, format: .percent, fromZero: false)
+        XCTAssertEqual(columns.columns.map { columns.spoken($0) },
+                       ["November 2026, 40%", "December 2026, 60%", "January 2027, too few days to say", "February 2027, nothing measured"])
+        XCTAssertEqual(columns.spoken, "November 2026, 40%. December 2026, 60%")
+    }
+
+    /// "This morning" is only this morning's to say.
+    func testAnAnswerFromAnotherDaySaysWhichDay() throws {
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+        let morning = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-23T07:10:00Z"))
+        func asOf(_ iso: String, _ now: Date) -> String? { ReadWords.asOf(iso, now: now, calendar: london) }
+        XCTAssertEqual(asOf("2026-12-22T22:14:05.120Z", morning), "Tue 22 Dec at 22:14")
+        XCTAssertEqual(asOf("2026-12-22T22:14:05Z", morning), "Tue 22 Dec at 22:14")
+        XCTAssertNil(asOf("2026-12-23T00:05:00.000Z", morning))
+        XCTAssertNil(asOf("", morning), "one that does not say is not called old")
+        // Either side of midnight is one evening.
+        XCTAssertNil(asOf("2026-12-22T23:58:00.000Z", try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-23T00:20:00Z"))))
+        // In summer the day turns an hour before it does in Greenwich.
+        let summer = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-08-15T07:00:00Z"))
+        XCTAssertEqual(asOf("2026-08-14T22:30:00.000Z", summer), "Fri 14 Aug at 23:30")
+        XCTAssertNil(asOf("2026-08-14T23:30:00.000Z", summer))
+        XCTAssertEqual(ReadWords.day(try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-08-14T23:30:00Z")), calendar: london), ReadWords.Day(year: 2026, month: 8, day: 15))
     }
 
     func testOnlyStretchesWithEnoughInThem() throws {

@@ -212,17 +212,33 @@ enum InsightsWords {
         return LineSentence(runs: runs)
     }
 
-    /// "Two have tripped and three are close."
-    static func tripwires(tripped: Int, close: Int, of total: Int) -> LineSentence {
+    /// "Two have tripped and three are close." One with nothing to read is not
+    /// one that is clear, and is not counted as one.
+    static func tripwires(tripped: Int, close: Int, clear: Int, unread: Int) -> LineSentence {
+        let total = tripped + close + clear + unread
         guard total > 0 else { return LineSentence(runs: [.init("No tripwires yet.")]) }
+        guard unread < total else { return LineSentence(runs: [.init("None of the \(number(total).lowercased()) has a reading yet.")]) }
         let near = close == 1 ? "one is close" : "\(number(close).lowercased()) are close"
+        let rest: [LineSentence.Run] = unread == 0 ? [] : [.init(" \(blind(unread)).")]
         switch (tripped, close) {
-        case (0, 0): return LineSentence(runs: [.init("All \(total) are clear.", .good), .init(" Nothing has crossed its line.")])
-        case (0, _): return LineSentence(runs: [.init("Nothing has tripped, and "), .init(near, .strong), .init(".")])
+        case (0, 0) where unread == 0: return LineSentence(runs: [.init("All \(total) are clear.", .good), .init(" Nothing has crossed its line.")])
+        case (0, 0): return LineSentence(runs: [.init("Nothing has crossed its line.", .good)] + rest)
+        case (0, _): return LineSentence(runs: [.init("Nothing has tripped, and "), .init(near, .strong), .init(".")] + rest)
         default:
             return LineSentence(runs: [.init("\(number(tripped)) \(tripped == 1 ? "has" : "have") tripped", .bad)]
-                                + (close > 0 ? [.init(" and "), .init(near, .strong), .init(".")] : [.init(".")]))
+                                + (close > 0 ? [.init(" and "), .init(near, .strong), .init(".")] : [.init(".")]) + rest)
         }
+    }
+
+    /// "Two have no reading yet"
+    private static func blind(_ n: Int) -> String { "\(number(n)) \(n == 1 ? "has" : "have") no reading yet" }
+
+    /// The way in to all of them, under the ones on the page already.
+    static func wires(live: Int, clear: Int, unread: Int) -> (title: String, detail: String) {
+        let rest = unread == 0 ? nil : blind(unread)
+        if clear == 0 { return ("Every tripwire", rest ?? "Every line, and where each stands") }
+        if live > 0 { return ("\(clear) more \(clear == 1 ? "is" : "are") clear", rest ?? "Every line, and where each stands") }
+        return ("\(rest == nil ? "All " : "")\(clear) tripwire\(clear == 1 ? " is" : "s are") clear", rest ?? "Nothing has crossed its line")
     }
 
     /// "Fixed lights-out window comes first. It would buy you the most …"

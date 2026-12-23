@@ -95,8 +95,6 @@ struct MeasureChart: Equatable {
             case .year: return "A year"
             }
         }
-        /// The site's stop that says what a head this long reads at rest.
-        var stop: String { self == .fortnight ? "latest" : "week" }
     }
 
     /// `day` counts from the first day the site sent. `run` is one unbroken
@@ -133,8 +131,10 @@ struct MeasureChart: Equatable {
 
     let span: Span
     let format: ReadFormat
-    /// What the line is: each day's own reading over a fortnight, and the week
-    /// behind each day over anything longer.
+    /// The site's stop that says what the head reads at rest, by its key.
+    let stop: String
+    /// What the line is: each day's own reading over a fortnight, and over
+    /// anything longer the week behind each day, or four for a slow measure.
     let line: [Dot]
     /// The days themselves behind a line of weeks. Not over a year, where they
     /// are a fog.
@@ -148,6 +148,7 @@ struct MeasureChart: Equatable {
     private let first: ReadWords.Day?
     private let values: [Double?]
     private let atRest: Reading?
+    private let over: Int
 
     /// The stretches there is enough of to be worth a chart, shortest first.
     static func spans(_ read: MeasureRead) -> [Span] {
@@ -185,6 +186,8 @@ struct MeasureChart: Equatable {
         }
         self.span = span
         self.format = read.format
+        self.over = all.over
+        self.stop = !weeks ? "latest" : all.over > 7 ? "month" : "week"
         self.from = from
         self.to = to
         self.line = line
@@ -196,10 +199,11 @@ struct MeasureChart: Equatable {
         self.first = first
         self.values = all.values
         self.dates = first.map { Self.dates(from: from, to: to, first: $0, span: span) } ?? []
-        // The latest is the site's to name: "This morning", "Yesterday".
-        let stop = read.lately.first { $0.key == span.stop }
-        self.atRest = line.last.map {
-            Reading(figure: ReadWords.figure($0.value, read.format), when: stop?.title ?? "The latest", note: stop?.detail)
+        // The latest is the site's to name: "This morning", "Yesterday". Where
+        // it has not named it, it is read as any other day is.
+        let key = stop, named = read.lately.first { $0.key == key }
+        self.atRest = named.flatMap { stop in
+            line.last.map { Reading(figure: ReadWords.figure($0.value, read.format), when: stop.title, note: stop.detail) }
         }
     }
 
@@ -246,16 +250,22 @@ struct MeasureChart: Equatable {
 
     /// What to write: at rest the latest, else that day.
     func reading(_ dot: Dot?) -> Reading? {
-        guard let dot, let first else { return atRest }
+        guard let dot = dot ?? (atRest == nil ? last : nil), let first else { return atRest }
         let when = ReadWords.short(ReadWords.Day(number: first.number + dot.day))
         let normal = band.first { $0.day == dot.day }.map {
             "Normal then was \(ReadWords.figure($0.low, format)) to \(ReadWords.figure($0.high, format))"
         }
-        guard span != .fortnight else { return Reading(figure: ReadWords.figure(dot.value, format), when: when, note: normal) }
-        // The line is a week's average there: say so, and what the day itself was.
+        guard stop != "latest" else { return Reading(figure: ReadWords.figure(dot.value, format), when: when, note: normal) }
+        // The line is an average there: say of what, and what the day itself was.
         let own = values.indices.contains(dot.day) ? values[dot.day] : nil
-        return Reading(figure: ReadWords.figure(dot.value, format), when: "The week to \(when)",
+        return Reading(figure: ReadWords.figure(dot.value, format), when: "The \(over > 7 ? "four weeks" : "week") to \(when)",
                        note: own.map { "\(ReadWords.figure($0, format)) on the day itself" } ?? normal)
+    }
+
+    /// The reading before or after one, over any days nobody measured. PURE.
+    func step(_ by: Int, from dot: Dot?) -> Dot? {
+        guard let dot = dot ?? last, let at = line.firstIndex(of: dot) else { return nil }
+        return line[min(line.count - 1, max(0, at + by))]
     }
 
     /// How far across a day is, 0 to 1.
@@ -372,7 +382,7 @@ struct ReadColumns: Equatable {
             let inside = index > 0 && index < months.count - 1
             let label = !sparse ? String(name.prefix(1)) : !inside || number % 3 != 1 ? "" : number == 1 ? String(month.month.prefix(4)) : name
             return Column(id: month.month, label: label, name: ReadWords.month(month.month), value: month.days >= few ? month.value : nil,
-                          lit: index == months.count - 1)
+                          lit: index == months.count - 1, said: month.days > 0 && month.days < few ? "too few days to say" : nil)
         }, format: format, fromZero: fromZero, told: told, narrow: sparse && fromZero)
     }
 
@@ -435,6 +445,8 @@ struct EffortsPicture: Equatable {
         let id: Int
         /// Days since 1 January 1970.
         let day: Int
+        /// Where it is drawn: on its day, and beside one that is there already.
+        let at: Double
         let seconds: Double
         /// The best there had been, this one counted.
         let best: Double
@@ -449,15 +461,22 @@ struct EffortsPicture: Equatable {
     /// Off the picture for being so slow: stood about at the lights.
     let outside: Int
     let from: Int
-    let to: Int
+    let to: Double
     let years: [MeasureChart.Label]
+    /// How many these are the last of; nil when they are all there have been.
+    let cut: Int?
 
-    init(_ efforts: [(id: Int, day: ReadWords.Day, seconds: Double)]) {
-        var best = Double.infinity
-        let all = efforts.filter { $0.seconds > 0 }.sorted { $0.day < $1.day }.map { effort -> Go in
+    /// By the day, and on one day in the order they come: oldest first.
+    init(_ efforts: [(id: Int, day: ReadWords.Day, seconds: Double)], cut: Int? = nil) {
+        var best = Double.infinity, before = -Double.infinity
+        let known = efforts.enumerated().filter { $0.element.seconds > 0 }
+            .sorted { ($0.element.day.number, $0.offset) < ($1.element.day.number, $1.offset) }.map(\.element)
+        let all = known.map { effort -> Go in
             best = min(best, effort.seconds)
-            return Go(id: effort.id, day: effort.day.number, seconds: effort.seconds, best: best)
+            before = max(Double(effort.day.number), before + 0.2)
+            return Go(id: effort.id, day: effort.day.number, at: before, seconds: effort.seconds, best: best)
         }
+        self.cut = cut
         // A quick one is always shown; a very slow one squashes the rest.
         let sorted = all.map(\.seconds).sorted()
         let middle = sorted.isEmpty ? 0 : sorted[sorted.count / 2], quickest = sorted.first ?? 0
@@ -467,7 +486,7 @@ struct EffortsPicture: Equatable {
         scale = ReadScale(goes.map(\.up), format: .duration)
         let first = goes.first?.day ?? 0, last = max(goes.last?.day ?? 0, first + 1)
         from = first
-        to = last
+        to = max(Double(last), goes.last?.at ?? 0)
         let start = ReadWords.Day(number: first), end = ReadWords.Day(number: last)
         // The new years in it; or, for a segment new this year, its months.
         var marks: [MeasureChart.Label] = []
@@ -491,15 +510,16 @@ struct EffortsPicture: Equatable {
     var drawable: Bool { goes.count > 1 }
     var last: Go? { goes.last }
 
-    func across(_ day: Int) -> Double { Double(day - from) / Double(max(1, to - from)) }
+    func across(_ day: Int) -> Double { Double(day - from) / max(1, to - Double(from)) }
 
-    func nearest(_ at: Double) -> Go? { goes.min { abs(Double($0.day) - at) < abs(Double($1.day) - at) } }
+    func nearest(_ at: Double) -> Go? { goes.min { abs($0.at - at) < abs($1.at - at) } }
 
     /// "3:42 on 14 August 2025, your best then"
     func reading(_ go: Go) -> MeasureChart.Reading {
-        let day = ReadWords.Day(number: go.day)
+        let day = ReadWords.Day(number: go.day), of = cut.map { " of the last \($0)" } ?? ""
         return .init(figure: ReadWords.duration(go.seconds), when: "\(ReadWords.dayMonth(day)) \(day.year)",
-                     note: go.record ? "The best there had been" : "The best by then was \(ReadWords.duration(go.best))")
+                     note: go.record ? (cut == nil ? "The best there had been" : "The best\(of) by then")
+                         : "The best\(of) by then was \(ReadWords.duration(go.best))")
     }
 
     /// "4 slower ones fall outside the picture."

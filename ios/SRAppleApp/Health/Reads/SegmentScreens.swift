@@ -94,7 +94,7 @@ struct SegmentsScreen: View {
     }
 
     var body: some View {
-        ReadPage(title: "Segments", ramp: [hue.onPage], identifier: "segments",
+        ReadPage(title: "Segments", ramp: [hue.onPage], identifier: "segments", asOf: overview.asOf,
                  refresh: {
                      async let rows: Void = store.load()
                      async let all: Void = overview.load(fresh: true)
@@ -264,7 +264,7 @@ struct SegmentDetailScreen: View {
     }
 
     var body: some View {
-        ReadPage(title: store.detail?.segment.row.name ?? ref.name, ramp: [SR.Hue.steps.onPage], identifier: "segment-detail",
+        ReadPage(title: store.detail?.segment.row.name ?? ref.name, ramp: [SR.Hue.steps.onPage], identifier: "segment-detail", asOf: trend.asOf,
                  refresh: {
                      async let own: Void = store.load(ref.id)
                      async let rest: Void = trend.load(fresh: true)
@@ -314,6 +314,19 @@ struct SegmentDetailBody: View {
     private var row: SegmentRow { detail.segment.row }
     private var paced: Bool { Sport.isPace(row.activityType) }
 
+    /// The goes in the segment's own sport, and the other bike's only where
+    /// that is all there is, which is how the site takes them (SR-Health,
+    /// `getSegmentTrend`). Newest first.
+    private var own: [SegmentEffort] {
+        let mine = detail.efforts.filter { Sport.sameBike($0.activityType, row.activityType) }
+        return mine.isEmpty ? detail.efforts : mine
+    }
+
+    /// The site sends the last hundred with a segment, and every one there has
+    /// been with what it reads in them.
+    private var cut: Bool { detail.efforts.count >= 100 }
+    private var best: Double? { (read?.goes ?? []).map(\.seconds).min() ?? (cut ? nil : own.map(\.durationS).min()) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ReadTop(sentence: sentence, identifier: "segment-sentence")
@@ -342,14 +355,24 @@ struct SegmentDetailBody: View {
 
     private var sentence: LineSentence {
         if let lead = read?.lead, !lead.isEmpty { return LineSentence(lead) }
-        return OutingLine.segment(goes: max(detail.efforts.count, row.effortCount), best: row.bestDurationS)
+        return OutingLine.segment(goes: max(own.count, row.effortCount), best: own.count == detail.efforts.count ? row.bestDurationS : best)
     }
 
     // MARK: Every go
 
+    private var picture: EffortsPicture {
+        if let goes = read?.goes, !goes.isEmpty {
+            return EffortsPicture(goes.enumerated().compactMap { index, go in ReadWords.Day(go.day).map { (id: index, day: $0, seconds: go.seconds) } })
+        }
+        // By the day it was here, as the list under it has it.
+        return EffortsPicture(own.reversed().compactMap { effort in
+            isoDate(effort.startedAt).map { (id: effort.id, day: ReadWords.day($0), seconds: effort.durationS) }
+        }, cut: cut ? own.count : nil)
+    }
+
     @ViewBuilder
     private var goes: some View {
-        let picture = EffortsPicture(detail.efforts.compactMap { effort in ReadWords.Day(effort.startedAt).map { (id: effort.id, day: $0, seconds: effort.durationS) } })
+        let picture = self.picture
         if picture.drawable, let last = picture.last {
             let on = touched.flatMap { picture.nearest($0) }
             VStack(alignment: .leading, spacing: 0) {
@@ -433,30 +456,34 @@ struct SegmentDetailBody: View {
 
     @ViewBuilder
     private var each: some View {
-        if !detail.efforts.isEmpty {
-            SRLineHeading(text: "Every go, newest first")
-            ForEach(whole ? detail.efforts : Array(detail.efforts.prefix(Self.few))) { effort in
+        let own = self.own, best = self.best
+        if !own.isEmpty {
+            SRLineHeading(text: cut ? "The last \(own.count) goes, newest first" : "Every go, newest first")
+            ForEach(whole ? own : Array(own.prefix(Self.few))) { effort in
+                // To the tenth of a second, which is how the best comes.
+                let top = best.map { effort.durationS < $0 + 0.06 } ?? false, words = effort.words(paced: paced, best: top)
                 ReadTap(open: effort.activityId.isEmpty ? nil : { router.push(ActivityRef(id: effort.activityId, name: effort.activityName), on: .health) }) {
-                    SRStopRow(stop: SRStop(mark: .symbol(effort.isBest ? "trophy.fill" : Sport.icon(effort.activityType), effort.isBest ? hue : Sport.hue(effort.activityType)),
-                                           title: effort.activityName, detail: effort.words(paced: paced), figure: TrailFormat.duration(effort.durationS),
-                                           figureColour: effort.isBest ? SR.good : SR.ink, titleLines: 2, detailLines: 2, tint: hue.onPage))
+                    SRStopRow(stop: SRStop(mark: .symbol(top ? "trophy.fill" : Sport.icon(effort.activityType), top ? hue : Sport.hue(effort.activityType)),
+                                           title: effort.activityName, detail: words, figure: TrailFormat.duration(effort.durationS),
+                                           figureColour: top ? SR.good : SR.ink, titleLines: 2, detailLines: 2, tint: hue.onPage))
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(ReadWords.spoken(effort.activityName, TrailFormat.duration(effort.durationS), effort.words(paced: paced)))
+                .accessibilityLabel(ReadWords.spoken(effort.activityName, TrailFormat.duration(effort.durationS), words))
                 .accessibilityAddTraits(effort.activityId.isEmpty ? [] : .isButton)
                 .accessibilityIdentifier("segment-go-\(effort.id)")
             }
-            ReadMore(open: $whole, shown: Self.few, of: detail.efforts.count, identifier: "segment-goes-all")
+            ReadMore(open: $whole, shown: Self.few, of: own.count, identifier: "segment-goes-all")
+            if let other = OutingLine.otherBike(detail.efforts.count - own.count) { ReadSays(text: other, identifier: "segment-other-bike") }
         }
     }
 }
 
 private extension SegmentEffort {
     /// "Your best. 14 Aug 2026, 4:28 /km, 158 bpm"
-    func words(paced: Bool) -> String {
+    func words(paced: Bool, best: Bool) -> String {
         var how = [TrailFormat.day(startedAt)]
         if let pace = paceSPerKm, pace > 0 { how.append(paced ? ReadWords.figure(pace, .pace) : ReadWords.figure(3600 / pace, .speed)) }
         if let bpm = avgHeartrate, bpm > 0 { how.append(ReadWords.figure(bpm, .bpm)) }
-        return (isBest ? "Your best. " : "") + how.filter { !$0.isEmpty }.joined(separator: ", ")
+        return (best ? "Your best. " : "") + how.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

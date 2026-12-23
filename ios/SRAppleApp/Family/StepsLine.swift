@@ -385,9 +385,12 @@ struct StepsClimb: Equatable {
     /// Where the day is likely to end, as a stop reached dotted.
     var stop: ReadStop? {
         guard let ahead else { return nil }
-        func round(_ value: Double) -> String { ReadWords.figure((value / 100).rounded() * 100, .steps) }
-        return ReadStop(key: "midnight", title: "By midnight", detail: "Between \(round(ahead.low)) and \(round(ahead.high)), if the rest of today goes as \(window)",
-                        figure: round(ahead.value))
+        // To the hundred, and never to fewer than there are already.
+        func round(_ value: Double) -> String { ReadWords.figure(max(reached, (value / 100).rounded() * 100), .steps) }
+        let low = round(ahead.low), high = round(ahead.high), rest = "if the rest of today goes as \(window)"
+        // Late in the evening there is seldom much left to add.
+        let words = low != high ? "Between \(low) and \(high), \(rest)" : ahead.high - reached < 100 ? "About what you have now, \(rest)" : rest.uppercasedFirst
+        return ReadStop(key: "midnight", title: "By midnight", detail: words, figure: round(ahead.value))
     }
 
     /// "Climbing to 9,120 by 14:24. 1,300 more than usual by this time"

@@ -25,42 +25,39 @@ struct HealthInsightsScreen: View {
     private let hue = SR.Hue.health
 
     var body: some View {
-        ReadPage(title: "Insights", ramp: [hue.onPage], identifier: "insights", refresh: refresh) {
-            if !store.settled || (store.value == nil && hub.hub == nil) {
+        ReadPage(title: "Insights", ramp: [hue.onPage], identifier: "insights", asOf: store.asOf ?? (hub.current == nil ? nil : hub.asOf), refresh: refresh) {
+            if !store.settled || (store.value == nil && hub.current == nil) {
                 ReadWaiting(state: waiting, what: "The deeper read", retry: again)
             } else {
                 head.srPoster(0)
                 VStack(alignment: .leading, spacing: 0) {
                     links
-                    if let digest = hub.hub { InsightsAttention(hub: digest) }
+                    if let digest = hub.current { InsightsAttention(hub: digest) }
                 }
                 .srPoster(1, room: 10, foot: 8)
                 VStack(alignment: .leading, spacing: 0) {
-                    if let digest = hub.hub { InsightsReadiness(hub: digest) }
+                    if let digest = hub.current { InsightsReadiness(hub: digest) }
                     going
                 }
                 .srPoster(2, foot: 8)
                 VStack(alignment: .leading, spacing: 0) {
                     ahead
-                    if let digest = hub.hub { InsightsMoves(hub: digest) }
+                    if let digest = hub.current { InsightsMoves(hub: digest) }
                     notes
-                    if let digest = hub.hub { InsightsDoors(hub: digest) }
+                    if let digest = hub.current { InsightsDoors(hub: digest) }
                 }
                 .srPoster(3, foot: 8)
             }
         }
         .task {
+            // Both, always: the front page's hub may be last evening's.
             async let web: Void = store.load()
-            async let deep: Void = loadHub()
+            async let deep: Void = hub.load()
             _ = await (web, deep)
         }
     }
 
     // MARK: Loading
-
-    private func loadHub() async {
-        if hub.hub == nil { await hub.load() }
-    }
 
     private func refresh() async {
         async let web: Void = store.load(fresh: true)
@@ -79,9 +76,9 @@ struct HealthInsightsScreen: View {
     // MARK: What goes with what
 
     private var head: some View {
-        let tripped = hub.hub?.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.count ?? 0
+        let tripped = hub.current?.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.count ?? 0
         return VStack(alignment: .leading, spacing: 0) {
-            ReadTop(sentence: InsightsWords.lead(store.value?.lead ?? [], lede: hub.hub?.lede, tripped: tripped), identifier: "insights-sentence")
+            ReadTop(sentence: InsightsWords.lead(store.value?.lead ?? [], lede: hub.current?.lede, tripped: tripped), identifier: "insights-sentence")
             if let read = store.value, !read.links.isEmpty {
                 InsightsWeb(read: read, picked: $picked)
                 Color.clear.frame(height: 18)
@@ -376,14 +373,17 @@ struct InsightsAttention: View {
     @EnvironmentObject private var router: Router
 
     var body: some View {
-        let live = hub.tripwires.filter(\.live).sorted { $0.tripped && !$1.tripped }, clear = hub.tripwires.count - live.count
+        let good = hub.tripwires.filter { $0.tripped && InsightsWords.welcome($0.key) }
+        let live = hub.tripwires.filter { $0.live && !good.contains($0) }.sorted { $0.tripped && !$1.tripped }
+        let clear = hub.tripwires.filter { $0.state == "clear" }.count
+        let ways = InsightsWords.wires(live: live.count + good.count, clear: clear, unread: hub.tripwires.count - live.count - good.count - clear)
         if !hub.tripwires.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 if !live.isEmpty { SRLineHeading(text: "Needs a look") }
                 ForEach(live) { TripwireStop(tripwire: $0) }
-                ReadDoor(title: live.isEmpty ? "All \(clear) tripwires are clear" : clear == 0 ? "Every tripwire" : "\(clear) more are clear",
-                         detail: live.isEmpty ? "Nothing has crossed its line" : "Every line, and where each stands",
-                         symbol: "checkmark", hue: .steps, identifier: "insights-tripwires") {
+                if !good.isEmpty { SRLineHeading(text: "Within reach") }
+                ForEach(good) { TripwireStop(tripwire: $0) }
+                ReadDoor(title: ways.title, detail: ways.detail, symbol: "checkmark", hue: .steps, identifier: "insights-tripwires") {
                     router.push(HealthRoute.tripwires, on: .health)
                 }
             }

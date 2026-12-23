@@ -68,6 +68,8 @@ final class ActivitiesStore: ObservableObject {
     @Published private(set) var state: TrailLoad = .idle
     @Published private(set) var loadingMore = false
     @Published private(set) var nextBefore: String?
+    /// The page before the last one here did not come. There is still more.
+    @Published private(set) var stuck = false
 
     let pageSize: Int
     private let client = SiteClient.shared
@@ -90,6 +92,7 @@ final class ActivitiesStore: ObservableObject {
             let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize))
             rows = page.activities
             nextBefore = page.nextBefore
+            stuck = false
             state = .loaded
         } catch {
             // A list that has rows on screen keeps them; a refresh that failed
@@ -98,9 +101,12 @@ final class ActivitiesStore: ObservableObject {
         }
     }
 
+    /// The next page back. Call it from a `Task` of its own: a row's `.task`
+    /// ends when the row is scrolled away, and the page with it.
     func loadMore() async {
         guard let cursor = nextBefore, !loadingMore, state == .loaded else { return }
         loadingMore = true
+        stuck = false
         defer { loadingMore = false }
         do {
             let page: ActivitiesPage = try await client.send(TrailPath.activities(limit: pageSize, before: cursor))
@@ -110,9 +116,9 @@ final class ActivitiesStore: ObservableObject {
             rows.append(contentsOf: page.activities.filter { !seen.contains($0.id) })
             nextBefore = page.activities.isEmpty ? nil : page.nextBefore
         } catch {
-            // Stop paging rather than retrying on every appearance of the last
-            // row — a pull to refresh starts it again.
-            nextBefore = nil
+            // It waits to be asked again, and the cursor stays: a log that
+            // forgot it would end here and look as though it were all there.
+            stuck = true
         }
     }
 }

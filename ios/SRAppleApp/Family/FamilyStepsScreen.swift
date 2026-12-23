@@ -17,6 +17,8 @@ struct FamilyStepsScreen: View {
     @ObservedObject private var store = FamilyStepsStore.shared
     @ObservedObject private var landgrab = LandgrabStore.shared
     @StateObject private var own = StepsOwn()
+    /// The board has been asked for since this page came to the front.
+    @State private var asked = false
     @AppStorage(HomeLayout.key) private var homeLayout = ""
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var router: Router
@@ -27,7 +29,7 @@ struct FamilyStepsScreen: View {
 
     var body: some View {
         ReadPage(title: "Steps", ramp: [hue.onPage], identifier: "family-steps-screen", refresh: { await pull() }) {
-            if store.shown == nil, !store.loaded {
+            if board == nil, !asked || !store.loaded {
                 ReadWaiting(state: .loading, what: "The step board", retry: again)
             } else {
                 let climb = own.climb(count: count)
@@ -46,7 +48,9 @@ struct FamilyStepsScreen: View {
         // Polled in front only; restarted with a fresh read on the way back.
         .task(id: scenePhase != .background) {
             guard scenePhase != .background else { return }
+            asked = false
             await store.load()
+            asked = true
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.refreshInterval)
                 guard !Task.isCancelled else { break }
@@ -57,7 +61,11 @@ struct FamilyStepsScreen: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task { await landgrab.load() }
-            Task { await own.refresh() }
+            // The two together, or the picture counts past its own sentence.
+            Task {
+                await store.load()
+                await own.refresh()
+            }
         }
     }
 
@@ -73,11 +81,12 @@ struct FamilyStepsScreen: View {
         Task { await store.load() }
     }
 
+    /// The board, if it is today's. One left in memory overnight is last
+    /// night's race, and no news of this morning.
+    private var board: FamilyStepsBoard? { store.shown.flatMap { FamilySteps.isToday($0) ? $0 : nil } }
+
     /// Yours, as the sentence says it, so the picture under it says no other.
-    private var count: Int {
-        guard let board = store.shown, FamilySteps.isToday(board) else { return 0 }
-        return board.mine?.steps ?? 0
-    }
+    private var count: Int { board?.mine?.steps ?? 0 }
 
     /// The site keeps a page about the owner's own steps, and nobody else's.
     private var hasYear: Bool {
@@ -87,7 +96,7 @@ struct FamilyStepsScreen: View {
     // MARK: Where you stand
 
     private var sentence: LineSentence {
-        guard store.shown == nil, let message = store.message else { return StepsLine.sentence(store.shown) }
+        guard board == nil, let message = store.message else { return StepsLine.sentence(board) }
         return LineSentence(runs: [.init("The step board didn\u{2019}t come.", .bad), .init(" \(message)")])
     }
 
@@ -102,7 +111,7 @@ struct FamilyStepsScreen: View {
 
     private var race: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let board = store.shown {
+            if let board {
                 if !board.people.isEmpty {
                     let faces = FamilyFaces()
                     SRLineHeading(text: ["Today", StepsLine.updated(board)?.lowercased()].compactMap { $0 }.joined(separator: ", "))

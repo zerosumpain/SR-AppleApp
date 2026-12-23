@@ -124,6 +124,24 @@ enum ReadWords {
     /// "Tue 15 Dec"
     static func short(_ day: Day) -> String { "\(weekdays[day.weekday].prefix(3)) \(dayMonth(day))" }
 
+    /// The day it is, here.
+    static func day(_ date: Date, calendar: Calendar = .current) -> Day {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return Day(year: parts.year ?? 2026, month: parts.month ?? 1, day: parts.day ?? 1)
+    }
+
+    /// "Tue 22 Dec at 22:14", for an answer worked out on another day: its "this
+    /// morning" is not this morning. Nil for today's, for one that does not say,
+    /// and for a few hours either side of midnight, which is all one evening.
+    static func asOf(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String? {
+        let whole = ISO8601DateFormatter(), parts = ISO8601DateFormatter()
+        parts.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let made = parts.date(from: iso) ?? whole.date(from: iso), now.timeIntervalSince(made) > 3 * 3600,
+              !calendar.isDate(made, inSameDayAs: now) else { return nil }
+        let at = calendar.dateComponents([.hour, .minute], from: made)
+        return "\(short(day(made, calendar: calendar))) at \(clock(Double(at.hour ?? 0) + Double(at.minute ?? 0) / 60))"
+    }
+
     /// "15 Dec"
     static func dayMonth(_ day: Day) -> String { "\(day.day) \(months[day.month - 1].prefix(3))" }
 

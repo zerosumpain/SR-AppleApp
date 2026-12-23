@@ -162,6 +162,20 @@ final class StepsLineTests: XCTestCase {
         XCTAssertEqual(StepsClimb(today: soFar(14, 1.2), at: 14, count: 0, past: past).against, "About your usual by this time")
     }
 
+    /// To the nearest hundred, but nobody ends a day with fewer than they have.
+    func testMidnightIsNeverFewerThanNow() {
+        // Half of them with nothing after eight, and half with a late walk home.
+        let past = (0..<20).map { index in day().enumerated().map { $0.offset == 23 && index % 2 == 0 ? 400 : $0.element } }
+        let late = StepsClimb(today: soFar(23), at: 22.9, count: 9_140, past: past)
+        XCTAssertEqual(late.reached, 9_140)
+        XCTAssertEqual(late.stop?.figure, "9,300")
+        XCTAssertEqual(late.stop?.detail, "Between 9,140 and 9,500, if the rest of today goes as your last 20 days have")
+        // And where there is never anything left to add, it says so.
+        let done = StepsClimb(today: soFar(23), at: 22.9, count: 9_140, past: (0..<20).map { _ in day() })
+        XCTAssertEqual(done.stop?.figure, "9,140")
+        XCTAssertEqual(done.stop?.detail, "About what you have now, if the rest of today goes as your last 20 days have")
+    }
+
     func testAFewDaysAreNotAUsual() {
         XCTAssertNil(StepsClimb(today: day(), at: 14, count: 0, past: [[Double]](repeating: day(), count: 13)).ahead)
         XCTAssertNotNil(StepsClimb(today: day(), at: 14, count: 0, past: [[Double]](repeating: day(), count: 14)).ahead)
@@ -192,7 +206,7 @@ final class StepsLineTests: XCTestCase {
         XCTAssertEqual(climb.reading(18), .init(figure: "1,000", when: "by 18:00, usually"))
         XCTAssertEqual(climb.reading(30), .init(figure: "1,200", when: "by midnight, usually"))
         XCTAssertEqual(climb.spoken, "1,200 steps by 14:00. 600 more than usual by this time. By midnight, 1,800. "
-            + "Between 1,800 and 1,800, if the rest of today goes as your last eight weeks have")
+            + "If the rest of today goes as your last eight weeks have")
     }
 
     // MARK: - The demo's

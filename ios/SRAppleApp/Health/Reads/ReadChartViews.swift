@@ -115,6 +115,8 @@ struct ReadFoot: View {
         let text: String
         /// 0 to 1 across the days.
         let across: Double
+        /// A finger is on it.
+        var lit = false
     }
 
     let words: [Word]
@@ -129,18 +131,31 @@ struct ReadFoot: View {
 
     var body: some View {
         GeometryReader { geo in
-            ForEach(words) { word in
-                // Under its place, unless that would run it off the end.
-                let at = lead + CGFloat(word.across) * max(0, geo.size.width - lead - end), half = Self.wide(word.text) / 2
-                Text(word.text)
+            ForEach(laid(geo.size.width), id: \.word.id) { place in
+                Text(place.word.text)
                     .font(SR.mono(11))
-                    .foregroundStyle(SR.inkMuted)
+                    .foregroundStyle(place.word.lit ? SR.ink : SR.inkMuted)
                     .fixedSize()
-                    .position(x: min(max(at, half), max(half, geo.size.width - half)), y: geo.size.height / 2)
+                    .position(x: place.x, y: geo.size.height / 2)
             }
         }
         .frame(height: tall)
         .accessibilityHidden(true)
+    }
+
+    /// Each under its place, unless that would run it off the end; and not at
+    /// all where it would run into the one before, as at the largest type.
+    private func laid(_ width: CGFloat) -> [(word: Word, x: CGFloat)] {
+        var edge = -CGFloat.infinity
+        var out: [(word: Word, x: CGFloat)] = []
+        for word in words {
+            let at = lead + CGFloat(word.across) * max(0, width - lead - end), half = Self.wide(word.text) / 2
+            let x = min(max(at, half), max(half, width - half))
+            guard x - half >= edge else { continue }
+            edge = x + half + 3
+            out.append((word, x))
+        }
+        return out
     }
 }
 
@@ -250,8 +265,7 @@ struct MeasureChartView: View {
         }
         .animation(nil, value: touched)
         .readAloud("\(name), \(chart.span.label.lowercased())", chart.reading(dot)?.spoken ?? "", identifier: "health-chart") { step in
-            let at = dot?.day ?? chart.to
-            touched = Double(min(chart.to, max(chart.from, at + step)))
+            touched = chart.step(step, from: dot).map { Double($0.day) }
         }
     }
 
@@ -384,11 +398,28 @@ struct ReadColumnsView: View {
     let columns: ReadColumns
     let colour: Color
     @Binding var touched: String?
-    var tall: CGFloat = 92
+    var tall: CGFloat = 74
     @Environment(\.srPoster) private var poster
 
     var body: some View {
         let ink = poster?.mark ?? colour, behind = poster?.ground ?? SR.paper, ends = columns.ends
+        VStack(spacing: 2) {
+            chart(ink: ink, behind: behind, ends: ends)
+            // By hand: a chart cuts the words at its ends to "6…".
+            ReadFoot(words: foot, end: 0)
+        }
+        .animation(nil, value: touched)
+        .accessibilityHidden(true)
+    }
+
+    private var foot: [ReadFoot.Word] {
+        let all = columns.columns
+        return all.indices.filter { !all[$0].label.isEmpty }.map { index in
+            ReadFoot.Word(id: index, text: all[index].label, across: (Double(index) + 0.5) / Double(all.count), lit: all[index].id == touched)
+        }
+    }
+
+    private func chart(ink: Color, behind: Color, ends: Set<String>) -> some View {
         Chart {
             if !columns.fromZero {
                 ForEach(columns.columns.filter { $0.value != nil }) { column in
@@ -406,22 +437,10 @@ struct ReadColumnsView: View {
         // for the one on the lowest dot.
         .chartYScale(domain: columns.scale.floor...columns.scale.top, range: .plotDimension(startPadding: columns.fromZero ? 0 : 14, endPadding: 16))
         .chartXSelection(value: $touched)
+        .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
-        .chartXAxis {
-            AxisMarks(values: columns.columns.map(\.id)) { value in
-                AxisValueLabel {
-                    if let id = value.as(String.self), let column = columns.columns.first(where: { $0.id == id }) {
-                        Text(column.label)
-                            .font(SR.mono(11))
-                            .foregroundStyle(column.id == touched ? SR.ink : SR.inkMuted)
-                    }
-                }
-            }
-        }
         .frame(height: tall)
-        .animation(nil, value: touched)
-        .accessibilityHidden(true)
     }
 
     @ChartContentBuilder
@@ -555,32 +574,32 @@ struct EffortsPictureView: View {
             Chart {
                 grid
                 ForEach(picture.goes) { go in
-                    PointMark(x: .value("Day", Double(go.day)), y: .value("Time", go.up))
+                    PointMark(x: .value("Day", go.at), y: .value("Time", go.up))
                         .symbolSize(go.record ? 40 : 18)
                         .foregroundStyle(dots.opacity(go.record ? 1 : 0.42))
                 }
                 ForEach(picture.goes) { go in
-                    LineMark(x: .value("Day", Double(go.day)), y: .value("Best by then", -go.best))
+                    LineMark(x: .value("Day", go.at), y: .value("Best by then", -go.best))
                         .foregroundStyle(ink)
                         .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.stepEnd)
                 }
                 if let last = picture.last {
-                    RuleMark(x: .value("Day", Double(picture.to)), yStart: .value("Foot", picture.scale.floor), yEnd: .value("Best", -last.best))
+                    RuleMark(x: .value("Day", picture.to), yStart: .value("Foot", picture.scale.floor), yEnd: .value("Best", -last.best))
                         .foregroundStyle(ink)
                         .lineStyle(StrokeStyle(lineWidth: SRThread.width))
-                    PointMark(x: .value("Day", Double(last.day)), y: .value("Time", last.up))
+                    PointMark(x: .value("Day", last.at), y: .value("Time", last.up))
                         .symbol { ReadEnd(colour: ink, behind: behind) }
                 }
                 if let on {
-                    RuleMark(x: .value("Day", Double(on.day)))
+                    RuleMark(x: .value("Day", on.at))
                         .foregroundStyle(SR.inkGhost)
                         .lineStyle(StrokeStyle(lineWidth: 1))
-                    PointMark(x: .value("Day", Double(on.day)), y: .value("Time", on.up))
+                    PointMark(x: .value("Day", on.at), y: .value("Time", on.up))
                         .symbol { ReadEnd(colour: ink, behind: behind, size: 12, open: true) }
                 }
             }
-            .modifier(ReadPlot(x: Double(picture.from)...Double(picture.to), scale: picture.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
+            .modifier(ReadPlot(x: Double(picture.from)...picture.to, scale: picture.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
             .chartXSelection(value: $touched)
             .overlay(alignment: .bottomTrailing) { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
             ReadFoot(words: picture.years.map { .init(id: $0.day, text: $0.text, across: picture.across($0.day)) }, lead: gutter)
@@ -591,7 +610,7 @@ struct EffortsPictureView: View {
         .animation(nil, value: touched)
         .readAloud("Every go, quicker is higher", (on ?? picture.last).map { picture.reading($0).spoken } ?? "", identifier: "segment-goes") { step in
             guard let now = on ?? picture.last, let at = picture.goes.firstIndex(of: now) else { return }
-            touched = Double(picture.goes[min(picture.goes.count - 1, max(0, at + step))].day)
+            touched = picture.goes[min(picture.goes.count - 1, max(0, at + step))].at
         }
     }
 

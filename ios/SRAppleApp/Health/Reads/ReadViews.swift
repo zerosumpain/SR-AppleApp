@@ -132,6 +132,7 @@ struct ReadSays: View {
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(text)
         }
         .accessibilityIdentifier(identifier)
     }
@@ -283,6 +284,8 @@ struct ReadPage<Content: View>: View {
     let title: String
     let ramp: [Color]
     let identifier: String
+    /// Which day it is from, when that is not today: its top says so.
+    var asOf: String? = nil
     /// Nil for a page drawn from what another already holds.
     var refresh: (@MainActor () async -> Void)? = nil
     @ViewBuilder let content: Content
@@ -295,6 +298,7 @@ struct ReadPage<Content: View>: View {
                 .srLine(ramp)
         }
         .accessibilityIdentifier(identifier)
+        .environment(\.readAsOf, asOf)
         .modifier(ReadPull(refresh: refresh))
         .srGround(.vital, page: .health)
         .navigationTitle(title)
@@ -310,17 +314,39 @@ private struct ReadPull: ViewModifier {
     }
 }
 
-/// The top of one: its sentence, inside the margins.
+private struct ReadAsOfKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// "Tue 22 Dec at 22:14", for a page drawn from another day's answer.
+    var readAsOf: String? {
+        get { self[ReadAsOfKey.self] }
+        set { self[ReadAsOfKey.self] = newValue }
+    }
+}
+
+/// The top of one: its sentence, inside the margins; and over it, where the
+/// site has not answered today, which day it is about.
 struct ReadTop: View {
     let sentence: LineSentence
     let identifier: String
+    @Environment(\.readAsOf) private var asOf
 
     var body: some View {
-        SRLead(sentence: sentence, identifier: identifier)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SRLine.trailing)
-            .padding(.top, 10)
-            .padding(.bottom, 14)
+        VStack(alignment: .leading, spacing: 6) {
+            if let asOf {
+                Label("As it was on \(asOf)", systemImage: "clock.arrow.circlepath")
+                    .font(SR.Text.label(13))
+                    .foregroundStyle(SR.inkMuted)
+                    .accessibilityIdentifier("read-as-of")
+            }
+            SRLead(sentence: sentence, identifier: identifier)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, SRLine.trailing)
+        .padding(.top, 10)
+        .padding(.bottom, 14)
     }
 }
 

@@ -136,10 +136,23 @@ final class InsightsWordsTests: XCTestCase {
         XCTAssertEqual(InsightsWords.instruments(watch: 0, good: 3, of: 8).spoken, "Nothing is worth watching, of the eight instruments.")
         XCTAssertEqual(InsightsWords.instruments(watch: 0, good: 0, of: 0).spoken, "No instruments yet. They need a few weeks of days.")
 
-        XCTAssertEqual(InsightsWords.tripwires(tripped: 2, close: 3, of: 11).spoken, "Two have tripped and three are close.")
-        XCTAssertEqual(InsightsWords.tripwires(tripped: 1, close: 0, of: 11).spoken, "One has tripped.")
-        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 1, of: 11).spoken, "Nothing has tripped, and one is close.")
-        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 0, of: 11).spoken, "All 11 are clear. Nothing has crossed its line.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 2, close: 3, clear: 6, unread: 0).spoken, "Two have tripped and three are close.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 1, close: 0, clear: 9, unread: 1).spoken, "One has tripped. One has no reading yet.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 1, clear: 10, unread: 0).spoken, "Nothing has tripped, and one is close.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 0, clear: 11, unread: 0).spoken, "All 11 are clear. Nothing has crossed its line.")
+        // One with nothing to read is not one that is clear.
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 0, clear: 9, unread: 2).spoken, "Nothing has crossed its line. Two have no reading yet.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 0, clear: 0, unread: 11).spoken, "None of the 11 has a reading yet.")
+        XCTAssertEqual(InsightsWords.tripwires(tripped: 0, close: 0, clear: 0, unread: 0).spoken, "No tripwires yet.")
+        func wires(_ live: Int, _ clear: Int, _ unread: Int) -> [String] {
+            let way = InsightsWords.wires(live: live, clear: clear, unread: unread)
+            return [way.title, way.detail]
+        }
+        XCTAssertEqual(wires(0, 11, 0), ["All 11 tripwires are clear", "Nothing has crossed its line"])
+        XCTAssertEqual(wires(0, 9, 2), ["9 tripwires are clear", "Two have no reading yet"])
+        XCTAssertEqual(wires(3, 8, 0), ["8 more are clear", "Every line, and where each stands"])
+        XCTAssertEqual(wires(3, 1, 7), ["1 more is clear", "Seven have no reading yet"])
+        XCTAssertEqual(wires(2, 0, 0), ["Every tripwire", "Every line, and where each stands"])
 
         XCTAssertEqual(InsightsWords.moves("FIXED LIGHTS-OUT WINDOW").spoken, "Fixed lights-out window comes first. It would buy you the most for what it costs.")
         XCTAssertEqual(InsightsWords.experiments(live: "Day 21 of 21", queued: 2).spoken, "One is running, day 21 of 21. Two are waiting.")

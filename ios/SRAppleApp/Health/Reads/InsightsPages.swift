@@ -101,18 +101,21 @@ struct TripwiresScreen: View {
     let hub: HubDigest
 
     var body: some View {
-        let tripped = hub.tripwires.filter(\.tripped), close = hub.tripwires.filter(\.close)
-        let clear = hub.tripwires.filter { $0.state == "clear" }, unread = hub.tripwires.filter { !$0.live && $0.state != "clear" }
-        // Good news that has come in is not a thing gone wrong.
-        let bad = tripped.filter { !InsightsWords.welcome($0.key) }.count
+        // Good news that has come in is not a thing gone wrong, nor one that is
+        // clear: it is told apart from the rest.
+        let good = hub.tripwires.filter { $0.tripped && InsightsWords.welcome($0.key) }, wires = hub.tripwires.filter { !good.contains($0) }
+        let tripped = wires.filter(\.tripped), close = wires.filter(\.close)
+        let clear = wires.filter { $0.state == "clear" }, unread = wires.filter { !$0.live && $0.state != "clear" }
+        let none = tripped.isEmpty && close.isEmpty && good.isEmpty
         ReadPage(title: "Tripwires", ramp: [SR.Hue.health.onPage], identifier: "tripwires") {
             VStack(alignment: .leading, spacing: 0) {
-                ReadTop(sentence: InsightsWords.tripwires(tripped: bad, close: close.count, of: hub.tripwires.count), identifier: "tripwires-sentence")
-                if !hub.tripwires.isEmpty {
-                    ReadRing(parts: [.init(name: "tripped", count: bad, shade: .bad), .init(name: "close", count: close.count, shade: .watch),
-                                     .init(name: "clear", count: clear.count + tripped.count - bad, shade: .good),
+                ReadTop(sentence: InsightsWords.tripwires(tripped: tripped.count, close: close.count, clear: clear.count, unread: unread.count),
+                        identifier: "tripwires-sentence")
+                if !wires.isEmpty {
+                    ReadRing(parts: [.init(name: "tripped", count: tripped.count, shade: .bad), .init(name: "close", count: close.count, shade: .watch),
+                                     .init(name: "clear", count: clear.count, shade: .good),
                                      .init(name: "no reading yet", count: unread.count, shade: .level)].filter { $0.count > 0 || $0.shade == .good },
-                             counts: "tripwires", hue: .health, identifier: "tripwires-ring")
+                             counts: "tripwires", hue: .health, note: good.isEmpty ? nil : "And a best within reach", identifier: "tripwires-ring")
                         .padding(.bottom, 34)
                 }
             }
@@ -120,8 +123,9 @@ struct TripwiresScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 group("Tripped", tripped)
                 group("Close", close)
+                group("Within reach", good)
             }
-            .srPoster(1, room: tripped.isEmpty && close.isEmpty ? 0 : 10, foot: tripped.isEmpty && close.isEmpty ? 0 : 8)
+            .srPoster(1, room: none ? 0 : 10, foot: none ? 0 : 8)
             group("Clear", clear).srPoster(2, foot: clear.isEmpty ? 0 : 8)
             VStack(alignment: .leading, spacing: 0) {
                 group("No reading yet", unread)

@@ -50,7 +50,7 @@ struct ReadRing: View {
         .padding(.horizontal, SRLine.trailing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Of \(HomeBriefing.grouped(all)) \(counts), " + parts.map { "\($0.count) \($0.name)" }.joined(separator: ", "))
+        .accessibilityLabel("Of \(HomeBriefing.grouped(all)) \(counts), " + parts.map { "\($0.count) \($0.name)" }.joined(separator: ", ") + (note.map { ". \($0)" } ?? ""))
         .accessibilityIdentifier(identifier)
     }
 

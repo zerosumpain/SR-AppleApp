@@ -127,7 +127,9 @@ final class OutingLineTests: XCTestCase {
         XCTAssertEqual(columns.columns.map(\.lit), [false, true, false], "quickest of the whole ones")
         XCTAssertEqual(OutingSplits.words(columns), "Quickest was the 2nd, at 5:12")
         XCTAssertEqual(columns.spoken(columns.columns[2]), "The last 420 m, 5:00")
-        XCTAssertEqual(OutingSplits.columns([.init(metres: 1000, pace: 120, climb: nil)], paced: false).columns.first?.said, "30.0")
+        XCTAssertEqual(OutingSplits.columns([.init(metres: 1000, pace: 120, climb: nil)], paced: false).columns.first?.said, "30.0 km/h")
+        XCTAssertEqual(OutingSplits.words(OutingSplits.columns([.init(metres: 1000, pace: 131, climb: nil), .init(metres: 1000, pace: 140, climb: nil)], paced: false)),
+                       "Quickest was the 1st, at 27.5 km/h")
         XCTAssertEqual([1, 2, 3, 4, 11, 12, 21, 103].map(OutingSplits.ordinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "21st", "103rd"])
     }
 
@@ -160,6 +162,38 @@ final class OutingLineTests: XCTestCase {
         XCTAssertEqual(picture.reading(picture.goes[5]).note, "The best by then was 3:41")
         XCTAssertEqual(picture.reading(picture.goes[4]).figure, "3:41")
         XCTAssertNil(picture.note)
+    }
+
+    func testALoadIsExplainedOnce() {
+        XCTAssertEqual(OutingLine.against("Against 116 runs of about this distance", load: false),
+                       "Against 116 runs of about this distance. The darker stretch is the middle half of them.")
+        XCTAssertTrue(OutingLine.against("Against 116 runs", load: true).hasSuffix("Load is the minutes, counting for more the harder your heart was working."))
+    }
+
+    /// Three laps on one day, and then the next week.
+    func testGoesOnOneDayKeepTheirOrderAndTheirOwnPlace() {
+        let day = ReadWords.Day(year: 2026, month: 12, day: 12), week = ReadWords.Day(year: 2026, month: 12, day: 19)
+        let picture = EffortsPicture([(id: 1, day: day, seconds: 260), (id: 2, day: day, seconds: 250), (id: 3, day: day, seconds: 245), (id: 4, day: week, seconds: 250)])
+        XCTAssertEqual(picture.goes.map(\.id), [1, 2, 3, 4])
+        XCTAssertEqual(picture.goes.map(\.best), [260, 250, 245, 245])
+        XCTAssertEqual(picture.goes.map { picture.nearest($0.at)?.id }, [1, 2, 3, 4], "a finger can be on each of them")
+        XCTAssertEqual(Set(picture.goes.map(\.at)).count, 4)
+        XCTAssertTrue(picture.goes.allSatisfy { $0.at >= Double(picture.from) && $0.at <= picture.to })
+        let laps = EffortsPicture([(id: 1, day: day, seconds: 260), (id: 2, day: day, seconds: 250)])
+        XCTAssertGreaterThanOrEqual(laps.to, laps.last?.at ?? .infinity, "the last of them is on the picture")
+    }
+
+    /// The site sends the last hundred of a busy one, unless it sends them all.
+    func testTheLastHundredAreNotAllThereHaveBeen() {
+        let first = ReadWords.Day(year: 2026, month: 1, day: 1).number
+        let goes = (0..<100).map { (id: $0, day: ReadWords.Day(number: first + $0), seconds: Double(300 - $0 % 7)) }
+        let some = EffortsPicture(goes, cut: 100), all = EffortsPicture(goes)
+        XCTAssertEqual(all.reading(all.goes[0]).note, "The best there had been")
+        XCTAssertEqual(some.reading(some.goes[0]).note, "The best of the last 100 by then")
+        XCTAssertEqual(some.reading(some.goes[8]).note, "The best of the last 100 by then was 4:54")
+        XCTAssertNil(OutingLine.otherBike(0))
+        XCTAssertEqual(OutingLine.otherBike(1), "One more was on the other bike, and is left out here.")
+        XCTAssertEqual(OutingLine.otherBike(12), "12 more were on the other bike, and are left out here.")
     }
 
     func testStandingAtTheLightsDoesNotSquashTheRest() {

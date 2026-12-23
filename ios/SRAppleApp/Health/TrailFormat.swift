@@ -151,12 +151,17 @@ enum Sport {
         return t.isEmpty ? "other" : t
     }
 
+    /// A motor's time and a rider's are not two goes at one thing. Any other
+    /// two sports on one piece of ground are the site's to have put there.
+    static func sameBike(_ a: String, _ b: String) -> Bool { (key(a) == "emtb") == (key(b) == "emtb") }
+
     static func label(_ type: String) -> String {
         switch key(type) {
         case "run": return "Run"
         case "trail_run": return "Trail run"
         case "ride": return "Ride"
         case "mtb": return "MTB"
+        case "emtb": return "eMTB"
         case "hike": return "Hike"
         case "walk": return "Walk"
         case "swim": return "Swim"
@@ -169,7 +174,7 @@ enum Sport {
         switch key(type) {
         case "run", "trail_run": return "figure.run"
         case "ride": return "figure.outdoor.cycle"
-        case "mtb": return "bicycle"
+        case "mtb", "emtb": return "bicycle"
         case "hike": return "figure.hiking"
         case "walk": return "figure.walk"
         case "swim": return "figure.pool.swim"

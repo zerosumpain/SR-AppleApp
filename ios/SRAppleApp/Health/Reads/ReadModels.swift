@@ -243,13 +243,15 @@ struct MeasureRead: Decodable, Equatable {
         let from: String
         /// One a day; nil where there is no reading.
         let values: [Double?]
-        /// The week behind each day.
+        /// The days behind each day, averaged: `over` of them.
         let mean: [Double?]
+        /// A week, or four of them for a slow measure.
+        let over: Int
         /// Your normal range as it stood.
         let low: [Double?]
         let high: [Double?]
 
-        private enum CodingKeys: String, CodingKey { case from, values, mean, low, high }
+        private enum CodingKeys: String, CodingKey { case from, values, mean, over, low, high }
 
         /// Beside the days, or not at all: a short array would be drawn on the
         /// wrong ones.
@@ -263,6 +265,7 @@ struct MeasureRead: Decodable, Equatable {
             from = c.text(.from)
             values = days
             mean = Self.beside(days, c.list(.mean))
+            over = c.maybe(.over) ?? 7
             low = Self.beside(days, c.list(.low))
             high = Self.beside(days, c.list(.high))
         }
@@ -602,8 +605,19 @@ struct SegmentRead: Decodable, Equatable {
         let record: String
     }
 
+    /// One of them: the quickest of an outing.
+    struct Go: Decodable, Hashable {
+        /// The outing's.
+        let id: String
+        /// "2026-12-23", as it was lived.
+        let day: String
+        let seconds: Double
+    }
+
     let generatedAt: String
     let lead: [ReadRun]
+    /// Every one there has been, oldest first, in the segment's own sport.
+    let goes: [Go]
     let lately: [ReadStop]
     let years: [Year]
     let long: [ReadStop]
@@ -612,12 +626,13 @@ struct SegmentRead: Decodable, Equatable {
     let next: Next?
     let nextShort: String?
 
-    private enum CodingKeys: String, CodingKey { case generatedAt, lead, lately, years, long, links, unlinked, next, nextShort }
+    private enum CodingKeys: String, CodingKey { case generatedAt, lead, goes, lately, years, long, links, unlinked, next, nextShort }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         generatedAt = c.text(.generatedAt)
         lead = c.list(.lead)
+        goes = c.list(.goes)
         lately = c.list(.lately)
         years = c.list(.years)
         long = c.list(.long)
@@ -627,6 +642,18 @@ struct SegmentRead: Decodable, Equatable {
         nextShort = c.maybe(.nextShort)
     }
 }
+
+// MARK: - When they were worked out
+
+/// Every one of them says when, so that one kept overnight can say so too.
+protocol ReadDated { var generatedAt: String { get } }
+
+extension MeasureRead: ReadDated {}
+extension MeasuresRead: ReadDated {}
+extension TrainingRead: ReadDated {}
+extension OutingRead: ReadDated {}
+extension SegmentsRead: ReadDated {}
+extension SegmentRead: ReadDated {}
 
 // MARK: - Where they come from
 

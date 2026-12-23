@@ -20,14 +20,25 @@ final class SleepWordsTests: XCTestCase {
         XCTAssertEqual(SleepWords.hours(0), "—")
         XCTAssertEqual(SleepWords.night("2026-12-23", score: 78, watch: "5h 27m"), "Wed 23 Dec. Scored 78%. The Watch had 5h 27m")
         XCTAssertEqual(SleepWords.night("2026-12-23", score: nil, watch: nil), "Wed 23 Dec. Nothing from the Watch")
-        XCTAssertEqual(SleepWords.row("2026-12-23", strap: 7.4, watch: 7.25, score: 86), "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86 percent")
+        XCTAssertEqual(SleepWords.row("2026-12-23", strap: 7.4, watch: 7.25, score: 86), "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86%")
         XCTAssertEqual(SleepWords.row("2026-12-20", strap: 7, watch: nil, score: nil), "Sun 20 Dec. Strap 7h, Watch nothing")
     }
 
     func testTheSentenceWithoutTheMeasure() {
-        XCTAssertEqual(SleepWords.lastNight("5h36m", score: 78).spoken, "You slept 5h 36m last night, scored 78%.")
-        XCTAssertEqual(SleepWords.lastNight("5h36m", score: nil).spoken, "You slept 5h 36m last night.")
-        XCTAssertEqual(SleepWords.lastNight(nil, score: nil).spoken, "No night yet. One appears here once the strap or the Watch has synced it.")
+        let today = ReadWords.Day(year: 2026, month: 12, day: 23)
+        XCTAssertEqual(SleepWords.lastNight("5h36m", on: "2026-12-23", score: 78, today: today).spoken, "You slept 5h 36m last night, scored 78%.")
+        XCTAssertEqual(SleepWords.lastNight("5h36m", on: nil, score: nil, today: today).spoken, "You slept 5h 36m last night.")
+        XCTAssertEqual(SleepWords.lastNight("7h24m", on: "2026-12-22", score: 86, today: today).spoken, "You slept 7h 24m on the night to Tue 22 Dec, scored 86%.")
+        XCTAssertEqual(SleepWords.lastNight(nil, on: nil, score: nil, today: today).spoken, "No night yet. One appears here once the strap or the Watch has synced it.")
+    }
+
+    /// Before the strap has synced, the newest night is not last night.
+    func testWhichNightItWas() {
+        let today = ReadWords.Day(year: 2027, month: 1, day: 1)
+        XCTAssertEqual(SleepWords.title("2027-01-01", today: today), "Last night")
+        XCTAssertEqual(SleepWords.title("2026-12-31", today: today), "Yesterday morning")
+        XCTAssertEqual(SleepWords.title("2026-12-29", today: today), "3 days ago")
+        XCTAssertEqual(SleepWords.title("", today: today), "Last night")
     }
 
     func testAPairAloud() {

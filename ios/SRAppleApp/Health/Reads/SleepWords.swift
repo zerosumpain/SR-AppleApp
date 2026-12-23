@@ -23,16 +23,28 @@ enum SleepWords {
         [day(date), score.map { "Scored \(Int($0.rounded()))%" }, watch.map { "The Watch had \($0)" } ?? "Nothing from the Watch"].compactMap { $0 }.joined(separator: ". ")
     }
 
-    /// One of the seven, read aloud: "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86 percent"
+    /// One of the seven, read aloud: "Wed 23 Dec. Strap 7h 24m, Watch 7h 15m, scored 86%"
     static func row(_ date: String, strap: Double?, watch: Double?, score: Double?) -> String {
+        "\(day(date)). \(had(strap: strap, watch: watch, score: score))"
+    }
+
+    static func had(strap: Double?, watch: Double?, score: Double?) -> String {
         let had = { (value: Double?) in hours(value) == "—" ? "nothing" : hours(value) }
-        return "\(day(date)). Strap \(had(strap)), Watch \(had(watch))" + (score.map { ", scored \(Int($0.rounded())) percent" } ?? "")
+        return "Strap \(had(strap)), Watch \(had(watch))" + (score.map { ", scored \(Int($0.rounded()))%" } ?? "")
+    }
+
+    /// "Last night", or which it was where nothing has synced since: the words
+    /// the site has for it beside the measure (SR-Health, `latestWord`).
+    static func title(_ date: String, today: ReadWords.Day) -> String {
+        let ago = ReadWords.Day(date).map { today.number - $0.number } ?? 0
+        return ago < 1 ? "Last night" : ago == 1 ? "Yesterday morning" : "\(ago) days ago"
     }
 
     /// The page's sentence where the measure's own did not come.
-    static func lastNight(_ asleep: String?, score: Double?) -> LineSentence {
+    static func lastNight(_ asleep: String?, on date: String?, score: Double?, today: ReadWords.Day) -> LineSentence {
         guard let asleep else { return LineSentence(runs: [.init("No night yet. One appears here once the strap or the Watch has synced it.")]) }
-        var runs: [LineSentence.Run] = [.init("You slept "), .init(spaced(asleep), .strong), .init(" last night")]
+        let which = date.flatMap { title($0, today: today) == "Last night" ? nil : day($0) }
+        var runs: [LineSentence.Run] = [.init("You slept "), .init(spaced(asleep), .strong), .init(which.map { " on the night to \($0)" } ?? " last night")]
         if let score { runs.append(.init(", scored \(Int(score.rounded()))%")) }
         return LineSentence(runs: runs + [.init(".")])
     }

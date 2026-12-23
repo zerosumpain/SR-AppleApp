@@ -76,6 +76,7 @@ struct ActivityDetailBody: View {
     @State private var height: Double?
     @State private var kilometre: String?
     @State private var alike: String?
+    @State private var lastAlike: String?
 
     static let highlightLimit = 4
     static let segmentLimit = 6
@@ -157,7 +158,7 @@ struct ActivityDetailBody: View {
         if !read.places.isEmpty {
             ForEach(read.places) { OutingPlaceStop(place: $0) }
             if let against = read.against {
-                ReadSays(text: "\(against). The darker stretch is the middle half of them.", identifier: "outing-against")
+                ReadSays(text: OutingLine.against(against, load: placedLoad), identifier: "outing-against")
             }
         } else if let against = read.against {
             ReadSays(text: against, identifier: "outing-against")
@@ -169,7 +170,9 @@ struct ActivityDetailBody: View {
     /// The last few of them side by side, and a way in to whichever is touched.
     private func likeIt(_ like: OutingRead.Like) -> some View {
         let columns = OutingLike.columns(like), picked = like.outings.first { $0.id == alike }
-        let opens = picked.flatMap { $0.me ? nil : $0 } ?? like.outings.last { !$0.me }
+        // The finger is off the picture by the time it is on the button, so the
+        // button keeps the last it was on.
+        let opens = like.outings.first { $0.id == (alike ?? lastAlike) && !$0.me } ?? like.outings.last { !$0.me }
         return ReadPicture(symbol: "repeat", hue: hue, title: like.title, detail: picked.map(OutingLike.words) ?? OutingLike.range(like)) {
             ReadColumnsView(columns: columns, colour: hue.onPage, touched: $alike)
                 .readAloud(like.title, columns.spoken, identifier: "outing-like")
@@ -184,6 +187,7 @@ struct ActivityDetailBody: View {
                 .accessibilityIdentifier("outing-like-open")
             }
         }
+        .onChange(of: alike) { _, now in if let now { lastAlike = now } }
     }
 
     // MARK: How it went
@@ -250,10 +254,13 @@ struct ActivityDetailBody: View {
         let symbol: String
     }
 
+    /// Its load is one of the places among the others already.
+    private var placedLoad: Bool { read?.places.contains { $0.key == "load" } == true }
+
     private var loads: [Load] {
         guard let physio = detail.physio else { return [] }
         var loads: [Load] = []
-        if let trimp = physio.trimp {
+        if let trimp = physio.trimp, !placedLoad {
             loads.append(.init(title: "Training load", figure: ReadWords.figure(trimp, .count), detail: "Its minutes, counting for more the harder your heart was working", symbol: "bolt.fill"))
         }
         if let ground = physio.efficiencyFactor {
@@ -494,20 +501,32 @@ struct OutingRing: View {
 struct OutingPlaceStop: View {
     let place: OutingRead.Place
     @Environment(\.srPoster) private var poster
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let hue = ReadMark.hue(place.key)
         ReadPicture(symbol: ReadMark.symbol(place.key), hue: hue, title: place.title, detail: place.detail, figure: place.figure) {
             VStack(spacing: 3) {
                 OutingTrack(at: place.place, colour: hue.onPage)
-                ZStack {
-                    Text(place.low).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(place.middle)
-                    Text(place.high).frame(maxWidth: .infinity, alignment: .trailing)
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        // No room for the three of them side by side.
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("From \(place.low) to \(place.high)")
+                            Text("\(place.middle) in the middle")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ZStack {
+                            Text(place.low).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(place.middle)
+                            Text(place.high).frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .lineLimit(1)
+                    }
                 }
                 .font(SR.mono(11))
                 .foregroundStyle(SR.inkMuted)
-                .lineLimit(1)
             }
         }
         .accessibilityElement(children: .ignore)

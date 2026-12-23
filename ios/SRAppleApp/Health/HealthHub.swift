@@ -252,8 +252,17 @@ final class HealthHubStore: ObservableObject {
     @Published private(set) var hub: HubDigest?
     @Published private(set) var loading = false
     @Published private(set) var failed = false
+    /// Today's was asked for and did not come, so an older one has to do.
+    @Published private(set) var stuck = false
 
     private let client = SiteClient.shared
+
+    /// "Tue 22 Dec at 22:14", when it is another day's.
+    var asOf: String? { SRDemo.isOn ? nil : hub.flatMap { ReadWords.asOf($0.generatedAt) } }
+
+    /// The hub, but not another day's while today's is on its way: that one's
+    /// "last night" is not last night.
+    var current: HubDigest? { asOf == nil || stuck ? hub : nil }
 
     func load(fresh: Bool = false) async {
         guard AccessStore.ownerSite, !loading else { return }
@@ -263,7 +272,9 @@ final class HealthHubStore: ObservableObject {
             let payload: HubDigest = try await client.send("api/native/health/hub\(fresh ? "?fresh=1" : "")")
             hub = payload
             failed = false
+            stuck = false
         } catch {
+            stuck = true
             // The hero still stands on the summary; the sections below it say
             // they could not load rather than vanishing.
             if hub == nil { failed = true }

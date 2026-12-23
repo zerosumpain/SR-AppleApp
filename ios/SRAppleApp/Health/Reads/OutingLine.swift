@@ -83,6 +83,15 @@ enum OutingLine {
         return LineSentence(runs: runs + [.init(".")])
     }
 
+    /// Under its places among the others like it: what they are, and what a load
+    /// is where one of them is that.
+    static func against(_ others: String, load: Bool) -> String {
+        "\(others). The darker stretch is the middle half of them." + (load ? " Load is the minutes, counting for more the harder your heart was working." : "")
+    }
+
+    /// Neither the year nor the week is known: that is not a week with nothing in it.
+    static let noYear = LineSentence(runs: [.init("The year didn\u{2019}t come.", .bad), .init(" Here are your outings without it.")])
+
     /// A month of them, added up.
     struct Tally: Equatable {
         var outings = 0
@@ -156,6 +165,12 @@ enum OutingLine {
         let often = goes == 1 ? "Covered once" : "Covered \(HomeBriefing.grouped(goes)) times"
         guard let best else { return LineSentence(runs: [.init(often + ".", .strong)]) }
         return LineSentence(runs: [.init(often, .strong), .init(goes == 1 ? ", in " : ", with a best of "), .init(ReadWords.duration(best), .strong), .init(".")])
+    }
+
+    /// Under every go, where some were on the other bike: a motor's time and a
+    /// rider's are not two goes at one thing.
+    static func otherBike(_ n: Int) -> String? {
+        n < 1 ? nil : n == 1 ? "One more was on the other bike, and is left out here." : "\(n) more were on the other bike, and are left out here."
     }
 
     /// Under a best that could go: "Your best is 2:52. PB 36 days ago, 7 goes",
@@ -267,7 +282,7 @@ enum OutingSplits {
             return .init(id: "\(index + 1)", label: whole && (index + 1) % every == 0 ? "\(index + 1)" : "",
                          name: whole ? "Kilometre \(index + 1)" : "The last \(Int(split.metres.rounded())) m",
                          value: paced ? -pace : 3600 / pace, lit: whole && split.pace == quickest,
-                         said: paced ? ReadWords.duration(pace) : String(format: "%.1f", 3600 / pace))
+                         said: paced ? ReadWords.duration(pace) : ReadWords.figure(3600 / pace, .speed))
         }, format: paced ? .duration : .speed, fromZero: false)
     }
 

@@ -53,7 +53,9 @@ struct SRChipStrip: View {
                         .frame(minHeight: 36)
                         .background(Capsule().fill(on ? SR.accentDeep : SR.surface))
                         .overlay(Capsule().strokeBorder(on ? Color.clear : SR.line, lineWidth: 1))
-                        .contentShape(Capsule())
+                        // The chip is 36 points tall and a finger wants 44.
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(chip.count.map { "\(chip.title), \($0)" } ?? chip.title)
@@ -62,7 +64,7 @@ struct SRChipStrip: View {
                 }
             }
             .padding(.horizontal, SR.gutter)
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
         }
         // A horizontal scroll view in a stack grows to fill what it is
         // offered; its own height is the chips'.

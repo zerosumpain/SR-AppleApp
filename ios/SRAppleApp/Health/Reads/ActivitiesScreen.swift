@@ -10,7 +10,7 @@ extension Sport {
         switch key(type) {
         case "run", "trail_run": return .health
         case "walk": return .steps
-        case "ride", "mtb": return .trips
+        case "ride", "mtb", "emtb": return .trips
         case "hike": return .wildmind
         case "swim": return .messages
         default: return .daydream
@@ -84,7 +84,7 @@ struct ActivitiesScreen: View {
     private let hue = SR.Hue.health
 
     var body: some View {
-        ReadPage(title: "Activities", ramp: [hue.onPage], identifier: "activities",
+        ReadPage(title: "Activities", ramp: [hue.onPage], identifier: "activities", asOf: training.asOf,
                  refresh: {
                      async let year: Void = training.load(fresh: true)
                      async let rows: Void = recent.load()
@@ -99,7 +99,7 @@ struct ActivitiesScreen: View {
                 ReadWaiting(state: training.settled ? recent.state : .loading, what: "Your training", retry: again)
             } else {
                 // The year did not come. The outings did.
-                ReadTop(sentence: OutingLine.week(outings: week?.activities ?? 0, km: week?.distanceKm ?? 0, minutes: week?.durationMinutes ?? 0),
+                ReadTop(sentence: week.map { OutingLine.week(outings: $0.activities, km: $0.distanceKm, minutes: $0.durationMinutes) } ?? OutingLine.noYear,
                         identifier: "activities-sentence")
                     .srPoster(0)
                 lately([]).srPoster(1, room: 10, foot: 8)
@@ -109,19 +109,15 @@ struct ActivitiesScreen: View {
         }
         .task {
             async let year: Void = training.load()
-            async let rows: Void = loadRows()
+            async let rows: Void = recent.load()
             _ = await (year, rows)
         }
-    }
-
-    private func loadRows() async {
-        if recent.rows.isEmpty { await recent.load() }
     }
 
     private func again() {
         Task {
             await training.load()
-            await loadRows()
+            await recent.load()
         }
     }
 
@@ -214,7 +210,7 @@ struct ActivitiesScreen: View {
                 SRLineHeading(text: "What\u{2019}s ahead")
                 ForEach(read.ahead) { ReadStopRow(stop: $0, hue: hue, symbol: "figure.run", later: true) }
                 if read.year.ahead != nil {
-                    ReadSays(text: "Each is your last ninety days carried on, and how far out that has been before.", identifier: "read-record")
+                    ReadSays(text: "The month and the year are your last ninety days carried on, give or take how far out that has been before.", identifier: "read-record")
                 }
             }
             ways
@@ -309,6 +305,11 @@ struct OutingLogScreen: View {
         Task { await store.load() }
     }
 
+    /// Not the row's own `.task`: see `ActivitiesStore.loadMore`.
+    private func more() {
+        Task { await store.loadMore() }
+    }
+
     @ViewBuilder
     private func draw(_ row: Row, span: LineSpan, ramp: [Color]) -> some View {
         switch row {
@@ -316,6 +317,16 @@ struct OutingLogScreen: View {
             SRLineHeading(text: heading(month), span: span, ramp: ramp).srInkRow(poster: month.poster)
         case .outing(let outing, let poster):
             OutingStop(row: outing, span: span, ramp: ramp).srInkRow(poster: poster)
+        case .more where store.stuck:
+            Button {
+                SRHaptic.tap()
+                more()
+            } label: {
+                SRStopRow(stop: SRStop(mark: .ring(SR.warn), title: "The rest didn\u{2019}t come", detail: "Tap to try again"), span: span, ramp: ramp)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("log-more-retry")
+            .srInkRow(poster: months.last?.poster ?? 0)
         case .more:
             // The list going on is what every list on a phone does; a "More"
             // at the end is a control you have to find.
@@ -326,7 +337,9 @@ struct OutingLogScreen: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading more")
             .srInkRow(poster: months.last?.poster ?? 0)
-            .task(id: store.rows.count) { await store.loadMore() }
+            .onAppear { more() }
+            // Still in sight after a page of other sports: on to the next.
+            .onChange(of: store.nextBefore) { more() }
         case .nothing(let words):
             SRStopRow(stop: SRStop(mark: .ring(SR.inkGhost), title: words), span: span, ramp: ramp).srInkRow(poster: 0)
         }

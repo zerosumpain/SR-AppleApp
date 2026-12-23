@@ -27,7 +27,7 @@ struct ReadLinkScreen: View {
         let link = ref.link, hue = ReadMark.hue(link.key), chart = ReadScatter(link)
         ReadPage(title: ref.title, ramp: [hue.onPage], identifier: "health-link") {
             VStack(alignment: .leading, spacing: 0) {
-                ReadTop(sentence: LineSentence(runs: [.init(ref.subject, .strong), .init(" is \(link.detail.lowercasedFirst).")]), identifier: "health-link-sentence")
+                ReadTop(sentence: LineSentence(runs: [.init(ref.subject, .strong), .init(" \(ref.subject == "Steps" ? "are" : "is") \(link.detail.lowercasedFirst).")]), identifier: "health-link-sentence")
                 ReadScatterView(chart: chart, link: link, colour: hue.onPage, ramp: [hue.onPage])
                     .srLampHere()
                     .padding(.horizontal, SRLine.trailing)

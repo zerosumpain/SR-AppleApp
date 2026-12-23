@@ -18,16 +18,18 @@ struct SleepAnalyticsScreen: View {
     private let hue = SR.Hue.daydream
 
     var body: some View {
-        ReadPage(title: "Sleep", ramp: [hue.onPage], identifier: "sleep-analytics", refresh: refresh) {
+        ReadPage(title: "Sleep", ramp: [hue.onPage], identifier: "sleep-analytics", asOf: store.value == nil ? hub.asOf : store.asOf, refresh: refresh) {
             if let read = store.value {
                 MeasureLine(read: read) {
-                    if let sleep = hub.hub?.sleep { SleepNights(sleep: sleep) }
+                    if let sleep = hub.current?.sleep { SleepNights(sleep: sleep) }
                 } further: {
-                    if let digest = hub.hub { SleepOvernight(hub: digest) }
+                    if let digest = hub.current { SleepOvernight(hub: digest) }
                 }
-            } else if store.settled, let digest = hub.hub, digest.sleep?.lastNight != nil || digest.vitals != nil {
+            } else if store.settled, let digest = hub.current, digest.sleep?.lastNight != nil || digest.vitals != nil {
+                let night = digest.sleep?.lastNight
                 VStack(alignment: .leading, spacing: 0) {
-                    ReadTop(sentence: SleepWords.lastNight(digest.sleep?.lastNight?.asleep, score: digest.sleep?.lastNight?.score), identifier: "health-measure-sentence")
+                    ReadTop(sentence: SleepWords.lastNight(night?.asleep, on: night?.date, score: night?.score, today: ReadWords.day(Date())),
+                            identifier: "health-measure-sentence")
                     if let sleep = digest.sleep { SleepNights(sleep: sleep) }
                 }
                 .srPoster(0, foot: 8)
@@ -37,14 +39,12 @@ struct SleepAnalyticsScreen: View {
             }
         }
         .task {
+            // Both, always: the front page's hub may be last evening's, and its
+            // last night is not this one's.
             async let read: Void = store.load()
-            async let deep: Void = loadHub()
+            async let deep: Void = hub.load()
             _ = await (read, deep)
         }
-    }
-
-    private func loadHub() async {
-        if hub.hub == nil { await hub.load() }
     }
 
     private func refresh() async {
@@ -77,7 +77,8 @@ struct SleepNightStop: View {
 
     var body: some View {
         let detail = SleepWords.night(night.date, score: night.score, watch: night.watch.map(SleepWords.spaced))
-        ReadPicture(symbol: "bed.double.fill", hue: .daydream, title: "Last night", detail: detail, figure: SleepWords.spaced(night.asleep)) {
+        let title = SleepWords.title(night.date, today: ReadWords.day(Date()))
+        ReadPicture(symbol: "bed.double.fill", hue: .daydream, title: title, detail: detail, figure: SleepWords.spaced(night.asleep)) {
             VStack(alignment: .leading, spacing: 10) {
                 bar
                 // Two columns while there is room, one at the larger sizes.
@@ -97,7 +98,7 @@ struct SleepNightStop: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ReadWords.spoken("Last night", SleepWords.spaced(night.asleep), detail))
+        .accessibilityLabel(ReadWords.spoken(title, SleepWords.spaced(night.asleep), detail))
         .accessibilityValue((night.stages.map { "\($0.label) \(SleepWords.spaced($0.display))" } + night.detail).joined(separator: ", "))
         .accessibilityIdentifier("sleep-last-night")
     }
@@ -133,33 +134,12 @@ struct SleepNightStop: View {
 struct SleepWeekStop: View {
     let nights: [HubDigest.Sleep.Night]
     let note: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ReadPicture(symbol: "calendar", hue: .daydream, title: "The last seven nights", detail: "What each had you down for") {
             VStack(alignment: .leading, spacing: 0) {
-                Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
-                    GridRow {
-                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        ForEach(["Strap", "Watch", "Score"], id: \.self) {
-                            Text($0).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted).lineLimit(1).minimumScaleFactor(0.6).accessibilityHidden(true)
-                        }
-                    }
-                    ForEach(nights.reversed()) { night in
-                        Rectangle().fill(SR.line).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true)
-                        GridRow {
-                            Text(SleepWords.day(night.date))
-                                .font(SR.Text.secondary(14))
-                                .foregroundStyle(SR.inkSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityLabel(SleepWords.row(night.date, strap: night.whoop, watch: night.watch, score: night.score))
-                            value(SleepWords.hours(night.whoop), strong: true)
-                            value(SleepWords.hours(night.watch), strong: false)
-                            value(night.score.map { "\(Int($0.rounded()))%" } ?? "—", strong: false)
-                        }
-                    }
-                }
+                if typeSize.isAccessibilitySize { listed } else { table }
                 if !note.isEmpty {
                     Text(note).font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
@@ -167,6 +147,46 @@ struct SleepWeekStop: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sleep-week")
+    }
+
+    /// No room for four across at the largest sizes: a night under a night.
+    private var listed: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(nights.reversed()) { night in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(SleepWords.day(night.date)).foregroundStyle(SR.ink)
+                    Text(SleepWords.had(strap: night.whoop, watch: night.watch, score: night.score)).foregroundStyle(SR.inkSecondary)
+                }
+                .font(SR.Text.secondary(14))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var table: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                ForEach(["Strap", "Watch", "Score"], id: \.self) {
+                    Text($0).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted).lineLimit(1).minimumScaleFactor(0.6).accessibilityHidden(true)
+                }
+            }
+            ForEach(nights.reversed()) { night in
+                Rectangle().fill(SR.line).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true)
+                GridRow {
+                    Text(SleepWords.day(night.date))
+                        .font(SR.Text.secondary(14))
+                        .foregroundStyle(SR.inkSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(SleepWords.row(night.date, strap: night.whoop, watch: night.watch, score: night.score))
+                    value(SleepWords.hours(night.whoop), strong: true)
+                    value(SleepWords.hours(night.watch), strong: false)
+                    value(night.score.map { "\(Int($0.rounded()))%" } ?? "—", strong: false)
+                }
+            }
+        }
     }
 
     private func value(_ text: String, strong: Bool) -> some View {

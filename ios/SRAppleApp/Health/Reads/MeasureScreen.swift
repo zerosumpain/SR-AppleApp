@@ -20,7 +20,7 @@ struct MeasureScreen: View {
     }
 
     var body: some View {
-        ReadPage(title: ReadMark.title(key), ramp: [ReadMark.hue(key).onPage], identifier: "health-measure-\(key)",
+        ReadPage(title: ReadMark.title(key), ramp: [ReadMark.hue(key).onPage], identifier: "health-measure-\(key)", asOf: store.asOf,
                  refresh: { await store.load(fresh: true) }) {
             if let read = store.value {
                 MeasureLine(read: read)
@@ -66,7 +66,7 @@ struct MeasureLine<Inside: View, Further: View>: View {
         .srPoster(0)
         VStack(alignment: .leading, spacing: 0) {
             // Not the one the head is reading, which would be there twice.
-            ForEach(read.lately.filter { head.last == nil || $0.key != head.span.stop }) { ReadStopRow(stop: $0, hue: hue, symbol: symbol) }
+            ForEach(read.lately.filter { head.last == nil || $0.key != head.stop }) { ReadStopRow(stop: $0, hue: hue, symbol: symbol) }
             if let normal = read.normal { ReadSays(text: "The shading is your normal. \(normal)", identifier: "read-normal") }
             inside
             long
