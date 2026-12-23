@@ -100,6 +100,58 @@ final class HealthHubTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["HRV"].waitForExistence(timeout: 10), "HRV did not open its page")
     }
 
+    /// A chart is read by a finger, and does not hold on to the page. Apple's own
+    /// selection took every finger that landed on one: a swipe that began there
+    /// scrolled nothing.
+    @MainActor func testAChartIsReadAndThePageStillScrolls() {
+        let app = openHealth()
+        let recovery = app.buttons["health-figure-recovery"]
+        XCTAssertTrue(reveal(app, recovery), "no recovery on the line")
+        recovery.tap()
+        let chart = app.descendants(matching: .any)["health-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 15), "the chart did not draw")
+
+        // A tap reads the day under it, for a few seconds: on a slow machine
+        // they can be over before anybody has looked.
+        let rest = chart.value as? String ?? ""
+        XCTAssertFalse(rest.isEmpty, "the chart says nothing at rest")
+        var read = rest
+        for _ in 0..<3 where read == rest {
+            chart.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).tap()
+            read = chart.value as? String ?? ""
+        }
+        shoot(app, "Health — a day read off the chart")
+        XCTAssertNotEqual(read, rest, "a tap on the chart read nothing")
+
+        // Along it, towards the right, which anywhere else on a page goes back.
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Recovery"].exists && chart.exists, "reading along the chart left the page")
+
+        // And up from it, which is the page's.
+        let top = chart.frame.minY, from = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -240)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertLessThan(chart.frame.minY, top - 100, "a swipe that starts on the chart does not move the page")
+    }
+
+    /// The planner's map takes a tap and a pinch, and roams only full screen: a
+    /// swipe that starts on it is the page's as well.
+    @MainActor func testThePlannersMapLetsThePageScroll() {
+        let app = openHealth()
+        let routes = app.buttons["health-routes"]
+        XCTAssertTrue(reveal(app, routes), "no Routes stop on the tab")
+        routes.tap()
+        let plan = app.descendants(matching: .any)["routes-plan"].firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 15), "no way to plan a route")
+        plan.tap()
+        let map = app.descendants(matching: .any)["plan-map"].firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 15), "the planner has no map")
+        let top = map.frame.minY, from = map.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -240)), withVelocity: .default, thenHoldForDuration: 0.1)
+        shoot(app, "Routes — the planner, scrolled by its map")
+        XCTAssertLessThan(map.frame.minY, top - 100, "a swipe that starts on the map does not move the page")
+    }
+
     /// Insights opens on what goes with what. One of them touched shows its own
     /// links, and a link opens the page about the two.
     @MainActor func testTheWebDrawsAndALinkOpens() {

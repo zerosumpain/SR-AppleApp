@@ -119,6 +119,40 @@ final class ReadChartsTests: XCTestCase {
         XCTAssertTrue(ReadScale([5, 9], format: .number, level: 0).floor < 0)
     }
 
+    /// Four goes within three seconds of each other, and a week of nights within
+    /// twenty minutes: one line across a picture is nothing to judge it by.
+    func testCloseTogetherStillHasLines() {
+        XCTAssertGreaterThan(ReadScale([63.5, 64.9, 66.1], format: .duration).ticks.count, 1)
+        XCTAssertGreaterThan(ReadScale([417, 419.4, 420], format: .duration).ticks.count, 1)
+        XCTAssertGreaterThan(ReadScale([331, 334], format: .pace).ticks.count, 1)
+        XCTAssertGreaterThan(ReadScale([7.31, 7.62], format: .hours).ticks.count, 1)
+        XCTAssertGreaterThan(ReadScale([-1.4, -1.1], format: .clock).ticks.count, 1)
+        XCTAssertGreaterThan(ReadScale([61, 68], format: .minutes).ticks.count, 1)
+    }
+
+    /// Written to a place or two at most, so it must be on a value that can be:
+    /// 8,250 is neither 8.2k nor 8.3k, and 12.5 degrees is not 13.
+    func testALineIsOnWhatItSays() {
+        let formats: [ReadFormat] = [.percent, .ms, .bpm, .steps, .count, .strain, .breaths, .vo2, .km, .speed, .degrees, .metres, .number]
+        for format in formats {
+            for low in [0.0, 3.3, 14.2, 61, 960, 7600, 11_900] {
+                for wide in [0.7, 3, 8.5, 13, 45, 260, 900, 1700, 4300] {
+                    let ticks = ReadScale([low, low + wide], format: format).ticks, said = ticks.map { ReadWords.tick($0, format) }
+                    XCTAssertEqual(Set(said).count, said.count, "\(format) \(low) \(wide): \(said)")
+                    for (tick, words) in zip(ticks, said) {
+                        XCTAssertEqual(Self.read(words), tick, accuracy: 1e-6 * max(1, abs(tick)), "\(format) \(low) \(wide): \(tick) is written \(words)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// "8.5k" as the number it stands for.
+    private static func read(_ words: String) -> Double {
+        let thousands = words.hasSuffix("k"), digits = words.filter { "0123456789.-".contains($0) }
+        return (Double(digits) ?? .nan) * (thousands ? 1000 : 1)
+    }
+
     func testAScaleOfNothingIsStillAScale() {
         let scale = ReadScale([], format: .percent)
         XCTAssertGreaterThan(scale.top, scale.floor)

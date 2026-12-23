@@ -37,6 +37,8 @@ enum ReadWords {
         case .pace: return duration(value)
         case .steps, .count, .metres, .km, .speed, .number:
             if abs(value) >= 1000 {
+                // 8,250 is neither 8.2k nor 8.3k.
+                guard (value / 100).rounded() * 100 == value else { return HomeBriefing.grouped(Int(value.rounded())) }
                 let thousands = value / 1000
                 return (thousands == thousands.rounded() ? "\(Int(thousands))" : String(format: "%.1f", thousands)) + "k"
             }

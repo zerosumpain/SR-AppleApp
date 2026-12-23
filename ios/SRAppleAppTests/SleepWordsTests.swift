@@ -10,6 +10,11 @@ final class SleepWordsTests: XCTestCase {
         XCTAssertEqual(SleepWords.spaced("7h 24m"), "7h 24m")
         XCTAssertEqual(SleepWords.spaced("7h"), "7h")
         XCTAssertEqual(SleepWords.spaced("—"), "—")
+        // And in the middle of what the site says.
+        XCTAssertEqual(SleepWords.spaced("Average actual sleep 7h14m against 7h50m fresh need; 6 of 7 nights below it."),
+                       "Average actual sleep 7h 14m against 7h 50m fresh need; 6 of 7 nights below it.")
+        XCTAssertEqual(SleepWords.spaced("the sleep midpoint has slid 1h01m later."), "the sleep midpoint has slid 1h 1m later.")
+        XCTAssertEqual(SleepWords.spaced("circadian drift +1.0h → under 1h, 15h10min"), "circadian drift +1.0h → under 1h, 15h10min")
     }
 
     func testANightAndAWeek() {

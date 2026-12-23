@@ -314,7 +314,7 @@ struct StepsClimbView: View {
                 }
             }
             .modifier(ReadPlot(x: 0...24, scale: climb.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
-            .chartXSelection(value: $touched)
+            .srChartTouch($touched)
             .overlay {
                 // Now is wherever in the day it is.
                 GeometryReader { geo in

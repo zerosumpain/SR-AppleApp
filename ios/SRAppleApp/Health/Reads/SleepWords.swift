@@ -2,11 +2,10 @@ import Foundation
 
 // How the hub's night is said on the phone. PURE, Foundation only.
 enum SleepWords {
-    /// "7h24m", as the site's hub writes it, is "7h 24m" everywhere else.
+    /// "7h24m", as the site's hub writes it, is "7h 24m" everywhere else. On its
+    /// own or in the middle of what the hub says.
     static func spaced(_ raw: String) -> String {
-        guard let h = raw.firstIndex(of: "h"), raw.index(after: h) < raw.endIndex, raw[raw.index(after: h)].isNumber else { return raw }
-        let minutes = raw[raw.index(after: h)...]
-        return "\(raw[...h]) \(minutes.hasPrefix("0") && minutes.dropFirst().first?.isNumber == true ? String(minutes.dropFirst()) : String(minutes))"
+        raw.replacingOccurrences(of: #"([0-9])h0?([0-9]{1,2})m\b"#, with: "$1h $2m", options: .regularExpression)
     }
 
     /// 7.08 is "7h 5m"; nothing is a dash, never a nought.

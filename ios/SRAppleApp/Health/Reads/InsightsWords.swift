@@ -171,7 +171,7 @@ enum InsightsWords {
         if reading.hasPrefix("Needs ") { first = "Needs \(over)." }
         else if let said = verdict(reading) { first = "\(said), over \(over)." }
         else { first = "Over \(over)." }
-        return meaning.isEmpty ? first : "\(first) \(meaning)"
+        return SleepWords.spaced(meaning.isEmpty ? first : "\(first) \(meaning)")
     }
 
     /// "ACWR · EWMA" is the ratio and how it is worked out: only the name.

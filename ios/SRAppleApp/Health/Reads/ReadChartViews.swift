@@ -257,7 +257,7 @@ struct MeasureChartView: View {
             }
             .modifier(ReadPlot(x: Double(chart.from)...Double(max(chart.to, chart.from + 1)), scale: chart.scale,
                                lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
-            .chartXSelection(value: $touched)
+            .srChartTouch($touched)
             .overlay(alignment: .bottomTrailing) {
                 if leaves { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
             }
@@ -436,11 +436,11 @@ struct ReadColumnsView: View {
         // Air over the top for the number on the highest, and under the foot
         // for the one on the lowest dot.
         .chartYScale(domain: columns.scale.floor...columns.scale.top, range: .plotDimension(startPadding: columns.fromZero ? 0 : 14, endPadding: 16))
-        .chartXSelection(value: $touched)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
         .frame(height: tall)
+        .srChartTouch($touched)
     }
 
     @ChartContentBuilder
@@ -479,7 +479,8 @@ private extension Double {
         switch format {
         case .hours, .minutes, .clock, .duration, .pace: return self
         case .strain, .breaths, .vo2, .speed, .number: return (self * 10).rounded() / 10
-        case .steps: return abs(self) >= 1000 ? (self / 100).rounded() * 100 : rounded()
+        // "8.4k": there is no room over a column for all of it.
+        case .steps, .count, .km, .metres: return abs(self) >= 1000 ? (self / 100).rounded() * 100 : rounded()
         default: return rounded()
         }
     }
@@ -540,7 +541,7 @@ struct ReadTraceView: View {
                 }
             }
             .modifier(ReadPlot(x: 0...end, scale: chart.y, lead: gutter, end: ReadDraw.end, tall: leaves ? ReadDraw.tall : 132))
-            .chartXSelection(value: $touched)
+            .srChartTouch($touched)
             .overlay(alignment: .bottomTrailing) {
                 if leaves { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
             }
@@ -623,7 +624,7 @@ struct EffortsPictureView: View {
                 }
             }
             .modifier(ReadPlot(x: Double(picture.from)...picture.to, scale: picture.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
-            .chartXSelection(value: $touched)
+            .srChartTouch($touched)
             .overlay(alignment: .bottomTrailing) { ReadLeave().padding(.trailing, ReadDraw.end - 0.5) }
             ReadFoot(words: picture.years.map { .init(id: $0.day, text: $0.text, across: picture.across($0.day)) }, lead: gutter)
             if let note = picture.note {
@@ -740,7 +741,7 @@ struct YearChartView: View {
                 }
             }
             .modifier(ReadPlot(x: 0...Double(chart.length - 1), scale: chart.scale, lead: gutter, end: ReadDraw.end, tall: ReadDraw.tall))
-            .chartXSelection(value: $touched)
+            .srChartTouch($touched)
             .overlay {
                 // Today is wherever in the year it is.
                 GeometryReader { geo in

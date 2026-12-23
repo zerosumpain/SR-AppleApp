@@ -438,7 +438,7 @@ struct TripwireStop: View {
 
     private var detail: String {
         let now = tripwire.now == "—" ? nil : "\(tripwire.now.replacingOccurrences(of: " · ", with: ", ").replacingOccurrences(of: "/night", with: " a night"))."
-        return [now, "\(InsightsWords.trigger(tripwire.trigger))." as String?, tripwire.meaning].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return SleepWords.spaced([now, "\(InsightsWords.trigger(tripwire.trigger))." as String?, tripwire.meaning].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "))
     }
 
     var body: some View {
@@ -529,8 +529,8 @@ struct MoveStop: View {
 
     var body: some View {
         let leverage = InsightsWords.leverage(move.leverage), title = InsightsWords.eased(move.title)
-        let detail = [move.buys, move.costs.isEmpty ? "" : "Costs: \(move.costs.lowercasedFirst)", whole ? leverage.map { "\($0.detail)." } ?? "" : ""]
-            .filter { !$0.isEmpty }.joined(separator: " ")
+        let says = [move.buys, move.costs.isEmpty ? "" : "Costs: \(move.costs.lowercasedFirst)", whole ? leverage.map { "\($0.detail)." } ?? "" : ""]
+        let detail = SleepWords.spaced(says.filter { !$0.isEmpty }.joined(separator: " "))
         SRStopRow(stop: SRStop(mark: .number(move.rank, .flows), title: title, detail: detail, figure: leverage?.figure, titleLines: 3, detailLines: whole ? 20 : 4,
                                long: true, tint: SR.Hue.flows.onPage))
             .accessibilityElement(children: .ignore)

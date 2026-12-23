@@ -41,7 +41,7 @@ struct ReadScale: Equatable {
     static func round(_ low: Double, _ high: Double, format: ReadFormat, count: Int) -> [Double] {
         let wide = high - low
         guard wide > 0, wide.isFinite else { return [] }
-        let tries = steps(for: wide, format: format).map { step -> [Double] in
+        let tries = steps(for: wide, to: max(abs(low), abs(high)), format: format).map { step -> [Double] in
             var at = (low / step).rounded(.up) * step
             var ticks: [Double] = []
             while at <= high, ticks.count < 9 {
@@ -56,17 +56,23 @@ struct ReadScale: Equatable {
 
     /// The round steps worth trying, widest first: quarters of an hour for a
     /// time, five seconds for a pace, ones, twos and fives for anything else.
-    private static func steps(for wide: Double, format: ReadFormat) -> [Double] {
+    /// The finest are for what is all but level: four goes within three seconds.
+    private static func steps(for wide: Double, to most: Double, format: ReadFormat) -> [Double] {
         switch format {
-        case .hours, .clock: return [12, 6, 3, 2, 1, 0.5, 0.25]
-        case .minutes: return [480, 240, 120, 60, 30, 15, 10, 5]
-        case .pace, .duration: return [7200, 3600, 1800, 1200, 600, 300, 120, 60, 30, 15, 10, 5]
+        case .hours, .clock: return [12, 6, 3, 2, 1, 0.5, 0.25, 1.0 / 12]
+        case .minutes: return [480, 240, 120, 60, 30, 15, 10, 5, 2, 1]
+        case .pace, .duration: return [7200, 3600, 1800, 1200, 600, 300, 120, 60, 30, 15, 10, 5, 2, 1]
         default:
             let ten = pow(10, log10(wide).rounded(.down))
             let all = [ten, ten / 10, ten / 100].flatMap { ten in [5, 2.5, 2, 1].map { $0 * ten } }
-            // Nobody has half a step, or half a beat.
-            let whole = [.steps, .count, .bpm, .ms, .percent, .metres].contains(format)
-            return whole ? all.filter { $0 >= 1 && $0 == $0.rounded() } : all
+            // Nobody has half a step, or half a beat; and a line is never on
+            // what it cannot be written as (`ReadWords.tick`).
+            let whole = most >= 1000 || [.steps, .count, .bpm, .ms, .percent, .metres, .degrees].contains(format)
+            let finest = whole ? 1 : 0.1
+            return all.filter { step in
+                let times = step / finest
+                return times > 0.99 && abs(times - times.rounded()) < 1e-6
+            }
         }
     }
 
