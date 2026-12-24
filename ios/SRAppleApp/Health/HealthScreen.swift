@@ -16,7 +16,7 @@ import SwiftUI
 /// 5. the pages that are further in: Insights, Routes and Segments;
 /// 6. the family.
 ///
-/// Last night is the way in to Sleep analytics and the week is the way in to
+/// Last night is the way in to Sleep and the week is the way in to
 /// Activities, so nothing is on the page twice. What is said is decided in
 /// `HealthLine` and `HomeBody`; the site's half is the owner's, and everybody
 /// has the rest.
@@ -103,8 +103,9 @@ struct HealthScreen: View {
                     .accessibilityLabel("Health settings")
             }
         }
-        .navigationDestination(for: HealthFigure.self) { FigureDetail(figure: $0) }
-        .navigationDestination(for: HealthFigureRef.self) { HealthFigureByKey(ref: $0, store: store) }
+        .navigationDestination(for: HealthFigure.self) { MeasureScreen(key: $0.key) }
+        .navigationDestination(for: HealthFigureRef.self) { MeasureScreen(key: $0.today.key) }
+        .navigationDestination(for: ReadLinkRef.self) { ReadLinkScreen(ref: $0) }
         // Every trails screen is pushed by value onto THIS stack, so an activity
         // can open a segment that opens another activity, and each is one swipe
         // back. Registered once, here, at the root.
@@ -114,27 +115,32 @@ struct HealthScreen: View {
         .navigationDestination(for: HealthRoute.self) { route in
             switch route {
             case .activities: ActivitiesScreen(week: store.summary?.week, records: store.summary?.records ?? [])
-            case .segments: SegmentsScreen(gettable: hub.hub?.segments?.gettable ?? [])
+            case .log: OutingLogScreen()
+            case .segments: SegmentsScreen(hub: hub)
             case .routes: RoutesScreen()
             case .planRoute: PlanRouteScreen()
             case .nearbyRoutes: NearbyRoutesScreen()
             case .offlineMaps: OfflineMapsScreen()
             case .insights: HealthInsightsScreen(hub: hub, noticed: noticed)
             case .sleep: SleepAnalyticsScreen(hub: hub)
+            case .measure(let key): MeasureScreen(key: key)
+            case .link(let measure, let link): ReadLinkOpening(measure: measure, link: link)
             case .instruments: if let h = hub.hub { InstrumentsScreen(hub: h) }
-            case .forecast: if let h = hub.hub { ForecastScreen(hub: h) }
-            case .forecastDetail(let key): if let h = hub.hub { ForecastScreen(hub: h, focus: key) }
             case .tripwires: if let h = hub.hub { TripwiresScreen(hub: h) }
             case .moves: if let h = hub.hub { MovesScreen(hub: h) }
             case .experiments: if let h = hub.hub { ExperimentsScreen(hub: h) }
-            case .verdict: if let v = hub.hub?.verdict { VerdictScreen(verdict: v) }
+            case .verdict: if let h = hub.hub, let v = h.verdict { VerdictScreen(verdict: v, asOf: h.asOf) }
             }
         }
         // A note rated here stays put while the tab is read; it goes once left.
         .onDisappear { feedback.settleHeld() }
         // Home stops the rings when the app leaves the front, whichever tab
         // was on it, and only Home's own task would start them again.
-        .onChange(of: scenePhase) { _, phase in if phase == .active { rings.start() } }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            rings.start()
+            wake()
+        }
         .task {
             // The rings are local and answer at once; then the sentence and
             // the figures, one small request; then everything else together,
@@ -270,14 +276,14 @@ struct HealthScreen: View {
 
     /// "SpO₂ apart", when the Watch and the strap read last night differently.
     private var apart: String? {
-        guard let vitals = hub.hub?.vitals, vitals.rows.contains(where: { $0.disagree != nil }) else { return nil }
+        guard let vitals = hub.current?.vitals, vitals.rows.contains(where: { $0.disagree != nil }) else { return nil }
         return vitals.headline
     }
 
     private var behind: HealthLine.Behind {
         var b = HealthLine.Behind(noticed: noticed.notes.filter(feedback.isShowing).count)
-        guard let hub = hub.hub else { return b }
-        b.tripped = hub.tripwires.filter(\.tripped).map(\.signal)
+        guard let hub = hub.current else { return b }
+        b.tripped = hub.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.map(\.signal)
         b.close = hub.tripwires.filter(\.close).map(\.signal)
         b.watching = !hub.tripwires.isEmpty
         if let segments = hub.segments {
@@ -301,6 +307,16 @@ struct HealthScreen: View {
         await activities.load()
     }
 
+    /// Taken out again after long enough for a night to have come in: this page
+    /// and the ones pushed over it draw from these two.
+    private func wake() {
+        guard let made = store.summary.flatMap({ isoDate($0.generatedAt) }), Date().timeIntervalSince(made) > 300 else { return }
+        Task {
+            await store.load()
+            await hub.load()
+        }
+    }
+
     /// See `ThreadListScreen.startThread` — a closure that is only a `Task`
     /// infers `Task<(), Never>` as its return type, and coercing that into an
     /// action tuple crashes the type checker.
@@ -314,7 +330,12 @@ struct HealthScreen: View {
         switch kind {
         case .sleep: router.push(HealthRoute.sleep, on: .health)
         case .week: router.push(HealthRoute.activities, on: .health)
-        case .steps: router.openFamilyPage(.steps)
+        // On this stack, so Back comes back here. Without the family's boards
+        // there is the site's own page about them, or Home's.
+        case .steps:
+            if access.familyBoards { router.push(FamilyPage.steps, on: .health) }
+            else if AccessStore.ownerSite { router.push(HealthRoute.measure("steps"), on: .health) }
+            else { router.openFamilyPage(.steps) }
         case .recovery: open("recovery")
         case .hrv: open("hrv")
         case .heart: open("rhr")
@@ -366,23 +387,6 @@ fileprivate extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-// MARK: - On the band
-
-/// "These are not you", said on the band where the figures are.
-struct SRInkMockNote: View {
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(SR.accentOnDark)
-            Text("Demonstration data — no real measurement landed in this window, so these figures are synthetic.")
-                .font(SR.Text.mono())
-                .foregroundStyle(SR.onInk(.note))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 extension HealthFigure {
     /// The value and the unit apart, for a tile that sets them in two faces.
     /// Percent stays attached — "62 %" reads as two things.
@@ -396,184 +400,7 @@ extension HealthFigure {
     }
 }
 
-/// A figure, as a tappable tile with its movement.
-struct FigureTile: View {
-    let figure: HealthFigure
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(figure.label.uppercased())
-                .font(SR.Text.label())
-                .tracking(1.2)
-                .foregroundStyle(SR.inkMuted)
-                .lineLimit(1)
-
-            Text(figure.displayWithUnit)
-                .font(SR.Text.figure(30))
-                .foregroundStyle(SR.ink)
-                // See SRTileGrid: the grid folds at accessibility sizes rather
-                // than the figure shrinking back to where it started.
-                .lineLimit(1)
-
-            HStack(spacing: 5) {
-                if let delta = figure.deltaDisplay {
-                    Image(systemName: figure.direction == "down" ? "arrow.down.right" : "arrow.up.right")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(delta).font(SR.Text.mono())
-                } else {
-                    Text(figure.caption).font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
-                }
-            }
-            .foregroundStyle(tone)
-            .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(SR.cardPadding)
-        .frame(minHeight: 104, alignment: .topLeading)
-        .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "\(figure.label): \(figure.displayWithUnit)"
-            + (figure.deltaDisplay.map { ", \($0) \(figure.caption)" } ?? ", \(figure.caption)")
-            + (figure.improving == nil ? "" : figure.improving! ? ", improving" : ", worse")
-        )
-    }
-
-    /// The accent's counterpart, not the accent. Colour here means "the number
-    /// moved in the good direction for THIS metric", which is not the same
-    /// question as "this is the important thing on the screen".
-    private var tone: Color {
-        guard let improving = figure.improving else { return SR.inkGhost }
-        return improving ? SR.good : SR.accent
-    }
-}
-
-/// One figure, thirty days of it.
-/// A figure opened from Home by its key. Today's copy is the fallback: the
-/// summary's has the fourteen days behind it, and is what is drawn once it
-/// is in.
+/// A figure opened from Home, by the figure: its page is the measure's own.
 struct HealthFigureRef: Hashable {
     let today: HealthFigure
-}
-
-struct HealthFigureByKey: View {
-    let ref: HealthFigureRef
-    @ObservedObject var store: HealthStore
-
-    var body: some View {
-        let full = store.summary?.figures.first { $0.key == ref.today.key }
-        FigureDetail(figure: full ?? ref.today)
-            .task { if store.summary == nil { await store.load() } }
-    }
-}
-
-struct FigureDetail: View {
-    let figure: HealthFigure
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(figure.displayWithUnit)
-                        .font(SR.Text.hero(48))
-                        .foregroundStyle(SR.ink)
-                    Text(figure.caption)
-                        .font(SR.Text.mono())
-                        .tracking(1.1)
-                        .foregroundStyle(SR.inkMuted)
-                    if let delta = figure.deltaDisplay {
-                        Text(delta + (figure.improving == true ? " — the good direction" : ""))
-                            .font(SR.Text.secondary())
-                            .foregroundStyle(figure.improving == true ? SR.good : SR.accent)
-                    }
-                }
-
-                if let series = figure.series, series.count > 1 {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SRSectionLabel(text: "Last \(series.count) days", trailing: range(series))
-                        SRSparkline(values: series)
-                            .frame(height: 120)
-                    }
-                } else {
-                    Text("No history for this figure yet.")
-                        .font(SR.Text.secondary())
-                        .foregroundStyle(SR.inkMuted)
-                }
-
-                Text("Measured and derived on the website. The phone shows what /health computed; it does not recompute anything.")
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, SR.gutter)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .srPaper()
-        .navigationTitle(figure.label)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func range(_ series: [Double]) -> String {
-        guard let low = series.min(), let high = series.max() else { return "" }
-        return "\(Int(low.rounded()))–\(Int(high.rounded()))"
-    }
-}
-
-/// A line, and the band it moves in. No axes, no grid.
-///
-/// A sparkline is read for its SHAPE; a chart small enough to sit under a
-/// figure has no room for the furniture that would let it be read for its
-/// values, and half-drawn furniture invites exactly the precision it cannot
-/// support. The low and the high are printed as text above it instead.
-struct SRSparkline: View {
-    let values: [Double]
-    /// On an ink band the line is accent-on-dark and the end dot is too —
-    /// petrol has no role on ink.
-    var register: SRRegister = .paper
-
-    var body: some View {
-        GeometryReader { geo in
-            let low = values.min() ?? 0
-            let high = values.max() ?? 1
-            // A flat series has zero span, and dividing by it puts every point
-            // at NaN — which draws nothing at all, silently.
-            let span = max(high - low, 0.0001)
-            let step = values.count > 1 ? geo.size.width / CGFloat(values.count - 1) : 0
-
-            let points = values.enumerated().map { index, value in
-                CGPoint(
-                    x: CGFloat(index) * step,
-                    y: geo.size.height - CGFloat((value - low) / span) * geo.size.height
-                )
-            }
-
-            ZStack {
-                Path { path in
-                    guard let first = points.first else { return }
-                    path.move(to: CGPoint(x: first.x, y: geo.size.height))
-                    for point in points { path.addLine(to: point) }
-                    path.addLine(to: CGPoint(x: points.last!.x, y: geo.size.height))
-                    path.closeSubpath()
-                }
-                .fill(register.accent.opacity(0.14))
-
-                Path { path in
-                    guard let first = points.first else { return }
-                    path.move(to: first)
-                    for point in points.dropFirst() { path.addLine(to: point) }
-                }
-                .stroke(register.accent, style: StrokeStyle(lineWidth: register == .ink ? 1.5 : 2, lineCap: .round, lineJoin: .round))
-
-                if let last = points.last {
-                    Circle()
-                        .fill(register == .ink ? SR.accentOnDark : SR.accentInk)
-                        .frame(width: register == .ink ? 5 : 7, height: register == .ink ? 5 : 7)
-                        .position(last)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Trend over \(values.count) days")
-    }
 }

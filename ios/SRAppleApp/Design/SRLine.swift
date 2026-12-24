@@ -35,7 +35,7 @@ struct SRLead: View {
 
     private var words: Text {
         sentence.runs.reduce(Text(verbatim: "")) { text, run in
-            text + Text(verbatim: run.text)
+            text + Text(verbatim: run.text.heldTogether)
                 .font(SRType.rounded(size, run.weight == .plain ? .semibold : .heavy, .title2))
                 .foregroundColor(Self.colour(run.weight))
         }
@@ -61,6 +61,8 @@ enum SRStopMark {
     case ring(Color)
     /// A place that is always there: its own symbol on its own colour.
     case symbol(String, SR.Hue)
+    /// A place in an order, on its feature's colour.
+    case number(Int, SR.Hue)
     /// Today's rings, as far round as each has got.
     case goals([Double])
     /// Somebody's.
@@ -90,6 +92,9 @@ struct SRStopMarkView: View {
         case .symbol(let name, let hue):
             SRSymbolMark(symbol: name, hue: hue)
                 .overlay(Circle().stroke(behind, lineWidth: 1.5))
+        case .number(let place, let hue):
+            SRSymbolMark(symbol: "", hue: hue, number: place)
+                .overlay(Circle().stroke(behind, lineWidth: 1.5))
         case .goals(let shares):
             SRGoalRings(shares: shares)
                 .frame(width: 30, height: 30)
@@ -106,15 +111,29 @@ struct SRSymbolMark: View {
     let hue: SR.Hue
     var size: CGFloat = 28
     var glyph: CGFloat = 13
+    /// In place of the symbol.
+    var number: Int? = nil
     @Environment(\.srPoster) private var poster
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: glyph, weight: .bold))
+        sign
             .foregroundStyle(ink)
             .frame(width: size, height: size)
             .background { disc }
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var sign: some View {
+        if let number {
+            Text("\(number)")
+                .font(SRType.rounded(glyph + 3, .heavy, .subheadline).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 3)
+        } else {
+            Image(systemName: symbol).font(.system(size: glyph, weight: .bold))
+        }
     }
 
     /// The reader's own colour for this feature, on this poster.
@@ -251,6 +270,9 @@ struct SRStop {
     /// Lines the title and the detail may each run to.
     var titleLines = 1
     var detailLines = 1
+    /// It is there to be read rather than glanced at, so its words have the
+    /// whole width, under the title and the figure, and not a column beside it.
+    var long = false
     /// Not today: the line runs to it dotted.
     var later = false
     /// The colour the line has turned by here; nil leaves it to the page's ramp.
@@ -280,24 +302,49 @@ struct SRStopRow: View {
     private var large: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
-        SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp) {
-            HStack(spacing: 13) {
-                VStack(alignment: .leading, spacing: 1) {
-                    SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
-                                titleLines: stop.titleLines, detailLines: stop.detailLines)
-                    // No room beside the title at the largest sizes: under it.
-                    if large { figure }
-                }
+        SRLineRow(mark: stop.mark, later: stop.later, tint: stop.tint, span: span, ramp: ramp, alignment: stop.long ? .top : .center) {
+            if stop.long, !large { read } else { glanced }
+        }
+    }
+
+    private var glanced: some View {
+        HStack(spacing: 13) {
+            VStack(alignment: .leading, spacing: 1) {
+                SRStopWords(title: stop.title, badge: stop.badge, detail: stop.detail,
+                            titleLines: stop.titleLines, detailLines: stop.detailLines)
+                // No room beside the title at the largest sizes: under it.
+                if large { figure }
+            }
+            Spacer(minLength: 0)
+            if !large, stop.figure != nil || stop.trend != nil { ending }
+        }
+    }
+
+    /// The title and the figure on one line, and everything there is to say
+    /// about them under both.
+    private var read: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 13) {
+                SRStopWords(title: stop.title, badge: stop.badge, titleLines: stop.titleLines)
                 Spacer(minLength: 0)
-                if !large, stop.figure != nil || stop.trend != nil {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        figure
-                        if let trend = stop.trend { SRTrend(trend: trend, colour: stop.trendColour) }
-                    }
-                    .layoutPriority(1)
-                }
+                if stop.figure != nil || stop.trend != nil { ending }
+            }
+            if let detail = stop.detail {
+                SRStopDetail(text: detail, lines: stop.detailLines)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        // Beside its mark, not over it, with air before the next.
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+    }
+
+    private var ending: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            figure
+            if let trend = stop.trend { SRTrend(trend: trend, colour: stop.trendColour) }
+        }
+        .layoutPriority(1)
     }
 
     /// A figure is type: on a poster it is late, or done, or it is ink.
@@ -334,12 +381,7 @@ struct SRStopWords: View {
                 .font(SRType.rounded(17, .bold, .headline))
                 .foregroundStyle(SR.ink)
                 .lineLimit(large ? max(3, titleLines) : titleLines)
-            if let detail {
-                Text(detail)
-                    .font(SR.Text.secondary(14))
-                    .foregroundStyle(SR.inkSecondary)
-                    .lineLimit(large ? max(3, detailLines) : detailLines)
-            }
+            if let detail { SRStopDetail(text: detail, lines: detailLines) }
         }
         .multilineTextAlignment(.leading)
     }
@@ -348,6 +390,29 @@ struct SRStopWords: View {
         guard let badge else { return Text(verbatim: title) }
         return Text(verbatim: title + " ")
             + Text(Image(systemName: badge)).font(SR.Text.secondary(12)).foregroundColor(SR.inkMuted)
+    }
+}
+
+/// The line more, or the few of them.
+struct SRStopDetail: View {
+    let text: String
+    var lines = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(text.heldTogether)
+            .font(SR.Text.secondary(14))
+            .foregroundStyle(SR.inkSecondary)
+            .lineLimit(most)
+            .multilineTextAlignment(.leading)
+            .accessibilityLabel(text)
+    }
+
+    /// The largest type is for reading, and a stop with more to say than a line
+    /// says all of it there.
+    private var most: Int? {
+        guard typeSize.isAccessibilitySize else { return lines }
+        return lines > 1 ? nil : 3
     }
 }
 
@@ -418,15 +483,17 @@ struct SRLineHeading: View {
     var ramp: [Color] = []
 
     var body: some View {
-        Text(text)
+        Text(text.heldTogether)
             .font(SR.Text.label(13))
             .foregroundStyle(SR.inkMuted)
+            .anchorPreference(key: SRLineAnchors.self, value: .top) { [.init(anchor: $0, heading: true)] }
             .padding(.leading, SRLine.words)
             .padding(.trailing, SRLine.trailing)
             .padding(.top, 18)
             .padding(.bottom, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SRSpanBehind(span: span, ramp: ramp))
+            .accessibilityLabel(text)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -447,6 +514,9 @@ struct SRLineAnchors: PreferenceKey {
         var poster: SRPosterInk? = nil
         /// Not a stop: the middle of what the page is drawn round, and lit from.
         var lamp = false
+        /// Not a stop: the top of a heading, whose words the line keeps clear
+        /// of on its way over to the first stop under it.
+        var heading = false
     }
 
     static let defaultValue: [Point] = []
@@ -515,9 +585,14 @@ private struct SRLineBehind: View {
     }
 
     private func stops(in geo: GeometryProxy) -> [SRThread.Point] {
-        anchors.filter { $0.poster == nil && !$0.lamp }.map { point in
+        var points = anchors.filter { $0.poster == nil && !$0.lamp && !$0.heading }.map { point in
             SRThread.Point(at: geo[point.anchor], later: point.later, start: point.start, tint: point.tint, top: point.top.map { geo[$0].y })
         }
+        if let start = points.first(where: \.start)?.at.y, let first = points.firstIndex(where: { !$0.start }) {
+            let over = anchors.filter(\.heading).map { geo[$0.anchor].y }.filter { $0 > start && $0 < points[first].at.y }
+            if let top = over.min() { points[first].top = min(points[first].top ?? top, top) }
+        }
+        return points
     }
 }
 
@@ -558,7 +633,7 @@ struct SRPosterWall: View {
 
 /// The line itself: out of where it starts, over to the edge, and down through
 /// every stop; dotted on the way to anything that is not today. Behind
-/// everything, still, and one drawing.
+/// everything, still, and one line, drawn in lengths (`LineCut`).
 struct SRThread: View {
     struct Point: Equatable {
         let at: CGPoint
@@ -587,39 +662,52 @@ struct SRThread: View {
 
     var body: some View {
         let stops = points.filter { !$0.start }
-        let from = points.first(where: \.start)?.at, later = SR.Hue.trips.onPage
-        Canvas { context, _ in
-            guard let first = stops.first, let last = stops.last else { return }
-            var path = Path()
-            if let from {
-                let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
-                                                 top: first.top ?? first.at.y - 30)
-                path.move(to: from)
-                path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
-                path.addLine(to: first.at)
-            } else {
-                path.move(to: first.at)
-            }
-            var dots = Path()
-            for (a, b) in zip(stops, stops.dropFirst()) {
-                if b.later {
-                    dots.move(to: CGPoint(x: a.at.x, y: a.at.y + 20))
-                    dots.addLine(to: CGPoint(x: b.at.x, y: b.at.y - 14))
-                } else {
-                    // On from something days away: pick the line up there.
-                    if a.later { path.move(to: a.at) }
-                    path.addLine(to: b.at)
+        let from = points.first(where: \.start)?.at
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(LineCut.pieces(from: from, stops: stops.map(\.at)).enumerated()), id: \.offset) { _, piece in
+                Canvas { context, _ in
+                    context.translateBy(x: -piece.minX, y: -piece.minY)
+                    draw(from, stops, in: context)
                 }
+                .frame(width: piece.width, height: piece.height)
+                .offset(x: piece.minX, y: piece.minY)
             }
-            let top = from ?? first.at
-            let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
-            let along = turns.isEmpty ? colours(stops, top: top.y, end: end.y) : turned(top: top.y, end: end.y)
-            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: along), startPoint: top, endPoint: end)
-            context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
-            context.stroke(dots, with: turns.isEmpty ? .color(later) : shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// The whole of it, in the page's own measure.
+    private func draw(_ from: CGPoint?, _ stops: [Point], in context: GraphicsContext) {
+        guard let first = stops.first, let last = stops.last else { return }
+        var path = Path()
+        if let from {
+            let curve = HomeOrbitLayout.fall(from: from, to: first.at, words: SRLine.words - Self.width,
+                                             top: first.top ?? first.at.y - 30)
+            path.move(to: from)
+            path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
+            path.addLine(to: first.at)
+        } else {
+            path.move(to: first.at)
+        }
+        var dots = Path()
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            if b.later {
+                dots.move(to: CGPoint(x: a.at.x, y: a.at.y + 20))
+                dots.addLine(to: CGPoint(x: b.at.x, y: b.at.y - 14))
+            } else {
+                // On from something days away: pick the line up there.
+                if a.later { path.move(to: a.at) }
+                path.addLine(to: b.at)
+            }
+        }
+        let top = from ?? first.at
+        let end = CGPoint(x: top.x, y: max(last.at.y, top.y + 200))
+        let along = turns.isEmpty ? colours(stops, top: top.y, end: end.y) : turned(top: top.y, end: end.y)
+        let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: along), startPoint: top, endPoint: end)
+        context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round))
+        context.stroke(dots, with: turns.isEmpty ? .color(SR.Hue.trips.onPage) : shading,
+                       style: StrokeStyle(lineWidth: Self.width, lineCap: .round, dash: [0.1, 9]))
     }
 
     private func turned(top: CGFloat, end: CGFloat) -> [Gradient.Stop] {
@@ -659,7 +747,7 @@ struct SRSpanBehind: ViewModifier {
         if let span {
             content.backgroundPreferenceValue(SRLineAnchors.self) { anchors in
                 GeometryReader { geo in
-                    SRSpanLine(span: span, mark: anchors.first.map { geo[$0.anchor] }, ramp: ramp)
+                    SRSpanLine(span: span, mark: anchors.first { !$0.heading }.map { geo[$0.anchor] }, ramp: ramp)
                 }
             }
         } else {

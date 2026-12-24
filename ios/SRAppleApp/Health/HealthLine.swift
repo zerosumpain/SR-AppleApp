@@ -186,7 +186,7 @@ enum HealthLine {
     /// on a morning when there is no night, or no week, to stop at. PURE.
     static func doors(_ b: Behind, stops: [HomeBody.Stop.Kind]) -> [Door] {
         var doors: [Door] = []
-        if !stops.contains(.sleep) { doors.append(Door(kind: .sleep, title: "Sleep analytics", detail: "Last night, Watch and WHOOP")) }
+        if !stops.contains(.sleep) { doors.append(Door(kind: .sleep, title: "Sleep", detail: "Last night, Watch and WHOOP")) }
         if !stops.contains(.week) { doors.append(Door(kind: .activities, title: "Activities", detail: "Every workout")) }
         return doors + [insights(b), Door(kind: .routes, title: "Routes", detail: "Plan, save and follow"), segments(b)]
     }

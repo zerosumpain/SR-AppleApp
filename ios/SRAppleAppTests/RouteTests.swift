@@ -14,7 +14,7 @@ final class RouteTests: XCTestCase {
     func testTheSavedListDecodes() throws {
         let page: RoutesPage = try decode(SRDemoFixtures.routesList)
         XCTAssertEqual(page.routes.count, 2)
-        XCTAssertEqual(page.routes[0].summaryLine, "8.04 km · 96 m up · 1:42:00")
+        XCTAssertEqual(page.routes[0].measured, RouteLine.Route(sport: "walk", metres: 8040, climb: 96, seconds: 6120))
         XCTAssertNil(page.routes[1].score)
     }
 
@@ -22,6 +22,7 @@ final class RouteTests: XCTestCase {
         let d: PlannedRouteDetail = try decode(SRDemoFixtures.routeDetail(id: SRDemoFixtures.demoRouteId))
         XCTAssertEqual(d.route.count, 161)
         XCTAssertNotNil(d.route[0].ele)
+        XCTAssertEqual(d.summaryLine, "8.04 km · 96 m up · 1:42:00")
         XCTAssertEqual(d.waypoints.first?.name, "Water fountain")
     }
 
@@ -80,6 +81,18 @@ final class RouteTests: XCTestCase {
         XCTAssertEqual(planner.climb, .rolling)
         XCTAssertTrue(planner.steady)
         XCTAssertNil(planner.plan)
+    }
+
+    func testTheDemoAsksForADistanceItsOwnLogBearsOut() throws {
+        func asked(_ sport: String) throws -> RouteSuggestion {
+            try decode(SRDemoFixtures.routesRoute(method: "GET", parts: ["api", "native", "health", "routes", "plan"], query: ["sport": sport], body: nil))
+        }
+        let walk = try asked("walk")
+        let own = SRDemoFixtures.allActivities.filter { $0.type == "walk" && !$0.captured && $0.minutesAgo < 56 * 1440 }.compactMap(\.distanceM)
+        XCTAssertGreaterThan(own.count, 3)
+        XCTAssertTrue(((own.min() ?? 0)...(own.max() ?? 0)).contains(walk.distanceM))
+        XCTAssertEqual(walk.rationale, ["Typical recent walk over \(own.count) outings: \(String(format: "%.1f", walk.distanceM / 1000)) km."])
+        XCTAssertEqual(try asked("hike").distanceM, 8000)
     }
 }
 

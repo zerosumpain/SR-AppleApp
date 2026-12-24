@@ -757,11 +757,17 @@ final class ShowcaseTests: XCTestCase {
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
         openTab(app, "Steps")
         settle(app, on: byId(app, "steps-hero"), seconds: 2)
-        attach(app, "Showcase — Steps")
+        walk(app, "Steps", screens: 5)
+    }
 
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Steps, scrolled")
+    /// The same page in the looks that treat it most differently.
+    @MainActor func testShowcaseFamilyStepsLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            openTab(app, "Steps")
+            settle(app, on: byId(app, "steps-hero"), seconds: 2)
+            walk(app, "Steps, \(look), \(mode)", screens: 5)
+        }
     }
 
     /// Landgrab under the step board: the family's ground all time (the
@@ -807,13 +813,11 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Landgrab map, the week")
 
         let run = byId(app, "landgrab-change-workout:demo-sam-run")
-        if scroll(app, to: run) {
+        for _ in 0..<4 where !(run.exists && run.isHittable) { pastTheMap(app) }
+        if run.exists, run.isHittable {
+            // The page takes itself back up to the map.
             run.tap()
-            settle(app, seconds: 2)
-            // Scroll back up by dragging the row, not the screen: a swipe that
-            // lands on the map pans it away from the camera the app just fitted.
-            run.swipeDown()
-            settle(app, on: byId(app, "landgrab-show-all"))
+            settle(app, on: byId(app, "landgrab-show-all"), seconds: 2)
             attach(app, "Showcase — Landgrab map, Sam's run selected")
             let all = byId(app, "landgrab-show-all")
             if all.exists { all.tap() }
@@ -821,41 +825,43 @@ final class ShowcaseTests: XCTestCase {
             soft(false, "no change row for Sam's run")
         }
 
-        app.swipeUp()
+        pastTheMap(app)
         settle(app)
         attach(app, "Showcase — Landgrab map, what changed")
 
         app.swipeDown()
-        let picker = byId(app, "landgrab-week-picker")
-        if picker.waitForExistence(timeout: 5) {
-            picker.tap()
-            // The third week back is the demo's quiet one.
-            let quiet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Week of")).element(boundBy: 0)
-            if quiet.waitForExistence(timeout: 5) {
-                quiet.tap()
-                settle(app, on: byId(app, "landgrab-quiet"), seconds: 2)
-                attach(app, "Showcase — Landgrab map, a quiet week")
-            } else {
-                soft(false, "no earlier week in the picker")
-            }
+        settle(app)
+        // The third week back is the demo's quiet one.
+        let quiet = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "landgrab-week-picker-", "Week of"))
+            .element(boundBy: 0)
+        if quiet.waitForExistence(timeout: 5), quiet.isHittable {
+            quiet.tap()
+            settle(app, on: byId(app, "landgrab-quiet"), seconds: 2)
+            attach(app, "Showcase — Landgrab map, a quiet week")
         } else {
-            soft(false, "no week picker")
+            soft(false, "no earlier week to choose")
         }
 
         // The same map, switched to the family: everything explored, solid,
         // opened on the demo's trip with today's ground lit up.
-        app.swipeDown()
         let familyMap = app.segmentedControls.buttons["Family"]
         if familyMap.waitForExistence(timeout: 5) {
             familyMap.tap()
             settle(app, on: byId(app, "landgrab-family-map"), seconds: 3)
             attach(app, "Showcase — Landgrab map, the family")
-            app.swipeUp()
+            pastTheMap(app)
             settle(app)
             attach(app, "Showcase — Landgrab map, everyone's part and the places")
         } else {
             soft(false, "no Family switch on the map")
         }
+    }
+
+    /// Up the page from near its foot: a swipe from the middle of the screen
+    /// lands on the map, and moves that.
+    @MainActor private func pastTheMap(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.84))
+            .press(forDuration: 0.03, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)))
     }
 
     /// The task list: Open (waiting for a parent, to do), Completed, Owed,
@@ -1220,25 +1226,68 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Health, scrolled further")
     }
 
-    /// Insights, one push off the Health tab.
+    /// What goes with what, all the way down, and the web on one of its own.
     @MainActor func testShowcaseHealthInsights() {
         let app = launch()
-        openTab(app, "Health")
-        let insights = byId(app, "health-insights")
-        guard scroll(app, to: insights) else {
-            soft(false, "no Insights tile on the Health tab")
-            return
-        }
-        insights.tap()
-        settle(app)
+        guard openHealth(app, "health-insights", page: "insights") else { return }
+        let sleep = byId(app, "insights-node-sleep")
+        settle(app, on: sleep, seconds: 2)
         attach(app, "Showcase — Health, insights")
-
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Health, insights scrolled")
+        if sleep.exists {
+            sleep.tap()
+            settle(app)
+            attach(app, "Showcase — Insights, sleep picked")
+            sleep.tap()
+        }
+        for index in 2...8 {
+            pageDown(app)
+            attach(app, "Showcase — Insights, \(index)")
+        }
     }
 
-    /// The health notes, under "The read" in Insights.
+    /// The pages behind it, each from its own way in.
+    @MainActor func testShowcaseHealthInsightsPages() {
+        let app = launch()
+        guard openHealth(app, "health-insights", page: "insights") else { return }
+        settle(app, on: byId(app, "insights-node-sleep"), seconds: 2)
+        for (way, page, name, screens) in [("insights-tripwires", "tripwires", "Tripwires", 3), ("insights-moves", "moves", "Moves", 2),
+                                           ("insights-instruments", "instruments", "Instruments", 3), ("insights-experiments", "experiments", "Experiments", 2),
+                                           ("insights-verdict", "verdict", "The verdict", 1)] {
+            let door = byId(app, way)
+            guard scroll(app, to: door) else { soft(false, "no \(way) on Insights"); continue }
+            door.tap()
+            settle(app, on: byId(app, "\(page)-sentence"), seconds: 2)
+            soft(byId(app, page).exists, "\(way) did not open \(page)")
+            walk(app, name, screens: screens)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            settle(app)
+        }
+    }
+
+    /// Last night and both devices, inside the measure.
+    @MainActor func testShowcaseHealthSleep() {
+        let app = launch()
+        guard openHealth(app, "health-sleep", page: "sleep-analytics") else { return }
+        settle(app, on: byId(app, "health-measure-sentence"), seconds: 2)
+        walk(app, "Sleep", screens: 9)
+    }
+
+    /// The web and the night in the looks that treat them most differently, and
+    /// at the largest ordinary text.
+    @MainActor func testShowcaseHealthInsightsLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light"), ("aurora", "dark")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-insights", page: "insights") else { continue }
+            settle(app, on: byId(app, "insights-node-sleep"), seconds: 2)
+            walk(app, "Insights, \(look), \(mode)", screens: 4)
+        }
+        let large = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        guard openHealth(large, "health-insights", page: "insights") else { return }
+        settle(large, on: byId(large, "insights-node-sleep"), seconds: 2)
+        walk(large, "Insights, large text", screens: 4)
+    }
+
+    /// The health notes, near the foot of Insights.
     @MainActor func testShowcaseHealthNoticed() {
         let app = launch()
         openTab(app, "Health")
@@ -1255,43 +1304,281 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Health, noticed")
     }
 
+    // MARK: The pages behind Health's front one
+
+    /// A page all the way down, a screen at a time.
+    @MainActor private func walk(_ app: XCUIApplication, _ name: String, screens: Int) {
+        attach(app, "Showcase — \(name)")
+        guard screens > 1 else { return }
+        for index in 2...screens {
+            pageDown(app)
+            attach(app, "Showcase — \(name), \(index)")
+        }
+    }
+
+    /// A stop already gone past.
+    @MainActor private func scrollBack(_ app: XCUIApplication, to element: XCUIElement) -> Bool {
+        for _ in 0..<10 {
+            if element.exists, element.isHittable { return true }
+            app.swipeDown()
+        }
+        return element.exists && element.isHittable
+    }
+
+    /// Health's front page, then the page behind one of its stops.
+    @MainActor private func openHealth(_ app: XCUIApplication, _ stop: String, page: String) -> Bool {
+        openTab(app, "Health")
+        settle(app, on: byId(app, "health-readiness"))
+        let way = byId(app, stop)
+        guard scroll(app, to: way) else {
+            soft(false, "no \(stop) on Health")
+            return false
+        }
+        way.tap()
+        settle(app, on: byId(app, page), seconds: 2)
+        soft(byId(app, page).exists, "\(stop) did not open \(page)")
+        return true
+    }
+
+    /// Recovery all the way down, the page of one link, and the year.
+    @MainActor func testShowcaseHealthMeasure() {
+        let app = launch()
+        guard openHealth(app, "health-figure-recovery", page: "health-measure-recovery") else { return }
+        walk(app, "Recovery", screens: 5)
+        let link = byId(app, "read-link-slept")
+        if scroll(app, to: link) {
+            link.tap()
+            settle(app, on: byId(app, "health-link"), seconds: 2)
+            walk(app, "Recovery and sleep", screens: 2)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            settle(app)
+        } else {
+            soft(false, "no link with hours asleep on Recovery")
+        }
+        for span in ["3 months", "A year"] {
+            let button = app.buttons[span]
+            soft(scroll(app, to: button), "no \(span) on Recovery")
+            guard button.exists else { continue }
+            button.tap()
+            settle(app)
+            attach(app, "Showcase — Recovery, \(span)")
+        }
+    }
+
+    /// The other two that open from the front page.
+    @MainActor func testShowcaseHealthMeasures() {
+        for (stop, name) in [("hrv", "HRV"), ("heart", "Resting heart rate")] {
+            let app = launch()
+            guard openHealth(app, "health-figure-\(stop)", page: "health-measure-\(stop == "heart" ? "rhr" : stop)") else { continue }
+            walk(app, name, screens: 3)
+        }
+    }
+
+    /// The same page in the looks that treat it most differently.
+    @MainActor func testShowcaseHealthMeasureLooks() {
+        for (look, mode) in [("posters", "dark"), ("posters", "light"), ("signal", "light"), ("daylight", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-figure-recovery", page: "health-measure-recovery") else { continue }
+            walk(app, "Recovery, \(look), \(mode)", screens: 4)
+        }
+    }
+
+    /// The year at the top, then every outing there has been.
+    @MainActor func testShowcaseHealthActivities() {
+        let app = launch()
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        walk(app, "Activities", screens: 6)
+        let log = byId(app, "activities-log")
+        guard scroll(app, to: log) || scrollBack(app, to: log) else { return soft(false, "no way into the whole log") }
+        log.tap()
+        settle(app, on: byId(app, "log-sentence"), seconds: 2)
+        walk(app, "Every outing", screens: 2)
+    }
+
+    /// One outing, from its ring to what it was worth.
     @MainActor func testShowcaseActivityDetail() {
         let app = launch()
-        openTab(app, "Health")
-
-        let all = app.buttons["health-all-activities"]
-        if scroll(app, to: all) {
-            all.tap()
-            settle(app)
-            attach(app, "Showcase — All activities")
-        } else {
-            soft(false, "no route to the activities list; trying a recent row")
-        }
-
-        let run = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Morning park loop")
-        ).firstMatch
-        let runText = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Morning park loop")
-        ).firstMatch
-        if run.waitForExistence(timeout: 10) {
-            run.tap()
-        } else if runText.waitForExistence(timeout: 5) {
-            runText.tap()
-        } else {
-            soft(false, "no activity row to open")
-        }
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        let run = byId(app, "outing-apple:6F1C2A9E-1B2C-4D5E-8F90-ABCDEF012345")
+        guard scroll(app, to: run) else { return soft(false, "no Morning park loop to open") }
+        run.tap()
         // A map takes a moment to draw its tiles.
-        settle(app, seconds: 4)
-        attach(app, "Showcase — Activity detail")
+        settle(app, on: byId(app, "outing-sentence"), seconds: 4)
+        walk(app, "Activity detail", screens: 6)
+    }
 
-        app.swipeUp()
-        settle(app)
-        attach(app, "Showcase — Activity detail, scrolled")
+    /// All the segments, then one of them.
+    @MainActor func testShowcaseHealthSegments() {
+        let app = launch()
+        guard openHealth(app, "health-segments", page: "segments") else { return }
+        walk(app, "Segments", screens: 4)
+        let one = byId(app, "segment-41")
+        guard scroll(app, to: one) || scrollBack(app, to: one) else { return soft(false, "no segment to open") }
+        one.tap()
+        settle(app, on: byId(app, "segment-sentence"), seconds: 4)
+        walk(app, "One segment", screens: 4)
+    }
 
-        app.swipeUp()
+    /// The same pages in the looks that treat them most differently.
+    @MainActor func testShowcaseHealthOutingLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            var app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-all-activities", page: "activities") else { continue }
+            walk(app, "Activities, \(look), \(mode)", screens: 5)
+            app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-segments", page: "segments") else { continue }
+            walk(app, "Segments, \(look), \(mode)", screens: 3)
+        }
+    }
+
+    /// The demo's saved routes: a walk that was planned, and a published run.
+    private static let savedWalk = "saved-route-7d3c6a10-2b41-4c1e-9a52-5f0e8b1d2c3a"
+    private static let savedRun = "saved-route-0e9b8a71-6c5d-4e3f-8a21-b0c9d8e7f6a5"
+
+    /// One of the saved routes, from the list of them.
+    @MainActor private func openRoute(_ app: XCUIApplication, _ id: String) -> Bool {
+        let saved = byId(app, id)
+        guard scroll(app, to: saved) else {
+            soft(false, "no \(id) in the list")
+            return false
+        }
+        saved.tap()
+        // A map takes a moment to draw its tiles.
+        settle(app, on: byId(app, "route-sentence"), seconds: 4)
+        return true
+    }
+
+    /// Back up the Health tab's own stack.
+    @MainActor private func backOnHealth(_ app: XCUIApplication, to page: String) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle(app, on: byId(app, page))
+    }
+
+    /// The routes saved, a planned walk all the way down, and a published run.
+    @MainActor func testShowcaseHealthRoutes() {
+        let app = launch()
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        settle(app, on: byId(app, "routes-sentence"))
+        walk(app, "Routes", screens: 2)
+        guard openRoute(app, Self.savedWalk) else { return }
+        walk(app, "One route", screens: 6)
+        backOnHealth(app, to: "routes-plan")
+        guard openRoute(app, Self.savedRun) else { return }
+        walk(app, "One route, a run", screens: 4)
+    }
+
+    /// Further in: what is waymarked nearby, and the maps kept for no signal.
+    /// The map is really fetched, since the demo has none of its own, and goes
+    /// again at the end.
+    @MainActor func testShowcaseHealthRoutesFurther() {
+        let app = launch()
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        let nearby = byId(app, "routes-nearby")
+        if scroll(app, to: nearby) {
+            nearby.tap()
+            let published = byId(app, "nearby-1001")
+            settle(app, on: published, seconds: 2)
+            walk(app, "Published routes nearby", screens: 2)
+            // Saving one opens it, and coming back does not open it again.
+            if scrollBack(app, to: published) {
+                published.tap()
+                settle(app, on: byId(app, "route-sentence"), seconds: 4)
+                attach(app, "Showcase — A published route, saved")
+                backOnHealth(app, to: "nearby-sentence")
+            } else {
+                soft(false, "no published route to save")
+            }
+            backOnHealth(app, to: "routes-sentence")
+        } else {
+            soft(false, "no way in to the published routes")
+        }
+
+        guard openRoute(app, Self.savedWalk) else { return }
+        let download = byId(app, "route-download")
+        guard scroll(app, to: download) else { return soft(false, "no offline map to download") }
+        download.tap()
+        soft(byId(app, "route-download-remove").waitForExistence(timeout: 60), "the map did not come in a minute")
+        attach(app, "Showcase — One route, with its map kept")
+        backOnHealth(app, to: "routes")
+        let maps = byId(app, "routes-offline")
+        guard scroll(app, to: maps) else { return soft(false, "no way in to the offline maps") }
+        maps.tap()
+        settle(app, on: byId(app, "offline-sentence"))
+        attach(app, "Showcase — Offline maps")
+        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "offline-remove-")).firstMatch
+        guard remove.waitForExistence(timeout: 5) else { return soft(false, "no map to remove") }
+        remove.tap()
         settle(app)
-        attach(app, "Showcase — Activity detail, scrolled further")
+        attach(app, "Showcase — Offline maps, none left")
+
+        // Letting one go asks first, and then leaves its page.
+        backOnHealth(app, to: "routes")
+        guard openRoute(app, Self.savedRun) else { return }
+        let part = byId(app, "route-delete")
+        guard scroll(app, to: part, swipes: 12) else { return soft(false, "nothing to delete a route with") }
+        part.tap()
+        let sure = app.buttons["Delete it"].firstMatch
+        guard sure.waitForExistence(timeout: 5) else { return soft(false, "it did not ask before deleting") }
+        attach(app, "Showcase — Deleting a route")
+        sure.tap()
+        settle(app, on: byId(app, "routes-sentence"))
+        attach(app, "Showcase — Routes, after deleting one")
+    }
+
+    /// The same pages in the looks that treat them most differently.
+    @MainActor func testShowcaseHealthRoutesLooks() {
+        for (look, mode) in [("posters", "dark"), ("signal", "light")] {
+            let app = launch(["-SRPalette", look, "-SRStoreShots", "-sr.appearance", mode])
+            guard openHealth(app, "health-routes", page: "routes") else { continue }
+            settle(app, on: byId(app, "routes-sentence"))
+            walk(app, "Routes, \(look), \(mode)", screens: 2)
+            let plan = byId(app, "routes-plan")
+            if scrollBack(app, to: plan) {
+                plan.tap()
+                settle(app, on: byId(app, "plan-sentence"), seconds: 3)
+                walk(app, "Plan a route, \(look), \(mode)", screens: 3)
+                backOnHealth(app, to: "routes")
+            } else {
+                soft(false, "no Plan a route on Routes")
+            }
+            guard openRoute(app, Self.savedWalk) else { continue }
+            walk(app, "One route, \(look), \(mode)", screens: 5)
+        }
+    }
+
+    /// The largest type, where words are the first thing to be cut.
+    @MainActor func testShowcaseHealthLargeText() {
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        for (stop, page, name, screens) in [("health-figure-recovery", "health-measure-recovery", "Recovery", 5), ("health-all-activities", "activities", "Activities", 5),
+                                            ("health-sleep", "sleep-analytics", "Sleep", 4), ("health-segments", "segments", "Segments", 4)] {
+            let app = launch(large)
+            guard openHealth(app, stop, page: page) else { continue }
+            walk(app, "\(name), large text", screens: screens)
+        }
+        let app = launch(large)
+        guard openHealth(app, "health-routes", page: "routes") else { return }
+        walk(app, "Routes, large text", screens: 2)
+        guard scrollBack(app, to: byId(app, "routes-plan")) else { return soft(false, "no Plan a route on Routes") }
+        byId(app, "routes-plan").tap()
+        settle(app, on: byId(app, "plan-sentence"), seconds: 3)
+        walk(app, "Plan a route, large text", screens: 5)
+        backOnHealth(app, to: "routes")
+        guard openRoute(app, Self.savedWalk) else { return }
+        walk(app, "One route, large text", screens: 7)
+    }
+
+    /// When to set off, which is said only where the phone's clock is the one a
+    /// route would be walked by: the demo's are all in New York.
+    @MainActor func testShowcaseHealthRoutesLight() {
+        let app = launch(zone: "America/New_York")
+        guard openHealth(app, "health-routes", page: "routes"), openRoute(app, Self.savedWalk) else { return }
+        guard scroll(app, to: byId(app, "read-light")) else {
+            soft(false, "nothing on a route about the light")
+            return
+        }
+        app.swipeUp(velocity: .slow)
+        settle(app)
+        attach(app, "Showcase — One route, before dark")
     }
 
     /// Routes: the saved list, the plan form, three candidates, a saved route.
@@ -1311,11 +1598,24 @@ final class ShowcaseTests: XCTestCase {
         let plan = byId(app, "routes-plan")
         if plan.waitForExistence(timeout: 10) {
             plan.tap()
-            settle(app, seconds: 4)
-            attach(app, "Showcase — Plan a route")
+            settle(app, on: byId(app, "plan-sentence"), seconds: 4)
+            walk(app, "Plan a route", screens: 3)
         } else {
             soft(false, "no Plan a route row")
             return
+        }
+
+        // In so many words, which only fill the form in.
+        let words = byId(app, "plan-request")
+        if scroll(app, to: words) {
+            words.tap()
+            words.typeText("8 km rolling walk, climbing spread out")
+            let read = byId(app, "plan-read")
+            if scroll(app, to: read, swipes: 2) { read.tap() } else { soft(false, "no Read it over the keyboard") }
+            settle(app, seconds: 2)
+            attach(app, "Showcase — Plan a route, in words")
+        } else {
+            soft(false, "nowhere to say it in words")
         }
 
         let go = byId(app, "plan-go")
@@ -1324,7 +1624,7 @@ final class ShowcaseTests: XCTestCase {
             settle(app, on: byId(app, "plan-candidate-2"), seconds: 4)
             app.swipeDown()
             settle(app)
-            attach(app, "Showcase — Three candidates")
+            walk(app, "Three candidates", screens: 4)
         } else {
             soft(false, "no Plan button")
         }
@@ -1332,7 +1632,7 @@ final class ShowcaseTests: XCTestCase {
         let save = byId(app, "plan-save")
         if scroll(app, to: save) {
             save.tap()
-            settle(app, seconds: 4)
+            settle(app, on: byId(app, "route-sentence"), seconds: 4)
             attach(app, "Showcase — Saved route")
         } else {
             soft(false, "no Save button")
@@ -1350,14 +1650,10 @@ final class ShowcaseTests: XCTestCase {
             return
         }
         routes.tap()
-        let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Reservoir and the Ramble")).firstMatch
-        guard saved.waitForExistence(timeout: 10) else {
-            soft(false, "no saved route row")
-            return
-        }
-        saved.tap()
-        settle(app, on: byId(app, "route-follow"), seconds: 5)
-        attach(app, "Showcase — Saved route with offline row")
+        settle(app, on: byId(app, "routes-sentence"))
+        guard openRoute(app, Self.savedWalk) else { return }
+        soft(byId(app, "route-follow").waitForExistence(timeout: 5), "no Follow it on the route")
+        attach(app, "Showcase — Saved route, before setting off")
 
         byId(app, "route-follow").tap()
         let start = byId(app, "follow-start")
@@ -1390,30 +1686,11 @@ final class ShowcaseTests: XCTestCase {
     /// the thing to look at.
     @MainActor func testShowcaseCapturedWalk() {
         let app = launch()
-        openTab(app, "Health")
-
-        let all = app.buttons["health-all-activities"]
-        if scroll(app, to: all) {
-            all.tap()
-            settle(app)
-        } else {
-            soft(false, "no route to the activities list; trying a recent row")
-        }
-
-        let walk = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")
-        ).firstMatch
-        let walkText = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")
-        ).firstMatch
-        if walk.waitForExistence(timeout: 10) {
-            walk.tap()
-        } else if walkText.waitForExistence(timeout: 5) {
-            walkText.tap()
-        } else {
-            soft(false, "no captured walk to open")
-        }
-        settle(app, seconds: 4)
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        let walk = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Captured walk")).firstMatch
+        guard scroll(app, to: walk) else { return soft(false, "no captured walk to open") }
+        walk.tap()
+        settle(app, on: byId(app, "outing-sentence"), seconds: 4)
         attach(app, "Showcase — Captured walk")
     }
 
@@ -2984,9 +3261,11 @@ final class ShowcaseTests: XCTestCase {
         }
     }
 
-    @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
+    /// `zone` is where the phone is, for what goes by its own clock.
+    @MainActor private func launch(_ extra: [String] = [], zone: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-SRDemo"] + extra
+        if let zone { app.launchEnvironment["TZ"] = zone }
         app.launch()
         return app
     }

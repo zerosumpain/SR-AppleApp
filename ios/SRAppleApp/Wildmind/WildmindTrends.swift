@@ -198,7 +198,6 @@ struct WildmindTrendChart: View {
         }
         .chartXScale(domain: from...to)
         .chartYScale(domain: scale)
-        .chartXSelection(value: $touched)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine().foregroundStyle(SR.line)
@@ -224,6 +223,7 @@ struct WildmindTrendChart: View {
             }
         }
         .frame(height: 168)
+        .srChartTouch($touched)
         .accessibilityLabel("\(trend.label), day by day")
     }
 
@@ -294,8 +294,8 @@ struct WildmindLives: View {
             .chartXScale(domain: lives.map { String($0.n) })
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
-            .chartXSelection(value: $touched)
             .frame(height: 128)
+            .srChartTouch($touched)
         }
         .padding(.horizontal, Self.margin)
         .accessibilityElement(children: .ignore)

@@ -376,8 +376,6 @@ extension SR {
     static let inkKickerTracking: CGFloat = 2.16
     /// Tile label tracking — 0.15em.
     static let inkLabelTracking: CGFloat = 1.8
-    /// Inside an ink tile.
-    static let inkTilePadding: CGFloat = 18
 }
 
 /// The system faces at an exact size that still answers the reader's text

@@ -28,6 +28,39 @@ struct LineSentence: Equatable {
     var spoken: String { runs.map(\.text).joined() }
 }
 
+extension String {
+    /// The same words, with a figure never parted from its unit at the end of a
+    /// line: "28.6 km/h" was ending one on "28.6", and "km/h" on its slash. Nor
+    /// are hours from their minutes, or a day from its month. Only for drawing:
+    /// what is spoken, tested or looked for stays as written.
+    /// PURE.
+    var heldTogether: String {
+        guard contains(where: \.isNumber) else { return self }
+        let words = split(separator: " ", omittingEmptySubsequences: false)
+        var out = ""
+        for (index, word) in words.enumerated() {
+            let unit = word.trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "/")))
+            let held = index > 0 && Self.oneThing(words[index - 1], unit)
+            if index > 0 { out += held ? "\u{00A0}" : " " }
+            // A slash is somewhere to break a line, unless it is told not to be.
+            out += held ? word.replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}") : String(word)
+        }
+        return out
+    }
+
+    private static let units: Set<String> = ["km", "m", "km/h", "/km", "/min", "bpm", "ms", "kcal", "kg", "breaths/min"]
+    private static let months: Set<String> = Set(["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                                  "October", "November", "December"].flatMap { [$0, String($0.prefix(3))] })
+
+    /// "28.6" and "km/h"; "7h" and "30m"; "28" and "September".
+    private static func oneThing(_ before: Substring, _ word: String) -> Bool {
+        if units.contains(word) { return before.last?.isNumber == true }
+        if months.contains(word) { return before.count <= 2 && before.allSatisfy(\.isNumber) }
+        guard word.last == "m", word.count > 1, word.dropLast().allSatisfy(\.isNumber) else { return false }
+        return before.last == "h" && before.dropLast().last?.isNumber == true
+    }
+}
+
 /// The tiny picture beside a stop's figure.
 enum LineTrend: Equatable {
     /// A reading a day, oldest first: a line, with a dot on the last.
@@ -95,5 +128,34 @@ struct LineSpan: Equatable {
                      below: i == later.count - 1 ? .none : later[i + 1] ? .dotted : .solid,
                      index: i, count: later.count)
         }
+    }
+}
+
+/// A page's line, cut into lengths to be drawn. One drawing the height of a
+/// long page is more than a phone will hold, and nearly all of it is empty:
+/// once it is over at the edge, the line is a strip.
+enum LineCut {
+    /// The curve from where it starts to the first stop, then the strip down
+    /// the rest of them, no length over `tall`. Each laps the one above by a
+    /// point, so there is no hairline between two. PURE.
+    static func pieces(from start: CGPoint?, stops: [CGPoint], margin: CGFloat = 8, tall: CGFloat = 1_200) -> [CGRect] {
+        guard let first = stops.first, let last = stops.last else { return [] }
+        let left = ((stops.map(\.x).min() ?? first.x) - margin).rounded(.down)
+        let right = ((stops.map(\.x).max() ?? first.x) + margin).rounded(.up)
+        let foot = (max(last.y, first.y) + margin).rounded(.up)
+        var pieces: [CGRect] = []
+        var y = (first.y - margin).rounded(.down)
+        if let start {
+            let top = (min(start.y, first.y) - margin).rounded(.down), turn = max(top + 1, first.y.rounded(.down))
+            let a = min(left, (start.x - margin).rounded(.down)), b = max(right, (start.x + margin).rounded(.up))
+            pieces.append(CGRect(x: a, y: top, width: b - a, height: turn - top))
+            y = turn
+        }
+        while y < foot {
+            let next = min(foot, y + tall), lap: CGFloat = pieces.isEmpty ? 0 : 1
+            pieces.append(CGRect(x: left, y: y - lap, width: right - left, height: next - y + lap))
+            y = next
+        }
+        return pieces
     }
 }

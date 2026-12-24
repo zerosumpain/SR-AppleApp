@@ -27,7 +27,7 @@ final class LandgrabStore: ObservableObject {
     /// thousands of vertices, so never in a view's `body`.
     @Published private(set) var exploredLayer: LandgrabExploredLayer?
     @Published private(set) var loaded = false
-    private var loading = false
+    private let reading = SharedRead()
 
     /// Whether More shows its Landgrab card. That card pushes the map with
     /// this week's Monday, so it needs the weekly board; the steps page's
@@ -35,10 +35,15 @@ final class LandgrabStore: ObservableObject {
     /// alone.
     var visible: Bool { Landgrab.shows(board) }
 
+    /// More and the steps page both ask, and the first to ask is often left for
+    /// the second before the answer comes.
     func load() async {
-        guard SiteClient.shared.isPaired, !loading else { return }
-        loading = true
-        defer { loading = false; loaded = true }
+        guard SiteClient.shared.isPaired else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
+        defer { loaded = true }
         async let weekly: Void = loadBoard()
         async let ground: Void = loadExplored()
         _ = await (weekly, ground)
@@ -283,18 +288,9 @@ extension Color {
     init(landgrab colour: LandgrabRGB) {
         self.init(.sRGB, red: colour.red, green: colour.green, blue: colour.blue, opacity: 1)
     }
-}
 
-/// A person's colour, resolved, and the ink or cream that reads on it.
-struct LandgrabPaint {
-    let fill: Color
-    let onFill: Color
-
-    init(_ hex: String?, id: String) {
-        let rgb = LandgrabColour.resolve(hex, id: id)
-        fill = Color(landgrab: rgb)
-        // The FIXED pair, not `SR.ink`/`SR.paper`: the fill does not change
-        // with the phone's appearance, so neither may what is written on it.
-        onFill = LandgrabColour.writesInInk(on: rgb) ? SR.band : SR.cream
+    /// What somebody's ground is filled in on the week's map.
+    init(landgrab hex: String?, id: String) {
+        self.init(landgrab: LandgrabColour.resolve(hex, id: id))
     }
 }

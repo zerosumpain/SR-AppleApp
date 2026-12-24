@@ -30,6 +30,14 @@ TESTS=(HomeBriefingTests.swift SharedReadTests.swift HomeLineTests.swift HomeBod
 PURE+=(Wildmind/WildmindModels.swift Wildmind/WildmindOwnerModels.swift Wildmind/WildmindDigest.swift Wildmind/WildmindExplained.swift Wildmind/WildmindLink.swift Wildmind/WildmindWords.swift Wildmind/WildmindLine.swift Wildmind/WildmindThings.swift Wildmind/WildmindWhisperFlow.swift Wildmind/WildmindDemoLife.swift Wildmind/WildmindOwnerDemo.swift)
 TESTS+=(WildmindOwnerTests.swift WildmindLineTests.swift WildmindThingsTests.swift)
 
+# The health pages behind the front one, and Steps: their models, words and charts.
+PURE+=(Health/Reads/ReadModels.swift Health/Reads/ReadWords.swift Health/Reads/ReadCharts.swift Health/Reads/ReadDemo.swift Health/Reads/OutingLine.swift Health/Reads/InsightsWords.swift Health/Reads/SleepWords.swift Family/FamilyBoardModels.swift Family/StepsLine.swift Family/LandgrabModels.swift Family/LandgrabLine.swift)
+TESTS+=(ReadChartsTests.swift ReadDemoTests.swift OutingLineTests.swift InsightsWordsTests.swift SleepWordsTests.swift StepsLineTests.swift LandgrabLineTests.swift)
+
+# The pages about routes.
+PURE+=(Health/Reads/RouteLine.swift)
+TESTS+=(RouteLineTests.swift)
+
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 
@@ -56,6 +64,7 @@ for file in "$HOMEDIR"/*.swift; do
   cp "$file" "$WORK/parse/"
 done
 for name in "${TESTS[@]}"; do cp "$ROOT/ios/SRAppleAppTests/$name" "$WORK/Tests/SRAppleAppTests/"; done
+cp "$APP/Health/Reads/health-reads-demo.json" "$WORK/Tests/SRAppleAppTests/"
 
 cat > "$WORK/Package.swift" <<'SWIFT'
 // swift-tools-version:5.9

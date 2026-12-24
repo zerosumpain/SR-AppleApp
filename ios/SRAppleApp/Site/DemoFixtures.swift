@@ -264,7 +264,7 @@ enum SRDemoFixtures {
         case ("GET", "api/native/health/summary"):
             return healthSummary(clock)
         case ("GET", "api/native/health/hub"):
-            return healthHub
+            return healthHub(clock.now)
         case ("GET", "api/native/health/activities"):
             return activitiesPage(limit: Int(query["limit"] ?? "") ?? 30, before: query["before"], clock: clock)
         case ("GET", "api/native/health/segments"):
@@ -327,6 +327,9 @@ enum SRDemoFixtures {
         if joined == "api/native/health/routes" || joined.hasPrefix("api/native/health/routes/") {
             return routesRoute(method: method, parts: parts, query: query, body: body)
         }
+        // The health pages behind the front one — `Health/Reads/ReadDemo.swift`.
+        // Before the ids: "segments/overview" is not a segment.
+        if method == "GET", let answer = ReadDemo.answer(joined, now: clock.now) { return answer }
         // Paths with an id in them.
         if parts.count == 5, joined.hasPrefix("api/native/health/activities/") {
             return method == "GET" ? activityDetail(id: parts[4], clock: clock) : nil
@@ -411,6 +414,14 @@ enum SRDemoFixtures {
         func date(minutesAgo: Double) -> Date { now.addingTimeInterval(-minutesAgo * 60) }
 
         func iso(minutesAgo: Double) -> String { iso(date(minutesAgo: minutesAgo)) }
+
+        /// So many days back, at an hour of that day: 7.5 is half past seven.
+        /// Never later than now, for something done today.
+        func date(daysAgo: Int, hour: Double) -> Date {
+            let calendar = Calendar.current
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: now)) ?? now
+            return min(calendar.date(byAdding: .minute, value: Int(hour * 60), to: day) ?? day, now)
+        }
 
         func iso(_ date: Date) -> String {
             let format = ISO8601DateFormatter()
@@ -535,12 +546,12 @@ enum SRDemoFixtures {
           "strap": "Recovered and ready.",
           "readiness": \(readiness),
           "figures": \(list(([recoveryFigure] + figures).map { figureJSON($0, withSeries: true) })),
-          "week": {"activities": 5, "distanceKm": 42.1, "durationMinutes": 268, "elevationM": 412, "avgRecovery": 68, "avgSleep": 82},
+          "week": {"activities": 6, "distanceKm": 83.2, "durationMinutes": 316, "elevationM": 634, "avgRecovery": 68, "avgSleep": 82},
           "records": [
-            {"label": "Longest run", "display": "21.1 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 142).prefix(10))))},
-            {"label": "Fastest 5K", "display": "22:48", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 37).prefix(10))))},
-            {"label": "Biggest week", "display": "58.4 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 64).prefix(10))))},
-            {"label": "Most climbing", "display": "612 m", "date": null}
+            {"label": "Longest run", "display": "21.1 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 642).prefix(10))))},
+            {"label": "Fastest 5K", "display": "25:31", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 37).prefix(10))))},
+            {"label": "Biggest week", "display": "84.5 km", "date": \(s(String(clock.iso(minutesAgo: 60 * 24 * 54).prefix(10))))},
+            {"label": "Most climbing", "display": "740 m", "date": null}
           ],
           "fingerprint": "demo"
         }
@@ -600,6 +611,13 @@ enum SRDemoFixtures {
         let highlightDetail: String?
         /// Origins whose copy of this outing the server folded into this row.
         var alsoFrom: [String] = []
+        /// When it began, for one from before the list: a day and an hour,
+        /// where the rest are counted back from now.
+        var began: (daysAgo: Int, hour: Double)? = nil
+
+        func start(_ clock: DemoClock) -> Date {
+            began.map { clock.date(daysAgo: $0.daysAgo, hour: $0.hour) } ?? clock.date(minutesAgo: minutesAgo)
+        }
 
         /// `apple`, `imported`, `companion` — the id's own prefix.
         var source: String { String(id.split(separator: ":").first ?? "apple") }
@@ -649,8 +667,21 @@ enum SRDemoFixtures {
                      highlightLabel: "3rd best", highlightDetail: "kestrel.moss.rise, 2:58"),
     ]
 
+    /// The list, and the year or so before it that the health pages draw.
+    static let allActivities: [DemoActivity] = demoActivities + ReadDemo.outings.map { o in
+        DemoActivity(id: o.id, name: o.name, type: o.type, minutesAgo: Double(o.daysAgo) * 1440, distanceM: (o.km * 1000).rounded(),
+                     durationS: (o.seconds * 1.03).rounded(), movingS: o.seconds, gainM: o.climb, avgHR: o.bpm, pace: (o.seconds / o.km * 10).rounded() / 10,
+                     kcal: (o.km * (o.type == "ride" ? 25 : 68)).rounded(), hasTrack: true, segmentCount: demoSegments.filter { go(at: $0, on: o.id) != nil }.count,
+                     highlightLabel: nil, highlightDetail: nil, began: (o.daysAgo, o.hour))
+    }
+
+    /// The go there was at a segment on one outing.
+    static func go(at segment: DemoSegment, on outing: String) -> ReadDemo.Goes.Go? {
+        ReadDemo.goes(segment.id)?.goes.first { $0.outing == outing }
+    }
+
     static func rowFields(_ a: DemoActivity, _ clock: DemoClock) -> String {
-        let start = clock.date(minutesAgo: a.minutesAgo)
+        let start = a.start(clock)
         var highlight = "null"
         if let label = a.highlightLabel, let detail = a.highlightDetail {
             highlight = "{\"label\": \(s(label)), \"detail\": \(s(detail))}"
@@ -667,10 +698,11 @@ enum SRDemoFixtures {
     }
 
     static func activitiesPage(limit: Int, before: String?, clock: DemoClock) -> String {
-        // One page is the whole history: there is no older page to fetch.
-        let rows = before == nil ? Array(demoActivities.prefix(max(1, limit))) : []
+        // The cursor is the demo's own: how many have been given already.
+        let from = before.flatMap(Int.init) ?? 0, to = min(allActivities.count, from + max(1, limit))
+        let rows = from < to ? Array(allActivities[from..<to]) : []
         let objects = rows.map { "{" + rowFields($0, clock) + "}" }
-        return "{\"activities\": \(list(objects)), \"nextBefore\": null}"
+        return "{\"activities\": \(list(objects)), \"nextBefore\": \(to < allActivities.count ? s(String(to)) : "null")}"
     }
 
     /// A made-up loop inside Central Park: an ellipse along the park's long
@@ -703,7 +735,7 @@ enum SRDemoFixtures {
     }
 
     static func activityDetail(id: String, clock: DemoClock) -> String? {
-        guard let a = demoActivities.first(where: { $0.id == id }) else { return nil }
+        guard let a = allActivities.first(where: { $0.id == id }) else { return nil }
         let distance = a.distanceM ?? 0
         let time = a.movingS ?? a.durationS
         // A captured walk covers only part of the loop — it is 2.4 km, not 6.
@@ -754,13 +786,12 @@ enum SRDemoFixtures {
             }
         }
 
-        let efforts = demoSegments.prefix(a.segmentCount).enumerated().map { pair -> String in
-            let index = pair.offset
-            let seg = pair.element
-            let duration = (seg.best * (1.02 + 0.03 * Double(index))).rounded()
-            let rank = index == 0 && a.highlightLabel == "PB" ? 1 : index + 2
+        let efforts = demoSegments.compactMap { seg -> String? in
+            guard let all = ReadDemo.goes(seg.id)?.goes, let go = go(at: seg, on: a.id) else { return nil }
+            // Where it stands among the ones there had been by then.
+            let by = all.filter { $0.daysAgo >= go.daysAgo }, rank = by.filter { $0.seconds < go.seconds }.count + 1
             return """
-            {"segmentId": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "distanceM": \(n(seg.distance)), "durationS": \(n(duration)), "paceSPerKm": \(n((duration / seg.distance * 1000).rounded())), "avgHeartrate": \(n((a.avgHR ?? 150) + 9)), "rankByTime": \(rank), "rankedByTimeOf": \(seg.efforts), "effortCount": \(seg.efforts)}
+            {"segmentId": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "distanceM": \(n(seg.distance)), "durationS": \(n(go.seconds)), "paceSPerKm": \(n((go.seconds / seg.distance * 1000).rounded())), "avgHeartrate": \(n(go.bpm)), "rankByTime": \(rank), "rankedByTimeOf": \(by.count), "effortCount": \(all.count)}
             """
         }
 
@@ -768,12 +799,15 @@ enum SRDemoFixtures {
         if let label = a.highlightLabel, let detail = a.highlightDetail {
             highlights.append("{\"label\": \(s(label)), \"detail\": \(s(detail))}")
         }
-        if splits.count >= 4 {
-            highlights.append("{\"label\": \"Fastest km\", \"detail\": \"Kilometre 4, a touch under target\"}")
+        // The site has something for every one that was recorded.
+        if highlights.isEmpty, !a.captured {
+            let far = String(format: "%.1f", distance / 1000), took = ReadWords.figure(a.durationS, .duration)
+            let words = "\(far) km of \(a.type) in \(took)"
+            highlights.append("{\"label\": \"On the board\", \"detail\": \(s(words))}")
         }
 
         let physio = a.avgHR == nil ? "null" : """
-        {"trimp": 96.4, "efficiencyFactor": 1.37, "decouplingPct": 4.2, "hrr60": 31,
+        {"trimp": \(n(((time / 60) * 2.34 * pow(max(0, (a.avgHR ?? 60) - 60) / 88.6, 1.5) * 10).rounded() / 10)), "efficiencyFactor": \(n(time > 0 ? (distance / (time / 60) / (a.avgHR ?? 150) * 100).rounded() / 100 : nil)), "decouplingPct": 4.2, "hrr60": 31,
          "zones": [{"zone": 1, "seconds": \(n((time * 0.12).rounded()))}, {"zone": 2, "seconds": \(n((time * 0.34).rounded()))}, {"zone": 3, "seconds": \(n((time * 0.33).rounded()))}, {"zone": 4, "seconds": \(n((time * 0.17).rounded()))}, {"zone": 5, "seconds": \(n((time * 0.04).rounded()))}]}
         """
 
@@ -808,44 +842,42 @@ enum SRDemoFixtures {
         let gain: Double
         let gradient: Double
         let terrain: String
-        let efforts: Int
-        let best: Double
-        let direction: String
-        let deltaPct: Double?
-        let daysSincePb: Int?
-        let spark: [Double]
         /// Which stretch of the loop it covers.
         let from: Int
         let to: Int
     }
 
+    /// The ground each of them covers. How the goes at it went is
+    /// `ReadDemo.goes`, which the pages about it draw from too.
     static let demoSegments: [DemoSegment] = [
         DemoSegment(id: 41, name: "heron.slate.ridge", descriptor: "0.9 km at 4.1%", type: "run", distance: 910,
-                    gain: 37.4, gradient: 4.1, terrain: "climb", efforts: 7, best: 246, direction: "improving",
-                    deltaPct: -3.2, daysSincePb: 41, spark: [270, 266, 259, 262, 255, 252, 249], from: 4, to: 14),
+                    gain: 37.4, gradient: 4.1, terrain: "climb", from: 4, to: 14),
         DemoSegment(id: 57, name: "wren.amber.causeway", descriptor: "0.4 km, flat", type: "run", distance: 402,
-                    gain: 0.5, gradient: 0.1, terrain: "flat", efforts: 12, best: 81, direction: "holding",
-                    deltaPct: 0.4, daysSincePb: 2, spark: [86, 84, 85, 83, 84, 82, 81], from: 20, to: 25),
+                    gain: 0.5, gradient: 0.1, terrain: "flat", from: 20, to: 25),
         DemoSegment(id: 63, name: "otter.linen.bend", descriptor: "1.2 km, rolling", type: "run", distance: 1210,
-                    gain: 14, gradient: 0.6, terrain: "rolling", efforts: 9, best: 318, direction: "slipping",
-                    deltaPct: 2.8, daysSincePb: 96, spark: [318, 322, 325, 329, 331, 334], from: 30, to: 44),
+                    gain: 14, gradient: 0.6, terrain: "rolling", from: 30, to: 44),
         DemoSegment(id: 72, name: "kestrel.moss.rise", descriptor: "0.6 km at 6.3%", type: "run", distance: 610,
-                    gain: 38.4, gradient: 6.3, terrain: "climb", efforts: 15, best: 172, direction: "improving",
-                    deltaPct: -1.9, daysSincePb: 10, spark: [190, 186, 181, 183, 178, 175, 172, 178], from: 48, to: 55),
+                    gain: 38.4, gradient: 6.3, terrain: "climb", from: 48, to: 55),
         DemoSegment(id: 88, name: "finch.cobalt.straight", descriptor: "0.8 km at -3.0%", type: "run", distance: 800,
-                    gain: 2, gradient: -3.0, terrain: "descent", efforts: 4, best: 199, direction: "unknown",
-                    deltaPct: nil, daysSincePb: nil, spark: [], from: 58, to: 66),
+                    gain: 2, gradient: -3.0, terrain: "descent", from: 58, to: 66),
     ]
 
+    /// When a go was made: some way into its outing.
+    static func start(_ go: ReadDemo.Goes.Go, _ clock: DemoClock) -> Date {
+        let outing = allActivities.first { $0.id == go.outing }
+        return (outing?.start(clock) ?? clock.date(daysAgo: go.daysAgo, hour: go.hour)).addingTimeInterval(18 * 60)
+    }
+
     static func segmentFields(_ seg: DemoSegment, _ clock: DemoClock) -> String {
-        let form = seg.spark.isEmpty ? "null" : """
-        {"direction": \(s(seg.direction)), "deltaPct": \(n(seg.deltaPct)), "daysSincePb": \(seg.daysSincePb.map { String($0) } ?? "null"), "spark": \(list(seg.spark.map { n($0) }))}
-        """
+        let of = ReadDemo.goes(seg.id), best = of?.goes.map(\.seconds).min()
+        let form = of.map { """
+        {"direction": \(s($0.direction)), "deltaPct": \(n($0.deltaPct)), "daysSincePb": \($0.daysSincePb.map(String.init) ?? "null"), "spark": \(list($0.spark.map { n($0) }))}
+        """ } ?? "null"
         return """
         "id": \(seg.id), "name": \(s(seg.name)), "descriptor": \(s(seg.descriptor)), "activityType": \(s(seg.type)),
         "distanceM": \(n(seg.distance)), "elevationGainM": \(n(seg.gain)), "gradientPct": \(n(seg.gradient)), "terrain": \(s(seg.terrain)),
-        "effortCount": \(seg.efforts), "lastEffortAt": \(s(clock.iso(minutesAgo: 60 * 5 - 18))),
-        "bestDurationS": \(n(seg.best)), "bestPaceSPerKm": \(n((seg.best / seg.distance * 1000).rounded())),
+        "effortCount": \(of?.goes.count ?? 0), "lastEffortAt": \(s(of?.goes.first.map { clock.iso(start($0, clock)) })),
+        "bestDurationS": \(n(best)), "bestPaceSPerKm": \(n(best.map { ($0 / seg.distance * 1000).rounded() })),
         "form": \(form)
         """
     }
@@ -858,15 +890,11 @@ enum SRDemoFixtures {
         guard let seg = demoSegments.first(where: { $0.id == id }) else { return nil }
         let points = loop()
         let route = Array(points[max(0, seg.from)...min(points.count - 1, seg.to)])
-        let runs = demoActivities.filter { $0.type == "run" }
-        var efforts: [String] = []
-        for i in 0..<min(seg.efforts, 6) {
-            let run = runs[i % runs.count]
-            let isBest = i == 2
-            let duration = isBest ? seg.best : (seg.best * (1.015 + 0.02 * Double(i))).rounded()
-            efforts.append("""
-            {"id": \(900 - i), "activityId": \(s(run.id)), "activityName": \(s(run.name)), "activityType": "run", "startedAt": \(s(clock.iso(minutesAgo: run.minutesAgo + Double(i) * 60 * 24 * 9 - 18))), "durationS": \(n(duration)), "paceSPerKm": \(n((duration / seg.distance * 1000).rounded())), "avgHeartrate": \(n(Double(158 + i))), "efficiencyFactor": \(i == 3 ? "null" : "1.4"), "isBest": \(b(isBest))}
-            """)
+        let goes = ReadDemo.goes(id)?.goes ?? [], best = goes.map(\.seconds).min()
+        let efforts = goes.enumerated().map { index, go in
+            """
+            {"id": \(id * 1000 - index), "activityId": \(s(go.outing)), "activityName": \(s(go.name)), "activityType": "run", "startedAt": \(s(clock.iso(start(go, clock)))), "durationS": \(n(go.seconds)), "paceSPerKm": \(n((go.seconds / seg.distance * 1000).rounded())), "avgHeartrate": \(n(go.bpm)), "efficiencyFactor": null, "isBest": \(b(go.seconds == best))}
+            """
         }
         return """
         {
@@ -876,7 +904,7 @@ enum SRDemoFixtures {
             "elevationLossM": 1.2,
             "conditions": {"meanC": 11.4, "quickestC": 9.0, "slowestC": 17.5}
           },
-          "efforts": \(list(efforts))
+          "efforts": \(list(Array(efforts)))
         }
         """
     }
@@ -1436,1652 +1464,97 @@ extension SRDemoFixtures {
 // MARK: - /health's digest
 
 extension SRDemoFixtures {
-    /// A REAL digest: SR-Health's `toHubDigest` run over /health's own mock
-    /// series (`tests/routes/health-hub.test.ts` writes it with
-    /// `HUB_SAMPLE_OUT`), not a hand-written guess at the shape. Regenerate it
-    /// there when the contract moves, rather than editing it here.
-    static let healthHub: String = #"""
+    /// SR-Health's own `toHubDigest` over /health's sample days
+    /// (`tests/routes/health-hub.test.ts` writes it with `HUB_SAMPLE_OUT`),
+    /// with its figures then brought into line with the demo's year, so Home,
+    /// Health and the pages behind it tell one story. Its dates count from
+    /// today, as `ReadDemo.filled` writes them.
+    static func healthHub(_ now: Date) -> String { ReadDemo.filled(healthHubText, today: ReadDemo.day(now)) }
+
+    static let healthHubText: String = #"""
 {
-  "generatedAt": "2026-09-24T07:30:00.000Z",
+  "generatedAt": "{{now:0}}",
   "syncedAgoSeconds": 1260,
   "isMock": true,
-  "lede": "Today: recovery at 28% (-32 on the seven-day average), a resting heart rate 4 bpm over baseline and 5.6 hours of sleep. The composite reads recovery priority.",
+  "lede": "Today: recovery at 68% (+6 on the seven-day average), a resting heart rate 1 bpm under baseline and 7.4 hours of sleep. The composite reads primed.",
   "readiness": {
-    "score": 46,
-    "label": "Recovery Priority",
-    "recommendation": "Light movement only",
+    "score": 72,
+    "label": "Primed",
+    "recommendation": "Sleep and HRV are both back above baseline. A quality session is on the cards today.",
     "factors": [
-      {
-        "key": "recovery",
-        "label": "Recovery",
-        "score": 28,
-        "weight": 0.4
-      },
-      {
-        "key": "hrvTrend",
-        "label": "HRV trend",
-        "score": 38,
-        "weight": 0.2
-      },
-      {
-        "key": "sleepQuality",
-        "label": "Sleep quality",
-        "score": 52,
-        "weight": 0.2
-      },
-      {
-        "key": "loadBalance",
-        "label": "Load balance",
-        "score": 85,
-        "weight": 0.2
-      }
+      {"key": "recovery", "label": "Recovery", "score": 68, "weight": 0.4},
+      {"key": "hrvTrend", "label": "HRV trend", "score": 66, "weight": 0.2},
+      {"key": "sleepQuality", "label": "Sleep quality", "score": 81, "weight": 0.2},
+      {"key": "loadBalance", "label": "Load balance", "score": 77, "weight": 0.2}
     ]
   },
-  "planner": {
-    "headline": "Readiness 46 clears the walk-substitution gate (<40) but not the steady-climb gate (<55), so the climbing stays steady.",
-    "detail": "ACWR 0.57 sits in the undertraining band, so the target gains 10% on the recent median."
-  },
-  "tiles": [
-    {
-      "key": "recovery",
-      "label": "Recovery",
-      "display": "28",
-      "unit": "%",
-      "foot": "↓32 vs 7d · wk 60%",
-      "tone": "watch",
-      "series": [
-        63,
-        61,
-        68,
-        77,
-        56,
-        36,
-        48,
-        70,
-        28
-      ]
-    },
-    {
-      "key": "hrv",
-      "label": "HRV RMSSD",
-      "display": "31",
-      "unit": "ms",
-      "foot": "7d mean 50 · trough 31",
-      "tone": "watch",
-      "series": [
-        54,
-        53,
-        59,
-        59,
-        50,
-        38,
-        47,
-        53,
-        31
-      ]
-    },
-    {
-      "key": "rhr",
-      "label": "Resting HR",
-      "display": "64",
-      "unit": "bpm",
-      "foot": "+4 on 60 · peak 65",
-      "tone": "watch",
-      "series": [
-        58,
-        60,
-        59,
-        59,
-        61,
-        63,
-        60,
-        61,
-        64
-      ]
-    },
-    {
-      "key": "sleep",
-      "label": "Sleep",
-      "display": "5.6",
-      "unit": "h",
-      "foot": "30d mean 7.2",
-      "tone": "watch",
-      "series": [
-        7.23,
-        7.08,
-        7.04,
-        8.01,
-        6.52,
-        6.68,
-        6.26,
-        8.12,
-        5.6
-      ]
-    },
-    {
-      "key": "volume",
-      "label": "Week volume",
-      "display": "26.9",
-      "unit": "km",
-      "foot": "3 sessions · 4h39m · 7wk low",
-      "tone": "watch",
-      "series": [
-        39.68,
-        37.06,
-        30.74,
-        33.38,
-        33.65,
-        27.78,
-        26.87
-      ]
-    },
-    {
-      "key": "vo2max",
-      "label": "VO₂max",
-      "display": "45.1",
-      "unit": null,
-      "foot": "+0.31/mo · 71st pct",
-      "tone": "good",
-      "series": [
-        44.4,
-        44.1,
-        44.4,
-        44.6,
-        44.9,
-        45,
-        44.8,
-        44.7,
-        45.1
-      ]
-    }
-  ],
   "instruments": [
-    {
-      "key": "acwr",
-      "label": "ACWR · EWMA",
-      "window": "28d",
-      "display": "0.57",
-      "unit": null,
-      "tone": "watch",
-      "reading": "0.57 · undertraining",
-      "meaning": "Acute 7-day EWMA against chronic 28-day. Below 0.8 is undertraining, and the planner reads it as licence to add 10%. Two more weeks this thin and it drops into detraining."
-    },
-    {
-      "key": "monotony",
-      "label": "Monotony · strain",
-      "window": "7d",
-      "display": "0.7",
-      "unit": null,
-      "tone": "good",
-      "reading": "0.7 · low",
-      "meaning": "Mean ÷ SD of daily load, strain 196. Low, which on a thin week usually means one session and six rest days rather than deliberate variation."
-    },
-    {
-      "key": "polarised",
-      "label": "Intensity mix · 28d",
-      "window": "28d",
-      "display": "88",
-      "unit": "% easy",
-      "tone": "none",
-      "reading": "88% easy",
-      "meaning": "Verdict: Pyramid, not polarised — polarised needs 80% easy AND 10% hard. No junk middle, which is the real trap. One weekly hard effort would tip it. Hard share is 2%."
-    },
-    {
-      "key": "sri",
-      "label": "Sleep regularity · SRI",
-      "window": "30d",
-      "display": "94",
-      "unit": null,
-      "tone": "good",
-      "reading": "94 · regular",
-      "meaning": "Phillips 2017 index: the chance any two nights agree minute-for-minute. At or past the 85 target — bed and wake times are landing in the same window."
-    },
-    {
-      "key": "circadian",
-      "label": "Circadian drift",
-      "window": "21d",
-      "display": "+1.0",
-      "unit": "h",
-      "tone": "watch",
-      "reading": "+1.0 h · drift late",
-      "meaning": "Sleep midpoint has moved 1h01m later over the last week versus the fortnight before. Anything past 1 hour is flagged. Phase, not duration — and the two go wrong together."
-    },
-    {
-      "key": "autonomic",
-      "label": "Autonomic balance",
-      "window": "28d",
-      "display": "44",
-      "unit": null,
-      "tone": "none",
-      "reading": "44 · slightly suppressed",
-      "meaning": "HRV z minus RHR z, mapped to 0–100. Under the midpoint: HRV below its own baseline while resting heart rate sits above. Mild, consistent, and consistent with short sleep."
-    },
-    {
-      "key": "balance",
-      "label": "Sleep balance",
-      "window": "7 nights",
-      "display": "−43",
-      "unit": "min/night",
-      "tone": "watch",
-      "reading": "−43 min/night · short",
-      "meaning": "Average actual sleep 7h27m against 8h10m fresh need; 6 of 7 nights below it. Carried debt is excluded and WHOOP's nap adjustment is included, so each minute is counted once. Actual sleep is +25 min/night versus the preceding nights. WHOOP's latest separate debt adjustment is 20 minutes; it is not summed here."
-    },
-    {
-      "key": "efficiency",
-      "label": "Efficiency · beats/km",
-      "window": "48 outings",
-      "display": "1213",
-      "unit": null,
-      "tone": "none",
-      "reading": "1213 · vs 1194 baseline",
-      "meaning": "Heartbeats spent per kilometre — the cleanest read on whether fitness is moving. Up 2% on baseline, on 48 outings. Needs volume before it means anything; watch, don't act."
-    }
-  ],
-  "forecasts": [
-    {
-      "key": "sleep",
-      "label": "Sleep · 30d mean",
-      "unit": "h",
-      "horizonDays": 90,
-      "now": 7.179,
-      "projected": 7.281,
-      "low": 4.967,
-      "high": 9.595,
-      "reading": "Rising at +0.03 a month.",
-      "history": [
-        {
-          "date": "2026-08-27",
-          "value": 7.51
-        },
-        {
-          "date": "2026-08-28",
-          "value": 7.21
-        },
-        {
-          "date": "2026-08-29",
-          "value": 7.18
-        },
-        {
-          "date": "2026-08-30",
-          "value": 7.2
-        },
-        {
-          "date": "2026-08-31",
-          "value": 7.17
-        },
-        {
-          "date": "2026-09-01",
-          "value": 7.14
-        },
-        {
-          "date": "2026-09-02",
-          "value": 6.89
-        },
-        {
-          "date": "2026-09-03",
-          "value": 6.89
-        },
-        {
-          "date": "2026-09-04",
-          "value": 7.1
-        },
-        {
-          "date": "2026-09-05",
-          "value": 7.23
-        },
-        {
-          "date": "2026-09-06",
-          "value": 7.22
-        },
-        {
-          "date": "2026-09-07",
-          "value": 7.31
-        },
-        {
-          "date": "2026-09-08",
-          "value": 7.36
-        },
-        {
-          "date": "2026-09-09",
-          "value": 7.4
-        },
-        {
-          "date": "2026-09-10",
-          "value": 7.3
-        },
-        {
-          "date": "2026-09-11",
-          "value": 7.12
-        },
-        {
-          "date": "2026-09-12",
-          "value": 6.93
-        },
-        {
-          "date": "2026-09-13",
-          "value": 6.89
-        },
-        {
-          "date": "2026-09-14",
-          "value": 6.92
-        },
-        {
-          "date": "2026-09-15",
-          "value": 6.85
-        },
-        {
-          "date": "2026-09-16",
-          "value": 6.81
-        },
-        {
-          "date": "2026-09-17",
-          "value": 6.89
-        },
-        {
-          "date": "2026-09-18",
-          "value": 6.98
-        },
-        {
-          "date": "2026-09-19",
-          "value": 7.19
-        },
-        {
-          "date": "2026-09-20",
-          "value": 7.45
-        },
-        {
-          "date": "2026-09-21",
-          "value": 7.45
-        },
-        {
-          "date": "2026-09-22",
-          "value": 7.54
-        },
-        {
-          "date": "2026-09-23",
-          "value": 7.45
-        }
-      ],
-      "cone": [
-        {
-          "date": "2026-09-23",
-          "value": 7.179,
-          "low": 7.179,
-          "high": 7.179
-        },
-        {
-          "date": "2026-09-30",
-          "value": 7.187,
-          "low": 6.542,
-          "high": 7.832
-        },
-        {
-          "date": "2026-10-07",
-          "value": 7.195,
-          "low": 6.282,
-          "high": 8.108
-        },
-        {
-          "date": "2026-10-14",
-          "value": 7.203,
-          "low": 6.085,
-          "high": 8.321
-        },
-        {
-          "date": "2026-10-21",
-          "value": 7.211,
-          "low": 5.92,
-          "high": 8.502
-        },
-        {
-          "date": "2026-10-28",
-          "value": 7.219,
-          "low": 5.776,
-          "high": 8.662
-        },
-        {
-          "date": "2026-11-04",
-          "value": 7.226,
-          "low": 5.645,
-          "high": 8.807
-        },
-        {
-          "date": "2026-11-11",
-          "value": 7.234,
-          "low": 5.527,
-          "high": 8.941
-        },
-        {
-          "date": "2026-11-18",
-          "value": 7.242,
-          "low": 5.417,
-          "high": 9.067
-        },
-        {
-          "date": "2026-11-25",
-          "value": 7.25,
-          "low": 5.314,
-          "high": 9.186
-        },
-        {
-          "date": "2026-12-02",
-          "value": 7.258,
-          "low": 5.217,
-          "high": 9.299
-        },
-        {
-          "date": "2026-12-09",
-          "value": 7.266,
-          "low": 5.126,
-          "high": 9.406
-        },
-        {
-          "date": "2026-12-16",
-          "value": 7.274,
-          "low": 5.039,
-          "high": 9.509
-        },
-        {
-          "date": "2026-12-22",
-          "value": 7.281,
-          "low": 4.967,
-          "high": 9.595
-        }
-      ]
-    },
-    {
-      "key": "hrv",
-      "label": "HRV · 7d mean",
-      "unit": "ms",
-      "horizonDays": 90,
-      "now": 45.939,
-      "projected": 23.365,
-      "low": 0,
-      "high": 54.076,
-      "reading": "Declining at −7.53 a month.",
-      "history": [
-        {
-          "date": "2026-08-28",
-          "value": 52.86
-        },
-        {
-          "date": "2026-08-29",
-          "value": 53.14
-        },
-        {
-          "date": "2026-08-30",
-          "value": 52.14
-        },
-        {
-          "date": "2026-08-31",
-          "value": 52.14
-        },
-        {
-          "date": "2026-09-01",
-          "value": 53.14
-        },
-        {
-          "date": "2026-09-02",
-          "value": 53.86
-        },
-        {
-          "date": "2026-09-03",
-          "value": 52
-        },
-        {
-          "date": "2026-09-04",
-          "value": 52.71
-        },
-        {
-          "date": "2026-09-05",
-          "value": 50.71
-        },
-        {
-          "date": "2026-09-06",
-          "value": 51.57
-        },
-        {
-          "date": "2026-09-07",
-          "value": 51
-        },
-        {
-          "date": "2026-09-08",
-          "value": 50.71
-        },
-        {
-          "date": "2026-09-09",
-          "value": 49.57
-        },
-        {
-          "date": "2026-09-10",
-          "value": 50.71
-        },
-        {
-          "date": "2026-09-11",
-          "value": 48
-        },
-        {
-          "date": "2026-09-12",
-          "value": 48.29
-        },
-        {
-          "date": "2026-09-13",
-          "value": 45.29
-        },
-        {
-          "date": "2026-09-14",
-          "value": 44.14
-        },
-        {
-          "date": "2026-09-15",
-          "value": 44.86
-        },
-        {
-          "date": "2026-09-16",
-          "value": 42.14
-        },
-        {
-          "date": "2026-09-17",
-          "value": 41.71
-        },
-        {
-          "date": "2026-09-18",
-          "value": 43.14
-        },
-        {
-          "date": "2026-09-19",
-          "value": 46.14
-        },
-        {
-          "date": "2026-09-20",
-          "value": 48.29
-        },
-        {
-          "date": "2026-09-21",
-          "value": 50.14
-        },
-        {
-          "date": "2026-09-22",
-          "value": 50.71
-        },
-        {
-          "date": "2026-09-23",
-          "value": 52.14
-        },
-        {
-          "date": "2026-09-24",
-          "value": 49.86
-        }
-      ],
-      "cone": [
-        {
-          "date": "2026-09-24",
-          "value": 45.939,
-          "low": 45.939,
-          "high": 45.939
-        },
-        {
-          "date": "2026-10-01",
-          "value": 44.183,
-          "low": 35.618,
-          "high": 52.748
-        },
-        {
-          "date": "2026-10-08",
-          "value": 42.428,
-          "low": 30.315,
-          "high": 54.541
-        },
-        {
-          "date": "2026-10-15",
-          "value": 40.672,
-          "low": 25.837,
-          "high": 55.507
-        },
-        {
-          "date": "2026-10-22",
-          "value": 38.916,
-          "low": 21.786,
-          "high": 56.046
-        },
-        {
-          "date": "2026-10-29",
-          "value": 37.16,
-          "low": 18.008,
-          "high": 56.312
-        },
-        {
-          "date": "2026-11-05",
-          "value": 35.405,
-          "low": 14.425,
-          "high": 56.385
-        },
-        {
-          "date": "2026-11-12",
-          "value": 33.649,
-          "low": 10.989,
-          "high": 56.309
-        },
-        {
-          "date": "2026-11-19",
-          "value": 31.893,
-          "low": 7.668,
-          "high": 56.118
-        },
-        {
-          "date": "2026-11-26",
-          "value": 30.137,
-          "low": 4.442,
-          "high": 55.832
-        },
-        {
-          "date": "2026-12-03",
-          "value": 28.382,
-          "low": 1.298,
-          "high": 55.466
-        },
-        {
-          "date": "2026-12-10",
-          "value": 26.626,
-          "low": 0,
-          "high": 55.032
-        },
-        {
-          "date": "2026-12-17",
-          "value": 24.87,
-          "low": 0,
-          "high": 54.54
-        },
-        {
-          "date": "2026-12-23",
-          "value": 23.365,
-          "low": 0,
-          "high": 54.076
-        }
-      ]
-    },
-    {
-      "key": "vo2max",
-      "label": "VO₂max",
-      "unit": null,
-      "horizonDays": 90,
-      "now": 44.896,
-      "projected": 44.931,
-      "low": 44.51,
-      "high": 45.352,
-      "reading": "Rising at +0.01 a month.",
-      "history": [
-        {
-          "date": "2026-08-26",
-          "value": 44.97
-        },
-        {
-          "date": "2026-08-29",
-          "value": 44.97
-        },
-        {
-          "date": "2026-09-01",
-          "value": 44.9
-        },
-        {
-          "date": "2026-09-04",
-          "value": 44.8
-        },
-        {
-          "date": "2026-09-07",
-          "value": 44.8
-        },
-        {
-          "date": "2026-09-10",
-          "value": 44.77
-        },
-        {
-          "date": "2026-09-13",
-          "value": 44.9
-        },
-        {
-          "date": "2026-09-16",
-          "value": 44.83
-        },
-        {
-          "date": "2026-09-19",
-          "value": 44.97
-        },
-        {
-          "date": "2026-09-22",
-          "value": 45
-        }
-      ],
-      "cone": [
-        {
-          "date": "2026-09-22",
-          "value": 44.896,
-          "low": 44.896,
-          "high": 44.896
-        },
-        {
-          "date": "2026-09-29",
-          "value": 44.899,
-          "low": 44.782,
-          "high": 45.016
-        },
-        {
-          "date": "2026-10-06",
-          "value": 44.902,
-          "low": 44.736,
-          "high": 45.068
-        },
-        {
-          "date": "2026-10-13",
-          "value": 44.904,
-          "low": 44.701,
-          "high": 45.107
-        },
-        {
-          "date": "2026-10-20",
-          "value": 44.907,
-          "low": 44.672,
-          "high": 45.142
-        },
-        {
-          "date": "2026-10-27",
-          "value": 44.91,
-          "low": 44.648,
-          "high": 45.172
-        },
-        {
-          "date": "2026-11-03",
-          "value": 44.912,
-          "low": 44.625,
-          "high": 45.199
-        },
-        {
-          "date": "2026-11-10",
-          "value": 44.915,
-          "low": 44.605,
-          "high": 45.225
-        },
-        {
-          "date": "2026-11-17",
-          "value": 44.918,
-          "low": 44.586,
-          "high": 45.25
-        },
-        {
-          "date": "2026-11-24",
-          "value": 44.92,
-          "low": 44.568,
-          "high": 45.272
-        },
-        {
-          "date": "2026-12-01",
-          "value": 44.923,
-          "low": 44.552,
-          "high": 45.294
-        },
-        {
-          "date": "2026-12-08",
-          "value": 44.926,
-          "low": 44.537,
-          "high": 45.315
-        },
-        {
-          "date": "2026-12-15",
-          "value": 44.928,
-          "low": 44.522,
-          "high": 45.334
-        },
-        {
-          "date": "2026-12-21",
-          "value": 44.931,
-          "low": 44.51,
-          "high": 45.352
-        }
-      ]
-    },
-    {
-      "key": "acwr",
-      "label": "ACWR",
-      "unit": null,
-      "horizonDays": 90,
-      "now": 0.646,
-      "projected": 0.748,
-      "low": 0.555,
-      "high": 0.941,
-      "reading": "Rising at +0.03 a month.",
-      "history": [
-        {
-          "date": "2026-08-28",
-          "value": 0.59
-        },
-        {
-          "date": "2026-08-29",
-          "value": 0.6
-        },
-        {
-          "date": "2026-08-30",
-          "value": 0.6
-        },
-        {
-          "date": "2026-08-31",
-          "value": 0.61
-        },
-        {
-          "date": "2026-09-01",
-          "value": 0.62
-        },
-        {
-          "date": "2026-09-02",
-          "value": 0.62
-        },
-        {
-          "date": "2026-09-03",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-04",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-05",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-06",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-07",
-          "value": 0.65
-        },
-        {
-          "date": "2026-09-08",
-          "value": 0.65
-        },
-        {
-          "date": "2026-09-09",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-10",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-11",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-12",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-13",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-14",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-15",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-16",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-17",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-18",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-19",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-20",
-          "value": 0.63
-        },
-        {
-          "date": "2026-09-21",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-22",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-23",
-          "value": 0.64
-        },
-        {
-          "date": "2026-09-24",
-          "value": 0.65
-        }
-      ],
-      "cone": [
-        {
-          "date": "2026-09-24",
-          "value": 0.646,
-          "low": 0.646,
-          "high": 0.646
-        },
-        {
-          "date": "2026-10-01",
-          "value": 0.654,
-          "low": 0.6,
-          "high": 0.708
-        },
-        {
-          "date": "2026-10-08",
-          "value": 0.662,
-          "low": 0.586,
-          "high": 0.738
-        },
-        {
-          "date": "2026-10-15",
-          "value": 0.67,
-          "low": 0.577,
-          "high": 0.763
-        },
-        {
-          "date": "2026-10-22",
-          "value": 0.678,
-          "low": 0.571,
-          "high": 0.785
-        },
-        {
-          "date": "2026-10-29",
-          "value": 0.686,
-          "low": 0.566,
-          "high": 0.806
-        },
-        {
-          "date": "2026-11-05",
-          "value": 0.694,
-          "low": 0.562,
-          "high": 0.826
-        },
-        {
-          "date": "2026-11-12",
-          "value": 0.702,
-          "low": 0.56,
-          "high": 0.844
-        },
-        {
-          "date": "2026-11-19",
-          "value": 0.709,
-          "low": 0.557,
-          "high": 0.861
-        },
-        {
-          "date": "2026-11-26",
-          "value": 0.717,
-          "low": 0.556,
-          "high": 0.878
-        },
-        {
-          "date": "2026-12-03",
-          "value": 0.725,
-          "low": 0.555,
-          "high": 0.895
-        },
-        {
-          "date": "2026-12-10",
-          "value": 0.733,
-          "low": 0.555,
-          "high": 0.911
-        },
-        {
-          "date": "2026-12-17",
-          "value": 0.741,
-          "low": 0.555,
-          "high": 0.927
-        },
-        {
-          "date": "2026-12-23",
-          "value": 0.748,
-          "low": 0.555,
-          "high": 0.941
-        }
-      ]
-    }
+    {"key": "acwr", "label": "ACWR · EWMA", "window": "28d", "display": "1.04", "unit": null, "tone": "good", "reading": "1.04 · optimal", "meaning": "Acute 7-day EWMA against chronic 28-day. Inside 0.8–1.3, which is where fitness builds without breaking. Nothing to do but keep it there."},
+    {"key": "monotony", "label": "Monotony · strain", "window": "7d", "display": "1.6", "unit": null, "tone": "good", "reading": "1.6 · moderate", "meaning": "Mean ÷ SD of daily load, strain 512. The healthy middle — the week has genuine hard/easy shape rather than seven identical days. Nothing to fix; worth protecting when volume goes up."},
+    {"key": "polarised", "label": "Intensity mix · 28d", "window": "28d", "display": "88", "unit": "% easy", "tone": "none", "reading": "88% easy", "meaning": "Verdict: Pyramid, not polarised — polarised needs 80% easy AND 10% hard. No junk middle, which is the real trap. One weekly hard effort would tip it. Hard share is 2%."},
+    {"key": "sri", "label": "Sleep regularity · SRI", "window": "30d", "display": "94", "unit": null, "tone": "good", "reading": "94 · regular", "meaning": "Phillips 2017 index: the chance any two nights agree minute-for-minute. At or past the 85 target — bed and wake times are landing in the same window."},
+    {"key": "circadian", "label": "Circadian drift", "window": "21d", "display": "+1.0", "unit": "h", "tone": "watch", "reading": "+1.0 h · drift late", "meaning": "Sleep midpoint has moved 1h01m later over the last week versus the fortnight before. Anything past 1 hour is flagged. Phase, not duration — and the two go wrong together."},
+    {"key": "autonomic", "label": "Autonomic balance", "window": "28d", "display": "58", "unit": null, "tone": "none", "reading": "58 · balanced", "meaning": "HRV z minus RHR z, mapped to 0–100. Over the midpoint: HRV sits above its own baseline while resting heart rate sits below."},
+    {"key": "balance", "label": "Sleep balance", "window": "7 nights", "display": "−36", "unit": "min/night", "tone": "watch", "reading": "−36 min/night · short", "meaning": "Average actual sleep 7h14m against 7h50m fresh need; 6 of 7 nights below it. Carried debt is excluded and WHOOP's nap adjustment is included, so each minute is counted once. Actual sleep is +2 min/night versus the preceding nights."},
+    {"key": "efficiency", "label": "Efficiency · beats/km", "window": "41 outings", "display": "1181", "unit": null, "tone": "none", "reading": "1181 · vs 1194 baseline", "meaning": "Heartbeats spent per kilometre — the cleanest read on whether fitness is moving. Down 1% on baseline, on 41 outings."}
   ],
   "moves": [
-    {
-      "rank": 1,
-      "title": "FIXED LIGHTS-OUT WINDOW",
-      "buys": "Pulls the sleep midpoint back inside the 1-hour flag. Brings the seven-night sleep balance back toward even.",
-      "costs": "Evening time, every night.",
-      "leverage": "4/5 · 2 INSTRUMENTS"
-    },
-    {
-      "rank": 2,
-      "title": "ONE LONG EASY DAY A WEEK",
-      "buys": "ACWR 0.57→0.85, into the band where fitness builds. Weekly volume 26.9→33.7 km, back on the twelve-week median. Keeps the easy share above 80%.",
-      "costs": "Two to three hours of calendar a week. Adding volume while the seven-night sleep balance is short can widen the nightly gap.",
-      "leverage": "4/5 · 2 INSTRUMENTS"
-    },
-    {
-      "rank": 3,
-      "title": "TIP THE MIX TO POLARISED",
-      "buys": "The strongest single stimulus for VO₂max there is. Doubles as segment PB attempts, so it is measurable.",
-      "costs": "The highest injury and HRV cost on this list. Should not start before the moves above it have run four weeks.",
-      "leverage": "3/5 · GATED ON 01+02"
-    },
-    {
-      "rank": 4,
-      "title": "BOOK ONE BIG DAY",
-      "buys": "Turns the long easy day from discipline into preparation. Fixes the horizon every other number is measured against.",
-      "costs": "A deadline can override the readiness gates. Commit to the date, not to going regardless of what the panel says.",
-      "leverage": "3/5 · BEHAVIOURAL"
-    },
-    {
-      "rank": 5,
-      "title": "DO NOTHING NEW · HOLD AND WATCH",
-      "buys": "Zero cost. Keeps the tripwires as the whole system until something actually trips.",
-      "costs": "Zero cost, and a slope: doing nothing is still a decision. ACWR is already at 0.57 and heading for the detraining edge.",
-      "leverage": "1/5 · BASELINE"
-    }
+    {"rank": 1, "title": "FIXED LIGHTS-OUT WINDOW", "buys": "Pulls the sleep midpoint back inside the 1-hour flag. Brings the seven-night sleep balance back toward even.", "costs": "Evening time, every night.", "leverage": "4/5 · 2 INSTRUMENTS"},
+    {"rank": 2, "title": "ONE LONG EASY DAY A WEEK", "buys": "Builds the base everything else stands on. Keeps the easy share above 80%.", "costs": "Two to three hours of calendar a week. Adding volume while the seven-night sleep balance is short can widen the nightly gap.", "leverage": "4/5 · 2 INSTRUMENTS"},
+    {"rank": 3, "title": "TIP THE MIX TO POLARISED", "buys": "The strongest single stimulus for VO₂max there is. Doubles as segment PB attempts, so it is measurable.", "costs": "The highest injury and HRV cost on this list. Should not start before the moves above it have run four weeks.", "leverage": "3/5 · GATED ON 01+02"},
+    {"rank": 4, "title": "BOOK ONE BIG DAY", "buys": "Turns the long easy day from discipline into preparation. Fixes the horizon every other number is measured against.", "costs": "A deadline can override the readiness gates. Commit to the date, not to going regardless of what the panel says.", "leverage": "3/5 · BEHAVIOURAL"},
+    {"rank": 5, "title": "DO NOTHING NEW · HOLD AND WATCH", "buys": "Zero cost. Keeps the tripwires as the whole system until something actually trips.", "costs": "Zero cost, and a slope: doing nothing is still a decision.", "leverage": "1/5 · BASELINE"}
   ],
   "tripwires": [
-    {
-      "key": "sleep-balance",
-      "state": "tripped",
-      "signal": "Sleep balance",
-      "window": "7-night average",
-      "trigger": "< −30 min/night",
-      "now": "−43 min/night",
-      "meaning": "6 of 7 nights below fresh need: 7h27m actual against 8h10m needed. Protect the next few nights; there is no historical bill to repay."
-    },
-    {
-      "key": "weekly-volume",
-      "state": "clear",
-      "signal": "Weekly volume",
-      "window": "vs 12wk median",
-      "trigger": "< 50%",
-      "now": "26.9 km · 80%",
-      "meaning": "Week to 14 Sep at 80% of the 33.7 km median. Nothing to do."
-    },
-    {
-      "key": "acwr",
-      "state": "close",
-      "signal": "ACWR",
-      "window": "EWMA 7:28",
-      "trigger": "< 0.50",
-      "now": "0.57",
-      "meaning": "Below the 0.80 undertraining edge and heading for 0.50. The alert worth having is the forecast, not the value."
-    },
-    {
-      "key": "hrv-crossing",
-      "state": "clear",
-      "signal": "HRV 7d mean",
-      "window": "vs 28d baseline",
-      "trigger": "below 2 days",
-      "now": "50 vs 49",
-      "meaning": "At or above its own baseline."
-    },
-    {
-      "key": "resting-hr",
-      "state": "clear",
-      "signal": "Resting HR",
-      "window": "vs 28d baseline",
-      "trigger": "+4 bpm, 3 days",
-      "now": "64 · +3 bpm",
-      "meaning": "The earliest illness and overreach signal you have, and it is quiet. 3 days, not one."
-    },
-    {
-      "key": "recovery-reds",
-      "state": "clear",
-      "signal": "Recovery reds",
-      "window": "consecutive",
-      "trigger": "3 in a row",
-      "now": "1 · 28% today",
-      "meaning": "Three reds is a pattern; one is a Tuesday. Nothing running."
-    },
-    {
-      "key": "strain-balance",
-      "state": "clear",
-      "signal": "Strain vs recovery",
-      "window": "7d balance",
-      "trigger": "> 8.0",
-      "now": "6.4",
-      "meaning": "Comfortable. Expect this to climb as volume lands — it is the number that says \"too fast\"."
-    },
-    {
-      "key": "vo2-slope",
-      "state": "clear",
-      "signal": "VO₂max slope",
-      "window": "90d regression",
-      "trigger": "< −0.20/mo",
-      "now": "0.31/mo",
-      "meaning": "Slope, never value — the percentile is pinned to a fixed age profile, so the rank is noise and the direction is not. 3.7 a year at this rate."
-    },
-    {
-      "key": "segment-pb",
-      "state": "tripped",
-      "signal": "Segment PB in range",
-      "window": "gap to all-time",
-      "trigger": "gap < 3% & improving",
-      "now": "2 gettable",
-      "meaning": "The only positive tripwire here — a record is genuinely gettable rather than a fantasy. Closest is Woodland descent, 0.7% off it."
-    },
-    {
-      "key": "illness-watch",
-      "state": "close",
-      "signal": "Illness watch",
-      "window": "last night vs own baselines",
-      "trigger": "temperature + one more sign",
-      "now": "2 signs",
-      "meaning": "resting HR +3 bpm, HRV 36% down. One sign on its own is usually the room, a drink or a late meal; watch tonight."
-    },
-    {
-      "key": "device-agreement",
-      "state": "close",
-      "signal": "Watch vs strap",
-      "window": "paired nights, own usual gap",
-      "trigger": "3 nights apart",
-      "now": "1 night apart",
-      "meaning": "SpO₂ 1 night outside the usual gap. One night is usually fit or a charge; three is a fault."
-    }
+    {"key": "sleep-balance", "state": "tripped", "signal": "Sleep balance", "window": "7-night average", "trigger": "< −30 min/night", "now": "−36 min/night", "meaning": "6 of 7 nights below fresh need: 7h14m actual against 7h50m needed. Protect the next few nights; there is no historical bill to repay."},
+    {"key": "weekly-volume", "state": "clear", "signal": "Weekly volume", "window": "vs 12wk median", "trigger": "< 50%", "now": "62.0 km · 104%", "meaning": "Last week at 104% of the 59.5 km median. Nothing to do."},
+    {"key": "acwr", "state": "clear", "signal": "ACWR", "window": "EWMA 7:28", "trigger": "< 0.50", "now": "1.04", "meaning": "Inside the band where fitness builds."},
+    {"key": "hrv-crossing", "state": "clear", "signal": "HRV 7d mean", "window": "vs 28d baseline", "trigger": "below 2 days", "now": "62 vs 59", "meaning": "At or above its own baseline."},
+    {"key": "resting-hr", "state": "clear", "signal": "Resting HR", "window": "vs 28d baseline", "trigger": "+4 bpm, 3 days", "now": "52 · −1 bpm", "meaning": "The earliest illness and overreach signal you have, and it is quiet. 3 days, not one."},
+    {"key": "recovery-reds", "state": "clear", "signal": "Recovery reds", "window": "consecutive", "trigger": "3 in a row", "now": "0 · 68% today", "meaning": "Three reds is a pattern; one is a Tuesday. Nothing running."},
+    {"key": "strain-balance", "state": "clear", "signal": "Strain vs recovery", "window": "7d balance", "trigger": "> 8.0", "now": "6.4", "meaning": "Comfortable. Expect this to climb as volume lands — it is the number that says \"too fast\"."},
+    {"key": "vo2-slope", "state": "clear", "signal": "VO₂max slope", "window": "90d regression", "trigger": "< −0.20/mo", "now": "0.04/mo", "meaning": "Slope, never value — the percentile is pinned to a fixed age profile, so the rank is noise and the direction is not. 0.5 a year at this rate."},
+    {"key": "segment-pb", "state": "tripped", "signal": "Segment PB in range", "window": "gap to all-time", "trigger": "gap < 3% & improving", "now": "1 gettable", "meaning": "The only positive tripwire here — a record is genuinely gettable rather than a fantasy. Closest is heron.slate.ridge, 2.4% off it."},
+    {"key": "illness-watch", "state": "clear", "signal": "Illness watch", "window": "last night vs own baselines", "trigger": "temperature + one more sign", "now": "0 signs", "meaning": "Every overnight reading is inside its own usual range."},
+    {"key": "device-agreement", "state": "close", "signal": "Watch vs strap", "window": "paired nights, own usual gap", "trigger": "3 nights apart", "now": "1 night apart", "meaning": "SpO₂ 1 night outside the usual gap. One night is usually fit or a charge; three is a fault."}
   ],
   "segments": {
     "improving": 2,
-    "holding": 0,
-    "slipping": 4,
-    "noRead": 2,
+    "holding": 1,
+    "slipping": 1,
+    "noRead": 1,
     "gettable": [
-      {
-        "name": "Woodland descent",
-        "gapPct": 0.7,
-        "detail": "pb 36d · 7 efforts"
-      },
-      {
-        "name": "Hill lane climb",
-        "gapPct": 0.7,
-        "detail": "pb 36d · 6 efforts"
-      }
-    ]
-  },
-  "plan": {
-    "sport": "Walk",
-    "headline": "Walk · 5.2 km",
-    "why": [
-      "Readiness 46 is under the steady-climb gate, so today stays easy.",
-      "Load has eased over three weeks; the distance is the recent median."
-    ],
-    "evidence": [
-      {
-        "label": "Readiness",
-        "display": "46 · recovery priority"
-      },
-      {
-        "label": "ACWR read",
-        "display": "0.57 · undertraining"
-      },
-      {
-        "label": "Week hours",
-        "display": "2.4 · vs 3.6 typical"
-      },
-      {
-        "label": "Days since hard",
-        "display": "6 · threshold or above"
-      }
+      {"id": 41, "name": "heron.slate.ridge", "gapPct": 2.4, "detail": "pb 40d · 38 efforts"}
     ]
   },
   "experiments": [
-    {
-      "status": "live",
-      "title": "THE FIXED WINDOW",
-      "change": "Lights out inside one fixed 30-minute window, five nights in seven.",
-      "hold": "Training volume, wake time, caffeine. Nothing else moves for 21 days.",
-      "measure": "circadian drift +1.0h → under 1h, seven-night sleep balance −43 min/night → within 30 and HRV 7d mean.",
-      "stop": "Judge on 24 Sep 2026. If nothing has moved, the window is not the constraint — look at wake time.",
-      "counter": "DAY 21 OF 21"
-    },
-    {
-      "status": "queued",
-      "title": "THE DULL LONG DAY",
-      "change": "One 12–15 km outing a week at hike heart rate. Nothing added to the other days.",
-      "hold": "Session count and intensity distribution. The variable is duration, not effort.",
-      "measure": "ACWR 0.57 → 0.85, weekly volume 26.9 km → 33.7 km, beats-per-km against the 28-day baseline and monotony must stay under 2.",
-      "stop": "Abort if the strain-recovery balance passes 8.0 or three recovery reds land in a row. The sleep experiment wins ties.",
-      "counter": "WEEK 2 OF 6"
-    },
-    {
-      "status": "queued",
-      "title": "ONE HARD EFFORT",
-      "change": "One weekly Z4–5 effort on a gettable segment. Takes the hard share 2% → 10%.",
-      "hold": "The fixed sleep window and the long day, both proven by then.",
-      "measure": "The verdict flips from pyramid to polarised: hard share 2% → 10%. VO₂max slope. Segment gap closing.",
-      "stop": "Do not start before 25 Oct 2026, and not at all unless the seven-night sleep balance is within 30 minutes per night of fresh need.",
-      "counter": "GATED ON E1+E2"
-    }
+    {"status": "live", "title": "THE FIXED WINDOW", "change": "Lights out inside one fixed 30-minute window, five nights in seven.", "hold": "Training volume, wake time, caffeine. Nothing else moves for 21 days.", "measure": "circadian drift +1.0h → under 1h, seven-night sleep balance −36 min/night → within 30 and HRV 7d mean.", "stop": "Judge on {{dmy:9}}. If nothing has moved, the window is not the constraint — look at wake time.", "counter": "DAY 12 OF 21"},
+    {"status": "queued", "title": "THE DULL LONG DAY", "change": "One 12–15 km outing a week at hike heart rate. Nothing added to the other days.", "hold": "Session count and intensity distribution. The variable is duration, not effort.", "measure": "beats-per-km against the 28-day baseline and monotony must stay under 2.", "stop": "Abort if the strain-recovery balance passes 8.0 or three recovery reds land in a row. The sleep experiment wins ties.", "counter": "WEEK 1 OF 6"},
+    {"status": "queued", "title": "ONE HARD EFFORT", "change": "One weekly Z4–5 effort on a gettable segment. Takes the hard share 2% → 10%.", "hold": "The fixed sleep window and the long day, both proven by then.", "measure": "The verdict flips from pyramid to polarised: hard share 2% → 10%. VO₂max slope. Segment gap closing.", "stop": "Do not start before {{dmy:51}}, and not at all unless the seven-night sleep balance is within 30 minutes per night of fresh need.", "counter": "GATED ON E1+E2"}
   ],
-  "verdict": {
-    "headline": [
-      "CAPABLE.",
-      "UNDER-SLEPT."
-    ],
-    "body": [
-      "The engine is in good order. Resting heart rate is on a 61 bpm baseline, cardio fitness reads excellent at the 71st percentile and the week has genuine hard/easy shape at a monotony of 0.7.",
-      "The inputs are the problem. Sleep is 43 minutes short of fresh need per night over the latest seven, the sleep midpoint has slid 1h01m later, weekly volume is 26.9 km against a 33.7 km median, acute load sits at 0.57 of its own chronic base and the nervous system reads 44 out of 100."
-    ],
-    "quote": "Go to bed at the same time. Then put one long, dull walk in the diary every week.",
-    "reviewOn": "2026-09-24"
-  },
+  "verdict": {"headline": ["CAPABLE.", "UNDER-SLEPT."], "body": ["The engine is in good order. Resting heart rate is on a 53 bpm baseline, cardio fitness reads excellent at the 71st percentile and the week has genuine hard/easy shape at a monotony of 1.6.", "The inputs are the problem. Sleep is 36 minutes short of fresh need per night over the latest seven, and the sleep midpoint has slid 1h01m later."], "quote": "Go to bed at the same time. Then put one long, dull walk in the diary every week.", "reviewOn": "{{iso:9}}"},
   "vitals": {
     "headline": "SpO₂ apart",
     "brief": "SpO₂ 96.1 · 92.6%",
     "tone": "watch",
     "note": "Each device is read against its own history and the two are never averaged. Temperature is shown as a change from each device's own baseline: wrist and skin sit about 2.6 °C apart.",
     "rows": [
-      {
-        "key": "rhr",
-        "label": "Resting HR",
-        "primary": "whoop",
-        "apple": {
-          "display": "52",
-          "unit": "bpm",
-          "baseline": "vs 51 baseline",
-          "asOf": null,
-          "series": [
-            52,
-            49,
-            51,
-            51,
-            49,
-            50,
-            50,
-            53,
-            50,
-            51,
-            49,
-            49,
-            52,
-            52,
-            53,
-            49,
-            51,
-            51,
-            49,
-            53,
-            52,
-            50,
-            50,
-            51,
-            49,
-            52,
-            50,
-            52
-          ]
-        },
-        "whoop": {
-          "display": "52",
-          "unit": "bpm",
-          "baseline": "vs 52 baseline",
-          "asOf": null,
-          "series": [
-            51,
-            53,
-            52,
-            52,
-            50,
-            50,
-            50,
-            51,
-            53,
-            51,
-            52,
-            52,
-            52,
-            52,
-            50,
-            51,
-            51,
-            52,
-            50,
-            52,
-            53,
-            50,
-            52,
-            53,
-            53,
-            53,
-            51,
-            52
-          ]
-        },
-        "agreement": "Usually WHOOP +1 ± 2 bpm over 28 nights",
-        "disagree": null,
-        "tone": "none"
-      },
-      {
-        "key": "breathing",
-        "label": "Breathing rate",
-        "primary": "whoop",
-        "apple": {
-          "display": "15.4",
-          "unit": "breaths/min",
-          "baseline": "vs 15.4 baseline",
-          "asOf": null,
-          "series": [
-            15.2,
-            15.2,
-            15.5,
-            15.4,
-            15.4,
-            15.4,
-            15.5,
-            15.6,
-            15.4,
-            15.5,
-            15.6,
-            15.2,
-            15.2,
-            15.5,
-            15.5,
-            15.4,
-            15.6,
-            15.5,
-            15.2,
-            15.6,
-            15.5,
-            15.3,
-            15.6,
-            15.6,
-            15.4,
-            15.4,
-            15.5,
-            15.4
-          ]
-        },
-        "whoop": {
-          "display": "15.4",
-          "unit": "breaths/min",
-          "baseline": "vs 15.2 baseline",
-          "asOf": null,
-          "series": [
-            15.3,
-            15.2,
-            15,
-            15.3,
-            15.4,
-            15.3,
-            15.4,
-            15.4,
-            15.2,
-            15.1,
-            15.4,
-            15.1,
-            15.4,
-            15.2,
-            15.1,
-            15,
-            15.3,
-            15.4,
-            15.2,
-            15.1,
-            15.2,
-            15.2,
-            15.3,
-            15.4,
-            15.2,
-            15,
-            15.4,
-            15.4
-          ]
-        },
-        "agreement": "Usually WHOOP −0.2 ± 0.2 breaths/min over 28 nights",
-        "disagree": null,
-        "tone": "none"
-      },
-      {
-        "key": "spo2",
-        "label": "Blood oxygen",
-        "primary": "whoop",
-        "apple": {
-          "display": "96.1",
-          "unit": "%",
-          "baseline": "vs 96.5 baseline",
-          "asOf": null,
-          "series": [
-            97,
-            96.7,
-            95.9,
-            96.9,
-            96.1,
-            96,
-            96.6,
-            96.7,
-            97,
-            96.5,
-            96.5,
-            96.9,
-            96,
-            96,
-            96.4,
-            96.8,
-            96.9,
-            95.8,
-            96.9,
-            96.2,
-            97,
-            96.9,
-            96.7,
-            96.7,
-            96.1,
-            96.6,
-            96.7,
-            96.1
-          ]
-        },
-        "whoop": {
-          "display": "92.6",
-          "unit": "%",
-          "baseline": "vs 96.1 baseline",
-          "asOf": null,
-          "series": [
-            95.7,
-            96.1,
-            95.7,
-            96.7,
-            96.4,
-            96.1,
-            95.8,
-            95.6,
-            96.1,
-            95.8,
-            96.8,
-            96.2,
-            96.1,
-            96.7,
-            95.6,
-            95.9,
-            96,
-            96.1,
-            95.7,
-            96.2,
-            95.8,
-            96,
-            96.7,
-            96.3,
-            96.2,
-            95.7,
-            95.8,
-            92.6
-          ]
-        },
-        "agreement": "Usually WHOOP −0.4 ± 0.6% over 28 nights",
-        "disagree": "WHOOP −3.5% from the Watch last night — outside the usual gap.",
-        "tone": "watch"
-      },
-      {
-        "key": "temperature",
-        "label": "Temperature",
-        "primary": null,
-        "apple": {
-          "display": "+0.07",
-          "unit": "°C",
-          "baseline": "vs its own baseline",
-          "asOf": null,
-          "series": [
-            -0.027,
-            -0.007,
-            -0.017,
-            -0.027,
-            -0.057,
-            -0.077,
-            -0.097,
-            0.003,
-            0.063,
-            0.063,
-            0.043,
-            0.073,
-            -0.067,
-            -0.057,
-            0.053,
-            -0.017,
-            -0.007,
-            0.073,
-            -0.087,
-            0.083,
-            0.013,
-            -0.007,
-            0.083,
-            -0.027,
-            -0.087,
-            0.093,
-            0.023,
-            0.073
-          ]
-        },
-        "whoop": {
-          "display": "+0.16",
-          "unit": "°C",
-          "baseline": "vs its own baseline",
-          "asOf": null,
-          "series": [
-            -0.072,
-            -0.062,
-            -0.142,
-            0.138,
-            -0.032,
-            -0.082,
-            0.018,
-            0.118,
-            0.148,
-            -0.002,
-            -0.102,
-            0.048,
-            -0.092,
-            0.058,
-            0.068,
-            -0.142,
-            0.098,
-            0.008,
-            -0.012,
-            -0.142,
-            0.018,
-            0.118,
-            0.058,
-            -0.102,
-            0.068,
-            -0.072,
-            0.098,
-            0.158
-          ]
-        },
-        "agreement": null,
-        "disagree": null,
-        "tone": "none"
-      }
+      {"key": "rhr", "label": "Resting HR", "primary": "whoop", "apple": {"display": "51", "unit": "bpm", "baseline": "vs 52 baseline", "asOf": null, "series": [54, 52, 53, 54, 52, 53, 55, 49, 54, 51, 50, 54, 50, 53, 55, 54, 55, 54, 53, 53, 52, 54, 51, 52, 51, 52, 52, 50]}, "whoop": {"display": "52", "unit": "bpm", "baseline": "vs 53 baseline", "asOf": null, "series": [55, 52, 55, 55, 53, 54, 55, 51, 55, 52, 51, 54, 52, 54, 56, 55, 55, 56, 54, 54, 53, 54, 53, 53, 52, 53, 52, 52]}, "agreement": "Usually WHOOP +1 ± 2 bpm over 28 nights", "disagree": null, "tone": "none"},
+      {"key": "breathing", "label": "Breathing rate", "primary": "whoop", "apple": {"display": "15.0", "unit": "breaths/min", "baseline": "vs 14.6 baseline", "asOf": null, "series": [15.3, 14.7, 15.2, 14.9, 14.5, 14.8, 14.9, 14.6, 15.1, 14.5, 14.4, 14.6, 15.0, 14.6, 14.7, 15.0, 14.7, 14.0, 14.9, 14.9, 14.2, 14.1, 14.8, 14.9, 14.4, 14.1, 14.6, 15.2]}, "whoop": {"display": "14.9", "unit": "breaths/min", "baseline": "vs 14.4 baseline", "asOf": null, "series": [15.1, 14.6, 14.8, 14.7, 14.4, 14.6, 14.8, 14.3, 14.9, 14.4, 14.2, 14.5, 14.7, 14.4, 14.6, 14.8, 14.6, 13.7, 14.7, 14.8, 14.0, 14.0, 14.5, 14.7, 14.3, 13.9, 14.5, 14.9]}, "agreement": "Usually WHOOP −0.2 ± 0.2 breaths/min over 28 nights", "disagree": null, "tone": "none"},
+      {"key": "spo2", "label": "Blood oxygen", "primary": "whoop", "apple": {"display": "96.1", "unit": "%", "baseline": "vs 96.5 baseline", "asOf": null, "series": [97, 96.7, 95.9, 96.9, 96.1, 96, 96.6, 96.7, 97, 96.5, 96.5, 96.9, 96, 96, 96.4, 96.8, 96.9, 95.8, 96.9, 96.2, 97, 96.9, 96.7, 96.7, 96.1, 96.6, 96.7, 96.1]}, "whoop": {"display": "92.6", "unit": "%", "baseline": "vs 96.1 baseline", "asOf": null, "series": [95.7, 96.1, 95.7, 96.7, 96.4, 96.1, 95.8, 95.6, 96.1, 95.8, 96.8, 96.2, 96.1, 96.7, 95.6, 95.9, 96, 96.1, 95.7, 96.2, 95.8, 96, 96.7, 96.3, 96.2, 95.7, 95.8, 92.6]}, "agreement": "Usually WHOOP −0.4 ± 0.6% over 28 nights", "disagree": "WHOOP −3.5% from the Watch last night — outside the usual gap.", "tone": "watch"},
+      {"key": "temperature", "label": "Temperature", "primary": null, "apple": {"display": "+0.07", "unit": "°C", "baseline": "vs its own baseline", "asOf": null, "series": [-0.027, -0.007, -0.017, -0.027, -0.057, -0.077, -0.097, 0.003, 0.063, 0.063, 0.043, 0.073, -0.067, -0.057, 0.053, -0.017, -0.007, 0.073, -0.087, 0.083, 0.013, -0.007, 0.083, -0.027, -0.087, 0.093, 0.023, 0.073]}, "whoop": {"display": "+0.16", "unit": "°C", "baseline": "vs its own baseline", "asOf": null, "series": [-0.072, -0.062, -0.142, 0.138, -0.032, -0.082, 0.018, 0.118, 0.148, -0.002, -0.102, 0.048, -0.092, 0.058, 0.068, -0.142, 0.098, 0.008, -0.012, -0.142, 0.018, 0.118, 0.058, -0.102, 0.068, -0.072, 0.098, 0.158]}, "agreement": null, "disagree": null, "tone": "none"}
     ]
   },
   "sleep": {
-    "lastNight": {
-      "date": "2026-09-23",
-      "asleep": "5h36m",
-      "score": 78,
-      "stages": [
-        {
-          "key": "deep",
-          "label": "Deep",
-          "minutes": 71,
-          "display": "1h11m"
-        },
-        {
-          "key": "rem",
-          "label": "REM",
-          "minutes": 77,
-          "display": "1h17m"
-        },
-        {
-          "key": "light",
-          "label": "Light",
-          "minutes": 188,
-          "display": "3h08m"
-        },
-        {
-          "key": "awake",
-          "label": "Awake",
-          "minutes": 40,
-          "display": "40m"
-        }
-      ],
-      "detail": [
-        "7 disturbances",
-        "4 sleep cycles"
-      ],
-      "watch": "5h27m"
-    },
+    "lastNight": {"date": "{{iso:0}}", "asleep": "7h24m", "score": 86, "stages": [{"key": "deep", "label": "Deep", "minutes": 92, "display": "1h32m"}, {"key": "rem", "label": "REM", "minutes": 101, "display": "1h41m"}, {"key": "light", "label": "Light", "minutes": 251, "display": "4h11m"}, {"key": "awake", "label": "Awake", "minutes": 38, "display": "38m"}], "detail": ["4 disturbances", "5 sleep cycles"], "watch": "7h15m"},
     "nights": [
-      {
-        "date": "2026-09-17",
-        "whoop": 7.08,
-        "watch": 6.93,
-        "score": 74
-      },
-      {
-        "date": "2026-09-18",
-        "whoop": 7.17,
-        "watch": 7.02,
-        "score": 81
-      },
-      {
-        "date": "2026-09-19",
-        "whoop": 8.12,
-        "watch": 7.97,
-        "score": 88
-      },
-      {
-        "date": "2026-09-20",
-        "whoop": 8.83,
-        "watch": null,
-        "score": 76
-      },
-      {
-        "date": "2026-09-21",
-        "whoop": 7.73,
-        "watch": 7.58,
-        "score": 83
-      },
-      {
-        "date": "2026-09-22",
-        "whoop": 7.58,
-        "watch": 7.43,
-        "score": 90
-      },
-      {
-        "date": "2026-09-23",
-        "whoop": 5.6,
-        "watch": 5.45,
-        "score": 78
-      }
+      {"date": "{{iso:-6}}", "whoop": 7.8, "watch": 7.65, "score": 88},
+      {"date": "{{iso:-5}}", "whoop": 6.6, "watch": 6.45, "score": 74},
+      {"date": "{{iso:-4}}", "whoop": 7.2, "watch": 7.05, "score": 82},
+      {"date": "{{iso:-3}}", "whoop": 7, "watch": null, "score": 79},
+      {"date": "{{iso:-2}}", "whoop": 7.5, "watch": 7.35, "score": 85},
+      {"date": "{{iso:-1}}", "whoop": 7.1, "watch": 6.95, "score": 80},
+      {"date": "{{iso:0}}", "whoop": 7.4, "watch": 7.25, "score": 86}
     ],
     "note": "WHOOP asleep is deep + light + REM, the Watch's is deep + core + REM: each stages the night its own way, so the two sit side by side and are never added."
   }

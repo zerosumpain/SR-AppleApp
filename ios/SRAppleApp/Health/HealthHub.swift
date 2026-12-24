@@ -36,22 +36,6 @@ struct HubDigest: Decodable {
         let factors: [Factor]
     }
 
-    struct Planner: Decodable, Hashable {
-        let headline: String
-        let detail: String?
-    }
-
-    struct Tile: Decodable, Hashable, Identifiable {
-        let key: String
-        let label: String
-        let display: String
-        let unit: String?
-        let foot: String?
-        let tone: HubTone
-        let series: [Double]
-        var id: String { key }
-    }
-
     struct Instrument: Decodable, Hashable, Identifiable {
         let key: String
         let label: String
@@ -61,23 +45,6 @@ struct HubDigest: Decodable {
         let tone: HubTone
         let reading: String
         let meaning: String
-        var id: String { key }
-    }
-
-    struct Forecast: Decodable, Hashable, Identifiable {
-        struct Point: Decodable, Hashable { let date: String; let value: Double }
-        struct ConePoint: Decodable, Hashable { let date: String; let value: Double; let low: Double; let high: Double }
-        let key: String
-        let label: String
-        let unit: String?
-        let horizonDays: Int
-        let now: Double?
-        let projected: Double?
-        let low: Double?
-        let high: Double?
-        let reading: String
-        let history: [Point]
-        let cone: [ConePoint]
         var id: String { key }
     }
 
@@ -102,7 +69,7 @@ struct HubDigest: Decodable {
 
         var tripped: Bool { state == "tripped" }
         var close: Bool { state == "close" }
-        /// The ones worth a line on the main tab.
+        /// The ones that need a look.
         var live: Bool { tripped || close }
     }
 
@@ -111,25 +78,17 @@ struct HubDigest: Decodable {
             let name: String
             let gapPct: Double
             let detail: String?
+            /// Its number, for its page. Servers before 2026-12-23 do not send it.
+            let segment: Int?
             var id: String { name }
+
+            private enum CodingKeys: String, CodingKey { case name, gapPct, detail, segment = "id" }
         }
         let improving: Int
         let holding: Int
         let slipping: Int
         let noRead: Int
         let gettable: [Gettable]
-    }
-
-    struct Plan: Decodable, Hashable {
-        struct Evidence: Decodable, Hashable, Identifiable {
-            let label: String
-            let display: String
-            var id: String { label }
-        }
-        let sport: String
-        let headline: String
-        let why: [String]
-        let evidence: [Evidence]
     }
 
     struct Experiment: Decodable, Hashable, Identifiable {
@@ -156,14 +115,10 @@ struct HubDigest: Decodable {
     let isMock: Bool
     let lede: String?
     let readiness: Readiness?
-    let planner: Planner?
-    let tiles: [Tile]
     let instruments: [Instrument]
-    let forecasts: [Forecast]
     let moves: [Move]
     let tripwires: [Tripwire]
     let segments: Segments?
-    let plan: Plan?
     let experiments: [Experiment]
     let verdict: Verdict?
     /// Overnight vitals, the Watch beside the WHOOP strap. Optional: servers
@@ -297,23 +252,46 @@ final class HealthHubStore: ObservableObject {
     @Published private(set) var hub: HubDigest?
     @Published private(set) var loading = false
     @Published private(set) var failed = false
+    /// Today's was asked for and did not come, so an older one has to do.
+    @Published private(set) var stuck = false
 
     private let client = SiteClient.shared
+    /// Opening a page behind Health's front one ends the front one's own task,
+    /// and that page draws from the read it had begun.
+    private let reading = SharedRead()
+
+    var asOf: String? { hub?.asOf }
+
+    /// The hub, but not another day's while today's is on its way: that one's
+    /// "last night" is not last night.
+    var current: HubDigest? { asOf == nil || stuck ? hub : nil }
 
     func load(fresh: Bool = false) async {
-        guard AccessStore.ownerSite, !loading else { return }
+        guard AccessStore.ownerSite else { return }
+        await reading.join(again: fresh) { await self.read(fresh: fresh) }
+    }
+
+    private func read(fresh: Bool) async {
         loading = true
         defer { loading = false }
         do {
             let payload: HubDigest = try await client.send("api/native/health/hub\(fresh ? "?fresh=1" : "")")
             hub = payload
             failed = false
+            stuck = false
         } catch {
+            stuck = true
             // The hero still stands on the summary; the sections below it say
             // they could not load rather than vanishing.
             if hub == nil { failed = true }
         }
     }
+}
+
+extension HubDigest {
+    /// "Tue 22 Dec at 22:14", when it is another day's. The demo's is always
+    /// today's.
+    var asOf: String? { SRDemo.isOn ? nil : ReadWords.asOf(generatedAt) }
 }
 
 // MARK: - Heart rate, today
@@ -385,7 +363,9 @@ final class HeartTimelineStore: ObservableObject {
             ])
             failed = false
         } catch {
-            if timeline == nil { failed = true }
+            // Left before it came is not an answer: it is asked for again on
+            // the way back.
+            if timeline == nil, !Task.isCancelled { failed = true }
         }
     }
 }

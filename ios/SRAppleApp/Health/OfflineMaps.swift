@@ -120,7 +120,9 @@ final class OfflineMaps: ObservableObject {
 
     // MARK: Bookkeeping
 
-    private func adopt(_ all: [MLNOfflinePack]) {
+    /// What the store held when it last changed, which may be a turn ago: maps
+    /// let go together are each told of with the others still there.
+    func adopt(_ all: [MLNOfflinePack]) {
         for pack in all {
             guard let id = Self.context(of: pack)?.routeId else { continue }
             packs[id] = pack
@@ -129,7 +131,8 @@ final class OfflineMaps: ObservableObject {
         refreshSaved()
     }
 
-    private func update(_ pack: MLNOfflinePack) {
+    /// How far one has come, which can still arrive once it has been let go.
+    func update(_ pack: MLNOfflinePack) {
         guard let id = Self.context(of: pack)?.routeId else { return }
         packs[id] = pack
         let p = pack.progress
@@ -165,8 +168,11 @@ final class OfflineMaps: ObservableObject {
         .sorted { $0.name < $1.name }
     }
 
+    /// Nil for one that has been removed. MapLibre raises at anything asked of
+    /// such a pack but its state, and Swift cannot catch that: the app is gone.
     private static func context(of pack: MLNOfflinePack) -> Context? {
-        try? JSONDecoder().decode(Context.self, from: pack.context)
+        guard pack.state != .invalid else { return nil }
+        return try? JSONDecoder().decode(Context.self, from: pack.context)
     }
 
     // MARK: The corridor

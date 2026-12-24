@@ -22,9 +22,12 @@ final class FamilyStepsStore: ObservableObject {
     @Published private(set) var board: FamilyStepsBoard?
     /// This iPhone's steps today, from Apple Health; nil when unreadable.
     @Published private(set) var live: Int?
-    @Published private(set) var loading = false
     @Published private(set) var loaded = false
     @Published var message: String?
+
+    /// Steps opened while Home is reading the board waits for that read, rather
+    /// than saying nobody is on it.
+    private let reading = SharedRead()
 
     /// What every screen draws: the board, with this phone's count in.
     var shown: FamilyStepsBoard? {
@@ -37,9 +40,12 @@ final class FamilyStepsStore: ObservableObject {
     }
 
     func load() async {
-        guard SiteClient.shared.isPaired, !loading else { return }
-        loading = true
-        defer { loading = false; loaded = true }
+        guard SiteClient.shared.isPaired else { return }
+        await reading.join { await self.read() }
+    }
+
+    private func read() async {
+        defer { loaded = true }
         do {
             let fetched: FamilyStepsBoard = try await SiteClient.shared.send("api/native/family/steps")
             board = fetched
@@ -53,7 +59,8 @@ final class FamilyStepsStore: ObservableObject {
             if let failure = error as? SiteError, failure.status == 401 || failure.status == 403 {
                 board = nil; FamilyWidgetBridge.clear()
             }
-            message = board == nil ? Self.sentence(for: error) : nil
+            // Yesterday's board is no answer about today.
+            message = board.map { FamilySteps.isToday($0) } == true ? nil : Self.sentence(for: error)
         }
         if AccessStore.shared.viewingAs == nil { live = await LiveSteps.today() }
     }
@@ -106,10 +113,12 @@ final class FamilyStepsStore: ObservableObject {
 enum LiveSteps {
     private static let store = HKHealthStore()
 
+    /// The demo's own figure, above the board's, so the screenshot shows the
+    /// "live" row — and a reviewer's own steps stay out of a made-up board.
+    private static let demo = 9_120
+
     static func today(now: Date = Date()) async -> Int? {
-        // The demo's own figure, above the board's, so the screenshot shows
-        // the "live" row — and a reviewer's own steps stay out of a made-up board.
-        if SRDemo.isOn { return 9_120 }
+        if SRDemo.isOn { return demo }
         guard HKHealthStore.isHealthDataAvailable(),
               let type = HKQuantityType.quantityType(forIdentifier: .stepCount) else { return nil }
         let start = Calendar.current.startOfDay(for: now)
@@ -123,11 +132,43 @@ enum LiveSteps {
         }
     }
 
+    /// Steps by the hour, 24 to a day: the `days` whole days before today, oldest
+    /// first, and then today so far. Empty when Apple Health says nothing.
+    static func hours(days: Int, now: Date = Date()) async -> [[Double]] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        if SRDemo.isOn {
+            let past = ReadDemo.steps.suffix(days).enumerated().map { ReadDemo.hours($0.element, seed: $0.offset) }
+            return past + [ReadDemo.hours(Double(demo), seed: 7, until: now.timeIntervalSince(today) / 3600)]
+        }
+        guard HKHealthStore.isHealthDataAvailable(),
+              let type = HKQuantityType.quantityType(forIdentifier: .stepCount),
+              let start = calendar.date(byAdding: .day, value: -days, to: today) else { return [] }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)
+        return await withCheckedContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum,
+                                                    anchorDate: today, intervalComponents: DateComponents(hour: 1))
+            query.initialResultsHandler = { _, results, _ in
+                var each = [[Double]](repeating: [Double](repeating: 0, count: 24), count: days + 1)
+                // Placed by the clock and not by counting: a day the clocks
+                // change has 23 hours in it, or 25.
+                results?.enumerateStatistics(from: start, to: now) { hour, _ in
+                    guard let steps = hour.sumQuantity()?.doubleValue(for: .count()),
+                          let day = calendar.dateComponents([.day], from: start, to: hour.startDate).day, each.indices.contains(day) else { return }
+                    each[day][calendar.component(.hour, from: hour.startDate)] += steps
+                }
+                continuation.resume(returning: each.contains { $0.contains { $0 > 0 } } ? each : [])
+            }
+            store.execute(query)
+        }
+    }
+
     /// Steps on each of the `days` whole days before today, oldest first: the
-    /// little bars at the foot of Home. Empty when Apple Health says nothing,
-    /// which it also does when it was never allowed to be asked.
+    /// little bars at the foot of Home, and the year on the Steps page. Empty
+    /// when Apple Health says nothing, which it also does when it was never
+    /// allowed to be asked.
     static func before(days: Int, now: Date = Date()) async -> [Double] {
-        if SRDemo.isOn { return Array([8_300, 11_250, 7_400, 8_800, 12_100, 6_900].suffix(days)) }
+        if SRDemo.isOn { return Array(ReadDemo.steps.suffix(days)) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         guard HKHealthStore.isHealthDataAvailable(),

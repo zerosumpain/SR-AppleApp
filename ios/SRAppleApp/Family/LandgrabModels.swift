@@ -438,10 +438,9 @@ struct LandgrabChanges: Decodable, Equatable {
 
 /// A person's Landgrab colour, and what can be written on it.
 ///
-/// The site sends each person's colour; the app draws a swatch or a hex in it
-/// and never sets body text in it (a mid-tone that reads on cream vanishes on
-/// the dark ground). Anything written ON the colour — an initial on an avatar
-/// — takes whichever of ink or cream contrasts with it more.
+/// The site sends each person's colour; the app fills a hex and the map's key
+/// in it and never sets type in it (a mid-tone that reads on cream vanishes on
+/// the dark ground).
 struct LandgrabRGB: Equatable, Hashable {
     var red: Double
     var green: Double
@@ -452,26 +451,9 @@ struct LandgrabRGB: Equatable, Hashable {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-
-    /// WCAG relative luminance, 0 (black) … 1 (white).
-    var luminance: Double {
-        func linear(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-    }
-
-    /// WCAG contrast ratio, 1 … 21.
-    func contrast(with other: LandgrabRGB) -> Double {
-        let a = luminance, b = other.luminance
-        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
-    }
 }
 
 enum LandgrabColour {
-    /// The design system's ink and paper (`SR.Fixed`), the two candidates for
-    /// writing on a person's colour.
-    static let ink = LandgrabRGB(hex: 0x1A1008)
-    static let paper = LandgrabRGB(hex: 0xEDE4D4)
-
     /// Used when the site sends no colour, or one that is not a colour —
     /// picked by the person's id, so a person keeps theirs between reads.
     static let fallbacks: [UInt32] = [0xC4570A, 0x0E5B66, 0x55663A, 0x7A4E9C, 0xB0892A, 0x9C3D54]
@@ -488,11 +470,6 @@ enum LandgrabColour {
     /// The colour to draw a person in.
     static func resolve(_ text: String?, id: String) -> LandgrabRGB {
         parse(text) ?? LandgrabRGB(hex: fallbacks[stableIndex(id, count: fallbacks.count)])
-    }
-
-    /// Whether text on `colour` should be the ink (dark) or the paper (light).
-    static func writesInInk(on colour: LandgrabRGB) -> Bool {
-        colour.contrast(with: ink) >= colour.contrast(with: paper)
     }
 
     /// A stable index for a string — `hashValue` changes every launch.
@@ -753,17 +730,19 @@ enum Landgrab {
         return text.replacingOccurrences(of: " m", with: " metres")
     }
 
-    /// "won 18 hexes, 9 from John" / "won 6 hexes, none from anyone" — the
-    /// ground taken from people, by name; unclaimed ground is in the total.
+    /// "won 18 hexes, 9 from John" / "won 6 hexes": the ground taken from
+    /// people, by name; unclaimed ground is in the total.
     static func wonLine(_ change: LandgrabChange, name: (String?) -> String) -> String {
+        ["won \(hexes(change.won))", taken(change, name: name)].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// "9 from John and Sam", "9 from others"; nil when nobody held any of it.
+    static func taken(_ change: LandgrabChange, name: (String?) -> String) -> String? {
         let fromPeople = change.from.filter { $0.id != nil && $0.hexes > 0 }
-        let takenTotal = fromPeople.isEmpty ? change.taken : fromPeople.reduce(0) { $0 + $1.hexes }
-        var line = "won \(hexes(change.won))"
-        if takenTotal > 0 {
-            let names = fromPeople.sorted { $0.hexes > $1.hexes }.map { name($0.id) }
-            line += names.isEmpty ? ", \(figure(takenTotal)) from others" : ", \(figure(takenTotal)) from \(list(names))"
-        }
-        return line
+        let total = fromPeople.isEmpty ? change.taken : fromPeople.reduce(0) { $0 + $1.hexes }
+        guard total > 0 else { return nil }
+        let names = fromPeople.sorted { $0.hexes > $1.hexes }.map { name($0.id) }
+        return "\(figure(total)) from \(names.isEmpty ? "others" : list(names))"
     }
 
     /// "Lee's walk · Sat 09:12 · 3.4 km · won 18 hexes, 9 from John".
@@ -1247,6 +1226,8 @@ extension Landgrab {
     /// "18.4 km²", "2.31 km²", "112 km²", "0 km²".
     static func area(_ km2: Double) -> String {
         guard km2.isFinite, km2 > 0 else { return "0 km²" }
+        // A hex is about 0.002 km²: one or two of them are not none.
+        if km2 < 0.005 { return "<0.01 km²" }
         if km2 < 1 { return String(format: "%.2f km²", km2) }
         if km2 < 100 { return String(format: "%.1f km²", km2) }
         return "\(figure(Int(km2.rounded()))) km²"
@@ -1292,19 +1273,13 @@ extension Landgrab {
         return text
     }
 
-    /// "Since 4 Jan 2025 · new ground today", "Since 24 Oct 2026 · newest 26 Oct".
+    /// "Since 4 Jan 2025, new ground today", "Since 24 Oct 2026, newest 26 Oct".
     static func placeDetail(_ place: LandgrabPlace, today: String) -> String? {
         guard let first = day(place.first) else { return nil }
         let since = "Since \(dayMonth(first)) \(calendar.component(.year, from: first))"
-        if place.last == today { return "\(since) · new ground today" }
+        if place.last == today { return "\(since), new ground today" }
         guard let last = day(place.last), place.last != place.first else { return since }
-        return "\(since) · newest \(dayMonth(last))"
-    }
-
-    /// "+1.31 km² new today", "+2.0 km² this week"; nil when nothing was new.
-    static func newGround(_ figure: LandgrabFigure, _ when: String) -> String? {
-        guard figure.cells > 0 else { return nil }
-        return "+\(area(figure.km2)) \(when)"
+        return "\(since), newest \(dayMonth(last))"
     }
 
     /// "since Jan 2025", from the first day; nil without one.

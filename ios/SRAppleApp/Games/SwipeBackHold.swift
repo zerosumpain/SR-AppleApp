@@ -30,7 +30,7 @@ final class SwipeBackHold {
         held = []
     }
 
-    private static func navigationController(above view: UIView) -> UINavigationController? {
+    static func navigationController(above view: UIView) -> UINavigationController? {
         var responder: UIResponder? = view.next
         while let current = responder {
             if let controller = current as? UIViewController, let navigation = controller.navigationController {

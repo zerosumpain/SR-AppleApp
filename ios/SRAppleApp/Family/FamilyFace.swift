@@ -11,6 +11,7 @@ import SwiftUI
 struct FamilyFaces {
     private let colours: [String: Color]
     private let initials: [String: String]
+    private let subjects: [String: String]
 
     /// From the family view this phone was last sent.
     @MainActor
@@ -23,7 +24,12 @@ struct FamilyFaces {
         let people = view?.people ?? []
         colours = SR.PersonHue.assign(people.map(\.subject))
         initials = view?.initials ?? [:]
+        subjects = Dictionary(grouping: people, by: \.name).compactMapValues { $0.count == 1 ? $0.first?.subject : nil }
     }
+
+    /// Whose name this is, so the step board, which knows people by another id,
+    /// draws them in the colour Family does. Nil when two of them share it.
+    func subject(named name: String) -> String? { subjects[name] }
 
     func colour(subject: String?, id: String) -> Color {
         if let subject, let colour = colours[subject] { return colour }

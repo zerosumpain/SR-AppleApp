@@ -42,15 +42,27 @@ final class RoutesStore: ObservableObject {
     func delete(_ id: String) async {
         let before = rows
         rows.removeAll { $0.id == id }
+        // Put it back: a row that vanished and is still on the server would
+        // reappear on the next refresh looking like a ghost.
+        if await !RouteEnd.delete(id) { rows = before }
+    }
+}
+
+/// The end of a saved route.
+@MainActor
+enum RouteEnd {
+    /// Off the site, and off this phone with its map. False when the site did
+    /// not take it, and nothing is gone. One it no longer has is only here, and
+    /// goes as well: there would be no getting rid of it otherwise.
+    static func delete(_ id: String) async -> Bool {
         do {
-            try await client.call(RoutePath.route(id), method: "DELETE")
-            RouteCache.remove(id)
-            OfflineMaps.shared.delete(id)
+            try await SiteClient.shared.call(RoutePath.route(id), method: "DELETE")
         } catch {
-            // Put it back: a row that vanished and is still on the server
-            // would reappear on the next refresh looking like a ghost.
-            rows = before
+            guard case .missing = TrailLoad.from(error) else { return false }
         }
+        RouteCache.remove(id)
+        OfflineMaps.shared.delete(id)
+        return true
     }
 }
 
@@ -63,6 +75,8 @@ final class PlannedRouteStore: ObservableObject {
 
     /// Whether what is on screen came from the phone's own copy.
     @Published private(set) var fromCache = false
+    /// Why it did, once the site has been asked.
+    @Published private(set) var copy: RouteLine.Copy?
 
     func load(_ id: String) async {
         guard state != .loading else { return }
@@ -77,9 +91,13 @@ final class PlannedRouteStore: ObservableObject {
             RouteCache.store(data, id: id)
             detail = fetched
             fromCache = false
+            copy = nil
             state = .loaded
         } catch {
-            state = detail == nil ? TrailLoad.from(error) : .loaded
+            let why = TrailLoad.from(error)
+            // Deleted on the website, and still here to be followed.
+            if case .missing = why { copy = .gone } else if why != .idle { copy = fromCache ? .silent : nil }
+            state = detail == nil ? why : .loaded
         }
     }
 }
@@ -133,6 +151,8 @@ final class RoutePlanner: ObservableObject {
 
     // What came back.
     @Published private(set) var suggestion: String?
+    /// The distance that was about, which the form may since have left.
+    @Published private(set) var suggestedKm: Double?
     @Published private(set) var reading: [String] = []
     @Published private(set) var plan: RoutePlan?
     @Published var chosen: Int = 1
@@ -160,19 +180,26 @@ final class RoutePlanner: ObservableObject {
         if let here = await OneFix.current() {
             start = here
             startLabel = "Your location"
-        } else if start == nil {
-            error = "Could not find where you are. Long-press the map to set a start."
+        } else if start == nil, !Task.isCancelled {
+            // A page that was left half way has not been told anything.
+            error = "Could not find where you are. Tap the map to set a start."
         }
     }
 
     /// Health's suggested distance for this sport, from the last eight weeks.
     func suggest() async {
+        let asked = sport
         do {
-            let s: RouteSuggestion = try await client.send(RoutePath.suggest(sport: sport.rawValue))
+            let s: RouteSuggestion = try await client.send(RoutePath.suggest(sport: asked.rawValue))
+            // The form has gone on to another sport, and asked about that.
+            guard asked == sport else { return }
             distanceKm = max(0.5, (s.distanceM / 100).rounded() / 10)
-            suggestion = s.rationale.first
+            suggestedKm = distanceKm
+            // All of them: the first is the distance it began from, and the
+            // rest are why it is asking for another.
+            suggestion = s.rationale.joined(separator: " ")
         } catch {
-            suggestion = nil
+            if asked == sport { suggestion = nil }
         }
     }
 
@@ -193,7 +220,14 @@ final class RoutePlanner: ObservableObject {
         do {
             let body = try JSONEncoder().encode(Body(text: text, focus: focus))
             let read: RouteInterpretation = try await client.send(RoutePath.interpret, method: "POST", body: body)
+            let before = sport
             apply(read)
+            // Another sport has another usual distance. One that was asked for
+            // in so many words stays as it was asked for.
+            if sport != before {
+                suggestion = nil
+                if read.parsed.targetKm == nil { await suggest() }
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -279,7 +313,9 @@ final class RoutePlanner: ObservableObject {
             durationS: c.durationS,
             score: c.score,
             scoreBreakdown: c.breakdown,
-            targetDistanceM: plan.targetDistanceM,
+            // The site fills in a usual one for A to B, which nobody asked for
+            // and nothing went by.
+            targetDistanceM: shape == .loop ? plan.targetDistanceM : nil,
             source: "planned"
         )
         do {
@@ -308,17 +344,27 @@ final class NearbyRoutesStore: ObservableObject {
     @Published var error: String?
 
     private let client = SiteClient.shared
+    private var turn = 0
 
-    func load(near point: CLLocationCoordinate2D, sport: RouteSport) async {
+    /// The last one asked for is the one shown: an answer about walks must not
+    /// land on a page that has gone on to runs, whether it was asked for by the
+    /// page or by a pull. True when this one's answer is on the page.
+    func load(near point: CLLocationCoordinate2D, sport: RouteSport) async -> Bool {
+        turn += 1
+        let own = turn
         state = .loading
         do {
             let page: DiscoveredPage = try await client.send(
                 RoutePath.nearby(lat: point.latitude, lng: point.longitude, sport: sport.rawValue), timeout: 45
             )
+            guard own == turn, !Task.isCancelled else { return false }
             rows = page.routes
             state = .loaded
+            return true
         } catch {
+            guard own == turn, !Task.isCancelled else { return false }
             state = TrailLoad.from(error)
+            return false
         }
     }
 
