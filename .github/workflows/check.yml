@@ -194,13 +194,36 @@ jobs:
             build.log
             watch-build.log
           retention-days: 7
+  # The build gets its Mac before anything beside it takes one. The account has
+  # five at a time: with one of them busy elsewhere (a TestFlight upload, say)
+  # `ios-build` could be the job left queueing while three test jobs sat on
+  # machines waiting for IT, until they gave up after 40 minutes. Seen on
+  # 2026-12-23.
+  ios-underway:
+    needs: scope
+    if: needs.scope.outputs.ios == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    timeout-minutes: 120
+    steps:
+      - name: Wait for the build to have a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            # A failed lookup is asked again, not taken for an answer.
+            STATE=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "ios-build") | .status' || true)
+            case "$STATE" in in_progress|completed) echo "ios-build: $STATE"; exit 0 ;; esac
+            sleep 10
+          done
   # Starts BESIDE the build and waits for it, so its simulator boots meanwhile.
   # For ~12 minutes after a boot the simulator is busy with itself and UI tests
   # run 2 to 5 times slower: started straight after booting, each of the first
   # three runs of this split (2026-12-22) failed a different test on timing.
   # Cost: with `release` a check holds five Mac runners at once.
   ios-test:
-    needs: scope
+    needs: [scope, ios-underway]
     if: needs.scope.outputs.ios == 'true'
     runs-on: macos-26
     permissions:
@@ -312,7 +335,7 @@ jobs:
   # Its own runner, beside `ios-build` rather than after it: ~11 minutes off the
   # wait for the same Mac minutes.
   release:
-    needs: scope
+    needs: [scope, ios-underway]
     if: needs.scope.outputs.ios == 'true'
     runs-on: macos-26
     # 45, not 30: on 2026-10-30 the games overhaul's nine new games ran a
