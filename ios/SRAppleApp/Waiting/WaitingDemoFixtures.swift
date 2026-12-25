@@ -136,7 +136,7 @@ final class WaitingDemo: @unchecked Sendable {
 
     /// Things from different parts of a life that matter more together.
     private static func together(_ clock: SRDemoFixtures.DemoClock) -> [Row] {
-        let rate: [[String: Any]] = [["op": "good", "label": "Good to know"], ["op": "snooze", "label": "Not today"], ["op": "no", "label": "Not worth it", "tone": "no"]]
+        let rate: [[String: Any]] = [["op": "good", "label": "Good to know"], ["op": "snooze", "label": "Not today"], ["op": "no", "label": "Not this one", "tone": "no"]]
         func ask(_ what: String) -> [String: Any] { ["op": "ask", "label": "Sort it with jkai", "ask": "Sort this out with me: \(what)"] }
         return [
             row("joined:demo-passport", "joined", "later", "Your passport and the Lisbon trip", "It runs out five weeks after you land, and the airline wants three months. A renewal takes about three weeks.",
