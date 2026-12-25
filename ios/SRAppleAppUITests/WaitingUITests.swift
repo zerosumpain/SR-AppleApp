@@ -33,6 +33,24 @@ final class WaitingUITests: XCTestCase {
         XCTAssertFalse(approve.exists, "an answered approval can be answered again")
     }
 
+    /// Actions is on Home whatever the day has, and what goes together is dealt
+    /// with there, by a button, and taken back.
+    @MainActor func testWhatGoesTogetherIsDealtWithFromHome() {
+        let app = launch()
+        let door = app.descendants(matching: .any)["home-stop-actions"].firstMatch
+        XCTAssertTrue(app.scrollDown(to: door), "no way to Actions on Home")
+        door.waitUntilStill()
+        door.tap()
+        let row = app.descendants(matching: .any)["waiting-joined:demo-passport"].firstMatch
+        XCTAssertTrue(app.scrollDown(to: row), "nothing that goes together")
+        row.waitUntilStill()
+        row.tap()
+        let press = app.buttons["waiting-answer-do"].firstMatch
+        XCTAssertTrue(app.scrollDown(to: press), "no button that deals with it")
+        press.tap()
+        XCTAssertTrue(app.buttons["waiting-answer-undo"].firstMatch.waitForExistence(timeout: 10), "it cannot be taken back")
+    }
+
     /// Words, then the button that needs them.
     @MainActor func testABuildsQuestionIsAnsweredInWords() {
         let app = launch()

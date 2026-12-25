@@ -1,6 +1,8 @@
 import Foundation
 
-// Waiting on you (John, 2026-12-22: "there's a bunch of jkai approvals that
+// Actions, called Waiting on you until John asked for "a new screen … called
+// actions, off the main page that takes you to this list of aggregate info"
+// (2026-12-25). It began (2026-12-22: "there's a bunch of jkai approvals that
 // pop up on the app, and then require me to open jkai on the web"): every
 // approval, plan, question, dropped connection, failed workflow, paused build
 // and idea in one list, each answered where it is.
@@ -8,7 +10,7 @@ import Foundation
 // The site decides what each one says AND which answers it takes
 // (`$lib/today/waiting.ts` in SR-Main), so a new kind of thing, or a better
 // word for an old one, needs no new app. What the app adds is the page: how it
-// opens, what it calls its three parts, and how an answer is given.
+// opens, what it calls its parts, and how an answer is given.
 //
 // The one exception is a jkai turn stopped mid-sentence. Its item carries the
 // frame the chat draws (`gate`) and is answered the way the chat answers it.
@@ -41,7 +43,7 @@ struct WaitingRef: Hashable {
 
 /// `GET /api/native/waiting`.
 struct WaitingList: Decodable, Equatable {
-    /// What is held up. Ideas are on the list and never in this.
+    /// What is held up. Ideas and what goes together are on the list and never in this.
     let count: Int
     let items: [WaitingItem]
     /// How many more ideas there are than were sent.
@@ -81,6 +83,10 @@ struct WaitingList: Decodable, Equatable {
     /// Only what is held up: what Home, Chat and More go by. PURE.
     var heldUp: WaitingList { holding(items.filter { $0.part != .later }) }
 
+    /// What daydream has put together from different parts of his life, best
+    /// first. PURE.
+    var joined: [WaitingItem] { items.filter { $0.kind == .joined } }
+
     /// With these gone. PURE.
     func without(_ ids: Set<String>) -> WaitingList { holding(items.filter { !ids.contains($0.id) }) }
 
@@ -108,7 +114,7 @@ struct WaitingItem: Decodable, Equatable, Identifiable {
     enum Part: String, Decodable, CaseIterable { case now, stopped, later }
 
     enum Kind: String, Decodable {
-        case approval, plan, question, key, cut, connection, flow, build, fix, note, idea
+        case approval, plan, question, key, cut, connection, flow, build, fix, note, idea, joined
         /// Something the site has learned to ask since this app was built. Its
         /// words and answers are all here, so it is drawn and answered anyway.
         case other
@@ -302,6 +308,9 @@ struct WaitingReply: Decodable, Equatable {
 }
 
 enum WaitingWords {
+    static let page = "Actions"
+    static let together = "Worth more together"
+
     /// What each part of the page is called.
     static func heading(_ part: WaitingItem.Part) -> String {
         switch part {
@@ -317,22 +326,24 @@ enum WaitingWords {
         guard let list else { return LineSentence(runs: [.init(failed ? "I couldn’t look just now." : "Finding what needs you…")]) }
         let left = list.items.filter { !answered.contains($0.id) }
         let now = left.filter { $0.part == .now }.count, stopped = left.filter { $0.part == .stopped }.count
-        let later = left.filter { $0.part == .later }.count + list.moreIdeas
+        let joined = left.filter { $0.kind == .joined }.count
+        let later = left.filter { $0.part == .later }.count - joined + list.moreIdeas
+        let together: [LineSentence.Run] = joined == 0 ? [] : [.init(" "), .init(things(joined).uppercasedFirst, .strong), .init(" worth seeing together.")]
         var runs: [LineSentence.Run] = []
         if now > 0 {
             runs = [.init("jkai is waiting on "), .init(now == 1 ? "one answer" : "\(now) answers", .bad)]
             if stopped > 0 { runs += [.init(", and "), .init(things(stopped), .strong), .init(stopped == 1 ? " has stopped" : " have stopped")] }
-            return LineSentence(runs: runs + [.init(".")])
+            return LineSentence(runs: runs + [.init(".")] + together)
         }
         if stopped > 0 {
             runs = [.init(things(stopped).uppercasedFirst, .strong), .init(stopped == 1 ? " has stopped until you look." : " have stopped until you look.")]
-            return LineSentence(runs: runs)
+            return LineSentence(runs: runs + together)
         }
         // Something could not be read, or this is from before the last look
         // failed, so it cannot say there is nothing.
-        guard list.missing.isEmpty, !failed else { return LineSentence(runs: [.init("Nothing is waiting on you that I can see.")]) }
+        guard list.missing.isEmpty, !failed else { return LineSentence(runs: [.init("Nothing is waiting on you that I can see.")] + together) }
         runs = [.init("Nothing is waiting on you", .good), .init(".")]
-        if later > 0 { runs.append(.init(" There’s plenty for when you like.")) }
+        if joined > 0 { runs += together } else if later > 0 { runs.append(.init(" There’s plenty for when you like.")) }
         return LineSentence(runs: runs)
     }
 
@@ -344,8 +355,20 @@ enum WaitingWords {
     }
 
     /// The one that is open when the page is: the first thing jkai is holding
-    /// for. Anything else is his to open. PURE.
-    static func firstOpen(_ list: WaitingList) -> String? { list.items.first { $0.part == .now }?.id }
+    /// for or, with nothing held up at all, the best of what goes together, so
+    /// its buttons are there. Anything else is his to open. PURE.
+    static func firstOpen(_ list: WaitingList) -> String? {
+        if let held = list.items.first(where: { $0.part == .now }) { return held.id }
+        return list.count == 0 ? list.joined.first?.id : nil
+    }
+
+    /// The row on Home that is always there and opens the page. PURE.
+    static func door(_ held: WaitingList?, joined: [WaitingItem], answered: Set<String> = []) -> (detail: String, figure: String?) {
+        let together = joined.filter { !answered.contains($0.id) }
+        let left = held?.items.filter { $0.part != .later && !answered.contains($0.id) } ?? []
+        let count = together.count + left.count
+        return (together.first?.title ?? left.first?.title ?? "Everything for you to decide, in one list", count > 0 ? "\(count)" : nil)
+    }
 
     /// What a stopped turn's row is called while its card is open under it:
     /// the card has the question itself at the top. PURE.

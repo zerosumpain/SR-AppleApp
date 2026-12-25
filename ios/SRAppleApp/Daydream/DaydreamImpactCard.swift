@@ -6,7 +6,7 @@ import Charts
 /// The share you called worth knowing over the last 28 days, how that moved
 /// against the 28 before, how much of what it wrote got an answer, and what
 /// came of the answers. Under it, twelve weeks of answers as stacked bars:
-/// worth knowing in ink blue, not for me in orange, not answered pale.
+/// worth knowing in ink blue, turned down in orange, not answered pale.
 /// The site's `/jkai/daydreams/impact` has the full picture.
 struct DaydreamImpactCard: View {
     let impact: DaydreamImpact
@@ -127,7 +127,7 @@ struct DaydreamImpactCard: View {
     }
 
     static let worth = "Worth knowing"
-    static let notForMe = "Not for me"
+    static let notForMe = "Turned down"
     static let unanswered = "Not answered"
 
     /// Each week as three stacked pieces, in the legend's order. The last

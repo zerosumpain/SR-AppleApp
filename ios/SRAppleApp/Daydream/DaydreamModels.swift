@@ -148,7 +148,7 @@ enum DaydreamReason: String, Codable, Hashable, CaseIterable {
     var label: String {
         switch self {
         case .alreadyKnew: return "Already knew"
-        case .notMyThing: return "Not my thing"
+        case .notMyThing: return "Fewer like this"
         case .notNow: return "Not now"
         case .didIt: return "Did it"
         }

@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Demo "Waiting on you"
+// MARK: - Demo "Actions"
 //
 // One of each thing that can wait, answered the way the site answers it, so
 // the page can be used and photographed with nothing connected. It remembers
@@ -30,11 +30,14 @@ final class WaitingDemo: @unchecked Sendable {
     private var answered: Set<String> = []
     /// Ideas jkai has written a plan for.
     private var planned: Set<String> = []
+    /// What a button has dealt with, which can be taken back.
+    private var done: Set<String> = []
 
     func reset() {
         lock.lock(); defer { lock.unlock() }
         answered = []
         planned = []
+        done = []
     }
 
     // MARK: The list
@@ -44,7 +47,7 @@ final class WaitingDemo: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let held = Self.held(clock).filter { !answered.contains($0.id) }
         let ideas = Self.ideas.filter { !answered.contains("idea:\($0.slug)") }
-        var items = held.map(\.fields)
+        var items = held.map(\.fields) + Self.together(clock).filter { !answered.contains($0.id) }.map { done.contains($0.id) ? Self.settled($0) : $0.fields }
         if let wanted {
             items += Self.whenever(clock).filter { !answered.contains($0.id) }.map(\.fields)
             items += ideas.prefix(wanted).map { idea($0) }
@@ -131,6 +134,27 @@ final class WaitingDemo: @unchecked Sendable {
                    ["form": form, "link": ["label": "Do it on the website instead", "url": "https://strangeramblings.com/admin/connections"]])
     }
 
+    /// Things from different parts of a life that matter more together.
+    private static func together(_ clock: SRDemoFixtures.DemoClock) -> [Row] {
+        let rate: [[String: Any]] = [["op": "good", "label": "Good to know"], ["op": "snooze", "label": "Not today"], ["op": "no", "label": "Not this one", "tone": "no"]]
+        func ask(_ what: String) -> [String: Any] { ["op": "ask", "label": "Sort it with jkai", "ask": "Sort this out with me: \(what)"] }
+        return [
+            row("joined:demo-passport", "joined", "later", "Your passport and the Lisbon trip", "It runs out five weeks after you land, and the airline wants three months. A renewal takes about three weeks.",
+                at: clock.iso(minutesAgo: 50),
+                rows: [("Trip", "Lisbon, four days in February"), ("Document", "Passport scan, with its last day"), ("Email", "The airline: check your travel documents"),
+                       ("What to do", "Start the renewal this week"), ("Worth", "Plans, 88 out of 100")],
+                answers: [["op": "do", "label": "Put it in my to-dos", "tone": "yes", "busy": "Adding it"], ask("the passport and the Lisbon trip.")] + rate),
+            row("joined:demo-insurance", "joined", "later", "Two policies for the same bike", "The renewal email and the house insurance both cover it. Dropping one saves £64 a year.",
+                at: clock.iso(minutesAgo: 60 * 5),
+                rows: [("Email", "Your cycle cover renews on the 9th"), ("Document", "Home insurance schedule"), ("Worth", "Money, 74 out of 100")],
+                answers: [ask("the two policies that cover the same bike.")] + rate),
+        ]
+    }
+
+    private static func settled(_ one: Row) -> [String: Any] {
+        one.fields.merging(["detail": "On your to-do list", "answers": [["op": "undo", "label": "Undo"]]]) { $1 }
+    }
+
     private static func whenever(_ clock: SRDemoFixtures.DemoClock) -> [Row] {
         [
             row("fix:demo-morning-brief", "fix", "later", "Morning brief keeps going wrong", "The forecast takes longer than the step will wait for on a cold morning.",
@@ -210,6 +234,10 @@ final class WaitingDemo: @unchecked Sendable {
             default: break
             }
         }
+        if let one = Self.together(clock).first(where: { $0.id == id }), op == "do" || op == "undo" {
+            if op == "do" { done.insert(id) } else { done.remove(id) }
+            return Self.json(["ok": true, "message": op == "do" ? "On your to-do list." : "Taken back.", "item": op == "do" ? Self.settled(one) : one.fields])
+        }
         answered.insert(id)
         return Self.json(["ok": true, "message": Self.replies[op] ?? "Done.", "item": NSNull()])
     }
@@ -219,6 +247,7 @@ final class WaitingDemo: @unchecked Sendable {
         "accept": "Queued for tonight. It stops at a pull request.", "later": "Moved down the list.",
         "answer": "jkai has rewritten the brief, and starts on it in about ten minutes.",
         "build": "Building it. You will hear when there is something to look at.", "drop": "Off the list. The work so far is kept.",
+        "good": "Noted. More like it.", "snooze": "Back tomorrow.", "no": "Gone. It takes more to show you one like it now.",
     ]
 
     private static let emailJob = "demo-waiting-email"
