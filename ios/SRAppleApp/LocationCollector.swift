@@ -41,6 +41,11 @@ import UIKit
     /// The last trip-day fix put in the trail (`recordTripFixes`).
     private var lastTripFix: CLLocation?
     private var reference: CLLocation?
+    /// The last point put in the trail, for "Move after" (`MovementPolicy`).
+    private var lastKept: CLLocation?
+    /// Awake, but still for as long as GPS waits before sleeping: either the
+    /// gate is off or something blocks it. The pill goes until it moves again.
+    private var settled = false
     private var heartbeat: Timer?
     var onUpdate: (() -> Void)?
     /// Only published when the words change: it is set on every fix, and an
@@ -104,11 +109,10 @@ import UIKit
         self.gate = outbox.state.gateState
         super.init()
         manager.delegate = self
-        // No blue location pill in the status bar for everyday family
-        // sharing — a phone on a desk all day showed it all day (John,
-        // 2026-10-20). Honoured with "Always" permission; under "While Using"
-        // iOS shows it regardless. Close tracking turns it on for its stretch
-        // (`beginOutingRadio`), where a visible reminder belongs.
+        // No blue location pill until GPS is awake: a phone on a desk all day
+        // showed it all day (John, 2026-10-20). On the move it has to be on,
+        // or iOS suspends the app — see `EverydayRadio`. Honoured with
+        // "Always" permission; under "While Using" iOS shows it regardless.
         manager.showsBackgroundLocationIndicator = false
         applySettings()
     }
@@ -116,8 +120,7 @@ import UIKit
     /// Push the current settings at Core Location and the policy.
     ///
     /// Called on start, after every fix, and when the settings screen saves.
-    /// `desiredAccuracy` and `distanceFilter` are the two the radio actually
-    /// responds to, and they differ by whether the phone is moving — standing
+    /// `desiredAccuracy` differs by whether the phone is moving — standing
     /// still is the case that does not need a GPS fix and was paying for one.
     func applySettings() {
         let s = settings
@@ -138,10 +141,23 @@ import UIKit
             try? outbox.change { $0.gateState = .tracking; $0.anchor = nil }
         }
         manager.activityType = s.activity.coreLocationValue
-        manager.pausesLocationUpdatesAutomatically = s.pausesAutomatically
-        manager.desiredAccuracy = (policy.moving ? s.movingAccuracy : s.stationaryAccuracy).coreLocationValue
-        manager.distanceFilter = policy.moving ? s.movingDistanceFilter : s.stationaryDistanceFilter
+        applyRadio()
         restartHeartbeat()
+    }
+
+    /// `EverydayRadio`, put on the manager. Only what differs: each assignment
+    /// can make Core Location restart its updates, and this runs on every fix.
+    private func applyRadio() {
+        let radio = EverydayRadio(settings: settings, moving: policy.moving, settled: settled)
+        let accuracy = radio.accuracy.coreLocationValue
+        if manager.desiredAccuracy != accuracy { manager.desiredAccuracy = accuracy }
+        if manager.distanceFilter != kCLDistanceFilterNone { manager.distanceFilter = kCLDistanceFilterNone }
+        if manager.pausesLocationUpdatesAutomatically != radio.pausesAutomatically {
+            manager.pausesLocationUpdatesAutomatically = radio.pausesAutomatically
+        }
+        // Asleep there is no GPS to show a pill for.
+        let pill = radio.showsPill && gate == .tracking && outbox.state.sharing
+        if manager.showsBackgroundLocationIndicator != pill { manager.showsBackgroundLocationIndicator = pill }
     }
 
     /// The timer that asks for a fix while the process is alive.
@@ -259,6 +275,8 @@ import UIKit
         manager.showsBackgroundLocationIndicator = false
         policy = MovementPolicy(settings: outbox.state.location)
         reference = nil
+        lastKept = nil
+        settled = false
         stillSince = nil
         armedAt = nil
         gate = .tracking
@@ -338,6 +356,7 @@ import UIKit
         manager.startMonitoringSignificantLocationChanges()
         if settings.motion.visitMonitoring { manager.startMonitoringVisits() }
         manager.stopUpdatingLocation()
+        manager.showsBackgroundLocationIndicator = false
         heartbeat?.invalidate(); heartbeat = nil
 
         gate = .armed
@@ -508,8 +527,11 @@ import UIKit
         gate = .tracking
         armedAt = nil
         stillSince = nil
+        settled = false
         running = true
         try? outbox.change { $0.gateState = .tracking; $0.anchor = nil }
+        // Before `startUpdatingLocation`: this is often a background wake, and
+        // the pill and the missing distance filter are what let it last.
         applySettings()
         manager.startUpdatingLocation()
         if settings.significantChangeMonitoring, CLLocationManager.significantLocationChangeMonitoringAvailable() {
@@ -754,33 +776,38 @@ import UIKit
                   location.horizontalAccuracy >= 0,
                   location.horizontalAccuracy <= settings.accuracyCeiling else { continue }
             let distance = reference.map { location.distance(from: $0) } ?? 0
-            let worthKeeping = policy.shouldRecord(at: location.timestamp, speed: max(0, location.speed), distance: distance, accuracy: location.horizontalAccuracy)
+            let worthKeeping = policy.shouldRecord(at: location.timestamp, speed: max(0, location.speed), distance: distance, accuracy: location.horizontalAccuracy,
+                                                   fromLast: lastKept.map { location.distance(from: $0) })
             if reference == nil || distance > max(30, location.horizontalAccuracy * 2) { reference = location }
+            // How long it has been still, whether or not the gate is on: the
+            // gate sleeps on it, and the pill goes on it.
+            let setOffAgain = settled && policy.moving
+            if policy.moving {
+                stillSince = nil
+                settled = false
+            } else if stillSince == nil {
+                stillSince = location.timestamp
+            }
+            let stillLongEnough = stillSince.map { location.timestamp.timeIntervalSince($0) >= settings.motion.sleepAfter } ?? false
+            if stillLongEnough { settled = true }
             // Re-apply: the moving/stationary split is the whole saving, so it
             // has to follow the state change rather than wait for a restart.
-            // Only when it differs: each assignment can make Core Location
-            // restart its updates, and this runs on every fix.
-            let accuracy = (policy.moving ? settings.movingAccuracy : settings.stationaryAccuracy).coreLocationValue
-            let filter = policy.moving ? settings.movingDistanceFilter : settings.stationaryDistanceFilter
-            if manager.desiredAccuracy != accuracy { manager.desiredAccuracy = accuracy }
-            if manager.distanceFilter != filter { manager.distanceFilter = filter }
+            applyRadio()
+            // The pill has just come back; ask again so the session runs under it.
+            if setOffAgain { manager.startUpdatingLocation() }
 
-            if worthKeeping { record(location, moving: policy.moving) }
+            if worthKeeping {
+                lastKept = location
+                record(location, moving: policy.moving)
+            }
 
             // Step 6 → step 1. Evaluated on every accepted fix rather than only
             // on a recorded one, or a stationary phone recording every ten
             // minutes would take ten minutes longer to fall asleep than asked.
-            if settings.motion.enabled {
-                if policy.moving {
-                    stillSince = nil
-                } else {
-                    if stillSince == nil { stillSince = location.timestamp }
-                    if let since = stillSince,
-                       location.timestamp.timeIntervalSince(since) >= settings.motion.sleepAfter {
-                        arm(at: location)
-                        return
-                    }
-                }
+            if settings.motion.enabled, stillLongEnough {
+                arm(at: location)
+                // Asleep now, or blocked and trying again on a later fix.
+                return
             }
         }
     }
