@@ -99,66 +99,31 @@ struct PlanCard: View {
     }
 }
 
-/// Questions back from jkai, answered in place.
+/// Questions back from jkai, answered in place: its options as buttons, the one
+/// it would pick first, and always room for something else. A single question
+/// is answered by the press; several are answered together.
 struct ClarifyCard: View {
     let gate: ClarifyGate
     let answering: Bool
     let answer: ([String: String]) -> Void
-    @State private var answers: [String: String] = [:]
+    @State private var picked: [String: Picked] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SRLabel(text: gate.questions.count == 1 ? "A question" : "\(gate.questions.count) questions")
-            ForEach(gate.questions) { question in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(question.text)
-                        .font(SR.Text.bodyMedium(15))
-                        .foregroundStyle(SR.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if question.choices.isEmpty {
-                        TextField("Your answer", text: binding(question.id), axis: .vertical)
-                            .font(SR.Text.body())
-                            .lineLimit(1...4)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .srGlass(.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    } else {
-                        // Choices as a column of rows, not a segmented control:
-                        // a choice is often a sentence, and segments truncate.
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(question.choices, id: \.self) { choice in
-                                Button {
-                                    SRHaptic.select()
-                                    answers[question.id] = choice
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: answers[question.id] == choice ? "largecircle.fill.circle" : "circle")
-                                            .foregroundStyle(answers[question.id] == choice ? SR.accent : SR.inkMuted)
-                                        Text(choice)
-                                            .font(SR.Text.body(15))
-                                            .foregroundStyle(SR.ink)
-                                            .multilineTextAlignment(.leading)
-                                        Spacer(minLength: 0)
-                                    }
-                                    .frame(minHeight: SR.tapTarget)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 18) {
+            SRLabel(text: gate.questions.count == 1 ? "Your call" : "\(gate.questions.count) questions")
+            ForEach(gate.questions) { ask($0) }
+            if showsSend {
+                Button {
+                    SRHaptic.ok()
+                    send()
+                } label: {
+                    SRAnswer(title: "Send", icon: "arrow.up", ink: SR.paper, fill: SR.accent)
                 }
+                .buttonStyle(SRPressStyle())
+                .disabled(answering || !complete)
+                .opacity(answering || !complete ? 0.45 : 1)
+                .accessibilityIdentifier("clarify-send")
             }
-
-            Button {
-                SRHaptic.ok()
-                answer(answers.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-            } label: {
-                SRAnswer(title: "Answer", icon: "arrow.up", ink: SR.paper, fill: SR.accent)
-            }
-            .buttonStyle(SRPressStyle())
-            .disabled(answering || !complete)
-            .opacity(answering || !complete ? 0.45 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
@@ -169,11 +134,96 @@ struct ClarifyCard: View {
         )
     }
 
-    private var complete: Bool {
-        gate.questions.allSatisfy { !(answers[$0.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private func ask(_ question: ClarifyGate.Question) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question.text)
+                .font(SR.Text.title(16))
+                .foregroundStyle(SR.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if question.multiple {
+                Text("Choose as many as you like.")
+                    .font(SR.Text.secondary())
+                    .foregroundStyle(SR.inkMuted)
+            }
+            ForEach(question.options, id: \.label) { option(of: question, $0) }
+            TextField(question.options.isEmpty ? "Your answer" : "Something else", text: own(question), axis: .vertical)
+                .font(SR.Text.body())
+                .foregroundStyle(SR.ink)
+                .lineLimit(1...4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SR.ink.opacity(0.05)))
+                .disabled(answering)
+                .accessibilityIdentifier("clarify-own-\(question.id)")
+        }
     }
 
-    private func binding(_ id: String) -> Binding<String> {
-        Binding(get: { answers[id] ?? "" }, set: { answers[id] = $0 })
+    private func option(of question: ClarifyGate.Question, _ option: ClarifyGate.Option) -> some View {
+        let on = picked[question.id]?.labels.contains(option.label) ?? false
+        return Button {
+            SRHaptic.select()
+            picked[question.id, default: Picked()].press(option.label, multiple: question.multiple)
+            if gate.answersOnPress { send() }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(option.label)
+                        .font(SR.Text.title(15))
+                        .foregroundStyle(SR.ink)
+                        .multilineTextAlignment(.leading)
+                    if option.recommended {
+                        Text("Recommended")
+                            .font(SR.Text.label())
+                            .foregroundStyle(SR.accent)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                    if question.multiple {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(on ? SR.accent : SR.inkMuted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if let detail = option.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(SR.Text.secondary())
+                        .foregroundStyle(SR.inkSecondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SR.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? SR.accent : SR.line, lineWidth: on ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(SRPressStyle())
+        .disabled(answering)
+        .opacity(answering ? 0.45 : 1)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("clarify-option")
+    }
+
+    /// With one question, Send is only for words typed: a press has gone already.
+    private var showsSend: Bool {
+        !gate.answersOnPress || !(picked[gate.questions[0].id]?.own ?? "").isEmpty
+    }
+
+    private var complete: Bool {
+        gate.questions.allSatisfy { !(picked[$0.id]?.answer ?? "").isEmpty }
+    }
+
+    private func send() {
+        guard complete, !answering else { return }
+        answer(Dictionary(uniqueKeysWithValues: gate.questions.map { ($0.id, picked[$0.id]?.answer ?? "") }))
+    }
+
+    private func own(_ question: ClarifyGate.Question) -> Binding<String> {
+        Binding(
+            get: { picked[question.id]?.own ?? "" },
+            set: { picked[question.id, default: Picked()].type($0, multiple: question.multiple) }
+        )
     }
 }
