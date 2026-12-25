@@ -28,8 +28,8 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(send.isEnabled)
         send.tap()
 
-        // Past the deferred second clear, so a draft written back by the text
-        // view would be on screen by now.
+        // Past anything the keyboard was still holding, so words written back
+        // would be on screen by now.
         let later = expectation(description: "after the send")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { later.fulfill() }
         wait(for: [later], timeout: 5)
@@ -89,6 +89,48 @@ final class ChatComposerTests: XCTestCase {
         let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Robin has it")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 15), "the turn did not carry on after a yes")
         XCTAssertFalse(approve.exists, "the card is still there after its answer")
+    }
+
+    /// jkai shows how it is going about it, asks which, takes the press as the
+    /// answer, and says what it can do next.
+    @MainActor func testAChoiceIsAPressAndTheTurnCarriesOn() {
+        let app = openTrainingThread()
+        let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 15))
+        composer.tap()
+        composer.typeText("Plan a walk for Saturday")
+        app.buttons["chat-send"].tap()
+
+        let river = app.buttons.matching(NSPredicate(format: "identifier == 'clarify-option' AND label CONTAINS 'The river path'")).firstMatch
+        XCTAssertTrue(river.waitForExistence(timeout: 15), "the choice did not appear")
+        XCTAssertTrue(app.descendants(matching: .any)["clarify-own-q1"].firstMatch.exists, "there is no room for something else")
+        shoot(app, "Chat — a choice")
+        river.tap()
+
+        let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "The river path it is")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "the turn did not carry on after the choice")
+        let next = app.buttons["Put it in my calendar"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "what it can do next is not offered")
+        shoot(app, "Chat — steps and next moves")
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Put it in my calendar"].firstMatch.waitForExistence(timeout: 10), "a next move is sent, not drafted")
+        XCTAssertFalse(((composer.value as? String) ?? "").contains("calendar"))
+    }
+
+    /// The same question, answered in the message box instead.
+    @MainActor func testTypingAnswersTheQuestion() {
+        let app = openTrainingThread()
+        let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 15))
+        composer.tap()
+        composer.typeText("Plan a walk for Saturday")
+        app.buttons["chat-send"].tap()
+        XCTAssertTrue(app.buttons["clarify-option"].firstMatch.waitForExistence(timeout: 15))
+        composer.tap()
+        composer.typeText("The beach")
+        app.buttons["chat-send"].tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "The beach it is")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "typing did not answer the question")
     }
 
     // MARK: - The richer thread

@@ -219,7 +219,10 @@ final class SRDemoSession: @unchecked Sendable {
         let card = cards[jobId]
         lock.unlock()
         if let card, card.answer == nil {
-            return Self.events([["type": "connected"], ["type": "status", "text": card.ask.doing], card.ask.card(jobId: jobId)], from: 1)
+            var frames: [[String: Any]] = [["type": "connected"], ["type": "status", "text": card.ask.doing]]
+            if let steps = card.ask.steps(answered: false) { frames.append(steps) }
+            frames.append(card.ask.card(jobId: jobId))
+            return Self.events(frames, from: 1)
         }
         guard let reply else { return nil }
 
@@ -229,7 +232,10 @@ final class SRDemoSession: @unchecked Sendable {
             let chunk = words[start..<min(start + 4, words.count)].joined(separator: " ")
             frames.append(["type": "token", "delta": start + 4 < words.count ? chunk + " " : chunk])
         }
-        frames.append(["type": "done", "result": ["reply": reply]])
+        var result: [String: Any] = ["reply": reply]
+        if let steps = card?.ask.steps(answered: true) { result["steps"] = steps }
+        if let next = card?.ask.next { result["next"] = next }
+        frames.append(["type": "done", "result": result])
         // After a card, the numbering carries on from it.
         return Self.events(frames, from: card == nil ? 1 : 10)
     }
@@ -237,6 +243,9 @@ final class SRDemoSession: @unchecked Sendable {
     /// `PATCH …/chat?jobId=`: the answer to a card, and what jkai says next.
     func answerCard(jobId: String, body: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
         let fields = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if let answers = fields["answers"] as? [String: String] {
+            return settle(jobId, key: false, answers.values.first ?? "", yes: true, clock) ? #"{"ok":true}"# : nil
+        }
         guard let decision = fields["decision"] as? String else { return nil }
         return settle(jobId, key: false, decision, yes: decision == "approved", clock) ? #"{"ok":true}"# : nil
     }
@@ -247,9 +256,10 @@ final class SRDemoSession: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard let card = cards[jobId], (card.ask == .key) == key, card.answer == nil else { return false }
         cards[jobId] = (card.conversation, card.ask, answer)
-        let reply = yes ? card.ask.yes : card.ask.no
+        let reply = card.ask == .walk ? "\(answer) it is. " + card.ask.yes : yes ? card.ask.yes : card.ask.no
         replies[jobId] = reply
-        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0)))
+        sent[card.conversation, default: []].append(Self.message(id: "\(jobId)-a", role: "assistant", content: reply, at: clock.iso(minutesAgo: 0),
+                                                                 steps: card.ask.steps(answered: true), next: card.ask.next))
         return true
     }
 
@@ -276,15 +286,30 @@ final class SRDemoSession: @unchecked Sendable {
     }
 
     /// What the demo's jkai stops for, as the site words it: two things it will
-    /// not do without a yes, and one it has no key for.
+    /// not do without a yes, one it has no key for, and one that is yours to
+    /// choose.
     private enum DemoAsk {
-        case email, build, key
+        case email, build, key, walk
+
+        /// How it goes about the one with a choice in it.
+        func steps(answered: Bool) -> [String: Any]? {
+            guard self == .walk else { return nil }
+            let list: [[String: Any]] = [
+                ["title": "Check the forecast", "status": "done"],
+                ["title": "Find walks near home", "status": "done"],
+                ["title": "Plan the one you pick", "status": answered ? "done" : "doing"],
+            ]
+            return ["type": "steps", "approach": "I’ll check the forecast, then find walks that suit it.", "steps": list]
+        }
+
+        var next: [String]? { self == .walk ? ["Put it in my calendar", "Find lunch near the end"] : nil }
 
         static func about(_ message: String) -> DemoAsk? {
             let text = message.lowercased()
             if text.contains("email") { return .email }
             // Before the tides: a page about them is a build.
             if text.contains("build") { return .build }
+            if text.contains("plan a walk") { return .walk }
             return text.contains("tide") ? .key : nil
         }
 
@@ -293,6 +318,7 @@ final class SRDemoSession: @unchecked Sendable {
             case .email: return "Writing the email"
             case .build: return "Pricing the build"
             case .key: return "Looking up the tides"
+            case .walk: return "Looking at Saturday"
             }
         }
 
@@ -300,6 +326,7 @@ final class SRDemoSession: @unchecked Sendable {
             switch self {
             case .email: return "Sent. Robin has it, and I'll say here if they reply.\n\n*(Demo mode: nothing was sent.)*"
             case .build: return "Started. I'll say here when there's a preview to look at.\n\n*(Demo mode: nothing was started.)*"
+            case .walk: return "Set off at 11 and you’ll be back before the rain.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
             case .key: return "High water on Saturday is at 10:42 and again at 23:05. The beach is at its widest just before five.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
             }
         }
@@ -308,6 +335,7 @@ final class SRDemoSession: @unchecked Sendable {
             switch self {
             case .email: return "Not sent. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was sent.)*"
             case .build: return "Not started. Tell me what to change and I'll ask again.\n\n*(Demo mode: nothing was started.)*"
+            case .walk: return "No walk, then."
             case .key: return "No problem. I have no tide times without it, so check a harbour board before you set off.\n\n*(Demo mode: sample data, generated on this iPhone.)*"
             }
         }
@@ -329,6 +357,14 @@ final class SRDemoSession: @unchecked Sendable {
                     ("Spend", "up to 25 rounds, 2 hours, $2"),
                     ("Quota now", "ChatGPT 34% of the 5-hour window, 12% of the week"),
                 ], note: "It never goes live by itself.")
+            case .walk:
+                let options: [[String: Any]] = [
+                    ["label": "The river path", "detail": "4 miles, flat, a café half way", "recommended": true],
+                    ["label": "The hill", "detail": "5 miles, a steep finish, the best view"],
+                ]
+                let question: [String: Any] = ["id": "q1", "text": "Which walk shall I plan around?", "kind": "choice",
+                                               "choices": ["The river path", "The hill"], "options": options]
+                return ["type": "clarify", "clarifyId": "demo-walk", "questions": [question]]
             case .key:
                 // As SR-Main writes one (`formForRequest`).
                 return [
@@ -365,8 +401,13 @@ final class SRDemoSession: @unchecked Sendable {
         return sent[conversation] ?? []
     }
 
-    static func message(id: String, role: String, content: String, at: String) -> String {
-        "{\"id\": \(SRDemoFixtures.s(id)), \"role\": \(SRDemoFixtures.s(role)), \"content\": \(SRDemoFixtures.s(content)), \"createdAt\": \(SRDemoFixtures.s(at)), \"source\": \"web\", \"toolSteps\": [], \"attachments\": []}"
+    static func message(id: String, role: String, content: String, at: String, steps: [String: Any]? = nil, next: [String]? = nil) -> String {
+        func json(_ key: String, _ value: Any?) -> String {
+            guard let value, let data = try? JSONSerialization.data(withJSONObject: value) else { return "" }
+            return ", \"\(key)\": " + String(decoding: data, as: UTF8.self)
+        }
+        let more = json("steps", steps) + json("next", next)
+        return "{\"id\": \(SRDemoFixtures.s(id)), \"role\": \(SRDemoFixtures.s(role)), \"content\": \(SRDemoFixtures.s(content)), \"createdAt\": \(SRDemoFixtures.s(at)), \"source\": \"web\", \"toolSteps\": [], \"attachments\": []\(more)}"
     }
 
     /// A canned answer. Honest about being one, and useful about what the real
