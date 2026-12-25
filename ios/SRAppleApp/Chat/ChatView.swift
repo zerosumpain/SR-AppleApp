@@ -556,7 +556,9 @@ struct ChatScreen: View {
     /// Whether a thumb is still on the mic. Plain state, read by the async
     /// start: a release that lands before the recorder is up must still stop it.
     @State private var holdingMic = false
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
+    /// Sends so far: how the box knows its words have gone (`ComposerField`).
+    @State private var sends = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -692,7 +694,7 @@ struct ChatScreen: View {
                 if let opening, !openingAsked, store.messages.isEmpty {
                     openingAsked = true
                     atBottom = true
-                    Task { await store.send(opening) }
+                    Task { await store.send(opening, pressed: true) }
                 }
             }
         }
@@ -987,7 +989,7 @@ struct ChatScreen: View {
         case .send(let text):
             guard !store.sending else { return }
             atBottom = true
-            Task { await store.send(text) }
+            Task { await store.send(text, pressed: true) }
         case .compose(let text):
             askFromDesk(text)
         case .page(let page):
@@ -1089,16 +1091,21 @@ struct ChatScreen: View {
                     } else if store.transcribing {
                         transcribingPill
                     } else {
-                        TextField(store.pending.isEmpty ? "Message jkai" : "Say something about it", text: $draft, axis: .vertical)
-                            .font(SR.Text.body())
-                            .foregroundStyle(SR.ink)
-                            .lineLimit(1...6)
-                            .focused($composerFocused)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
+                        ComposerField(text: $draft, focused: $composerFocused, label: composerHint, sends: sends)
                             .frame(minHeight: 48)
+                            .overlay(alignment: .topLeading) {
+                                if draft.isEmpty {
+                                    Text(composerHint)
+                                        .font(SR.Text.body())
+                                        .foregroundStyle(SR.inkMuted)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 13)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .srGlass(.paper, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .accessibilityIdentifier("chat-composer")
                     }
 
                     if showsMic { micButton } else { sendButton }
@@ -1107,6 +1114,18 @@ struct ChatScreen: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
         })
+    }
+
+    private var composerHint: String {
+        if openQuestion != nil { return "Or type your answer" }
+        return store.pending.isEmpty ? "Message jkai" : "Say something about it"
+    }
+
+    /// A single question on the page: what is typed answers it. With several,
+    /// or a file beside the words, nobody could say which one it was for.
+    private var openQuestion: ClarifyGate? {
+        guard let gate = store.clarify, gate.questions.count == 1, store.pending.isEmpty, !store.sending else { return nil }
+        return gate
     }
 
     /// Send, or Stop while a turn runs.
@@ -1118,11 +1137,20 @@ struct ChatScreen: View {
             } else {
                 let text = draft
                 let refs = draftRefs
-                draftRefs = []
-                clearDraft()
+                draft = ""
+                sends += 1
                 atBottom = true
                 SRHaptic.tap()
-                Task { await store.send(text, refs: refs) }
+                if let question = openQuestion {
+                    // jkai is waiting on one thing, and this is the answer.
+                    Task {
+                        await store.answerClarify([question.questions[0].id: text])
+                        if store.clarify == question, draft.isEmpty { draft = text }
+                    }
+                } else {
+                    draftRefs = []
+                    Task { await store.send(text, refs: refs) }
+                }
             }
         } label: {
             Image(systemName: store.sending ? "stop.fill" : "arrow.up")
@@ -1331,24 +1359,6 @@ struct ChatScreen: View {
         } else {
             store.attach(data, filename: url.lastPathComponent, mimeType: mime)
         }
-    }
-
-    /// Empty the composer after a send — and then do it again a moment later.
-    ///
-    /// Setting the binding once was the whole of the old code, and on a phone
-    /// the sent text stayed in the box. The vertical `TextField` is a
-    /// `UITextView`, and the keyboard can still be holding input the binding
-    /// never saw — an inline prediction, an autocorrection waiting on the next
-    /// space, a dictation segment. The clear lands, the text view then commits
-    /// that pending input, and the whole draft is written back through the
-    /// binding. That is the diagnosis the symptom fits; it was not reproduced,
-    /// because the simulator has no predictive keyboard to hold anything.
-    ///
-    /// The second clear lands after that commit. Nobody types a character in
-    /// the gap, so it can only ever remove the sent text.
-    private func clearDraft() {
-        draft = ""
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { draft = "" }
     }
 
     private var sendable: Bool {

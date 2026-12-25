@@ -492,13 +492,22 @@ enum ChatLine {
         /// Only the newest answer asks to be followed up: a question put to
         /// an older one would be answered about this one.
         var newest = false
+        /// What jkai itself offered to do next. It knows the answer it gave,
+        /// so these come before anything worked out here.
+        var moves: [String] = []
     }
 
     /// Two or three taps, the answer's own first: what its desk offers, the
     /// page it came from, then a question that follows. PURE.
     static func next(_ answer: Answer, pages: Set<ChatPage> = Set(ChatPage.allCases), limit: Int = nextLimit) -> [ChatNext] {
         var out: [ChatNext] = []
-        if answer.newest, let ask = answer.asks.first {
+        let moves = answer.newest ? Array(answer.moves.prefix(limit)) : []
+        // One more place with jkai's own: a page to open is no reason to lose one.
+        let limit = moves.isEmpty ? limit : limit + 1
+        for (index, move) in moves.enumerated() {
+            out.append(.init(id: "move-\(index)", label: move, icon: "arrow.turn.down.right", act: .send(move)))
+        }
+        if moves.isEmpty, answer.newest, let ask = answer.asks.first {
             out.append(.init(id: ask.id, label: ask.label, icon: "arrow.turn.down.right", act: .compose(ask.text)))
         }
         // Its own link where it has one: `/health/sleep` says more than Health.
@@ -511,7 +520,7 @@ enum ChatLine {
             out.append(.init(id: from.rawValue, label: from.label, icon: from.icon, act: .page(from)))
         }
         if answer.hasDesk { out.append(.init(id: "desk", label: "On the desk", icon: "sidebar.right", act: .desk)) }
-        guard answer.newest else { return Array(out.prefix(limit)) }
+        guard answer.newest, moves.isEmpty else { return Array(out.prefix(limit)) }
         for question in follows(answer) where out.count < limit {
             out.append(.init(id: "follow-\(out.count)", label: question, icon: "arrow.turn.down.right", act: .send(question)))
         }

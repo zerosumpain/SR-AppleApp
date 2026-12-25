@@ -321,4 +321,19 @@ final class ChatLineTests: XCTestCase {
         XCTAssertEqual(ChatLine.family(unread: 0, latest: nil, ago: nil, known: false).spoken, "Write to everyone at once.")
         XCTAssertEqual(ChatLine.family(unread: 1, latest: "You: On my way", ago: nil).spoken, "One new message.", "a new one is never your own")
     }
+
+    // MARK: - What jkai offers itself
+
+    func testJkaisOwnOffersComeFirstAndSendThemselves() {
+        let answer = ChatLine.Answer(asks: [.init(id: "a", label: "Ask", text: "Longer")], hasDesk: true,
+                                     steps: [.init(tool: "health_sleep", failed: false)], text: "…", newest: true,
+                                     moves: ["Set a bedtime reminder", "Compare last week", "Show my best nights", "A fourth"])
+        XCTAssertEqual(ChatLine.next(answer).map(\.act), [.send("Set a bedtime reminder"), .send("Compare last week"), .send("Show my best nights"), .page(.sleep)])
+        let one = ChatLine.next(.init(text: "Yes.", newest: true, moves: ["Do it now"]))
+        XCTAssertEqual(one.map(\.label), ["Do it now"], "nothing made up here goes beside its own")
+    }
+
+    func testAnOlderAnswersOffersAreOver() {
+        XCTAssertEqual(ChatLine.next(.init(text: "…", moves: ["Do it now"])), [])
+    }
 }

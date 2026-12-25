@@ -74,7 +74,7 @@ struct ChatBubble: View {
                 ChatRailRow(mark: .working, span: spans.first) { TurnActivityPanel(activity: activity) }
             } else if message.lookedAtSomething {
                 ChatRailRow(mark: .lookedUp(failed: message.toolSteps.contains(where: \.failed)), span: spans.first) {
-                    ChatLookedUp(steps: message.toolSteps, sources: message.sources ?? [])
+                    ChatLookedUp(steps: message.toolSteps, sources: message.sources ?? [], checklist: message.checklist)
                 }
             }
             if activity == nil || message.hasAnswer {
@@ -270,6 +270,7 @@ struct TurnActivityPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let checklist = activity.checklist { TurnChecklistView(checklist: checklist) }
             Button {
                 withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
             } label: {
