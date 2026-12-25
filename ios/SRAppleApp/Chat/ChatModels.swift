@@ -190,6 +190,15 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     /// `PanelPage` never throws, so a page this build cannot read costs the
     /// drawer that page and never costs the transcript.
     var panel: PanelPage?
+    /// How jkai went about it. Absent when it had no need to say.
+    var checklist: TurnChecklist?
+    /// What it offered to do next, in the words a tap sends.
+    var moves: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, role, content, createdAt, source, toolSteps, attachments, artifacts, sources, panel
+        case checklist = "steps", moves = "next"
+    }
 
     var isUser: Bool { role == "user" }
 
@@ -230,8 +239,10 @@ struct TurnActivity: Hashable {
     var status: String?
     var thinking: String = ""
     var steps: [ToolStep] = []
+    /// Its own list of what it is going to do, ticked off as it goes.
+    var checklist: TurnChecklist?
 
-    var isEmpty: Bool { status == nil && thinking.isEmpty && steps.isEmpty }
+    var isEmpty: Bool { status == nil && thinking.isEmpty && steps.isEmpty && checklist == nil }
 }
 
 /// A turn that opened a gate this app cannot answer: a kind it does not know,

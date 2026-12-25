@@ -121,6 +121,8 @@ struct TurnRequest: Equatable {
     let conversationId: String
     let attachmentIds: [String]?
     let envelope: TurnEnvelope?
+    /// A tile or a next move he pressed: go ahead, rather than a question.
+    let pressed: Bool
 
     private struct Wire: Encodable {
         let message: String
@@ -128,6 +130,8 @@ struct TurnRequest: Equatable {
         let attachmentIds: [String]?
         let requestId: String
         let envelope: TurnEnvelope?
+        /// Left out unless it is one.
+        let pressed: Bool?
     }
 
     init(
@@ -135,6 +139,7 @@ struct TurnRequest: Equatable {
         conversationId: String,
         attachmentIds: [String]?,
         envelope: TurnEnvelope? = nil,
+        pressed: Bool = false,
         requestId: String = TurnStart.newRequestId()
     ) {
         self.requestId = requestId
@@ -142,6 +147,7 @@ struct TurnRequest: Equatable {
         self.conversationId = conversationId
         self.attachmentIds = attachmentIds
         self.envelope = envelope
+        self.pressed = pressed
     }
 
     /// The same message, attachments and envelope under a NEW `requestId` —
@@ -149,13 +155,13 @@ struct TurnRequest: Equatable {
     /// after the thread showed the first never arrived.
     func withFreshRequestId() -> TurnRequest {
         TurnRequest(message: message, conversationId: conversationId, attachmentIds: attachmentIds,
-                    envelope: envelope, requestId: TurnStart.newRequestId())
+                    envelope: envelope, pressed: pressed, requestId: TurnStart.newRequestId())
     }
 
     func body() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(Wire(message: message, conversationId: conversationId, attachmentIds: attachmentIds, requestId: requestId, envelope: envelope))
+        return try encoder.encode(Wire(message: message, conversationId: conversationId, attachmentIds: attachmentIds, requestId: requestId, envelope: envelope, pressed: pressed ? true : nil))
     }
 }
 

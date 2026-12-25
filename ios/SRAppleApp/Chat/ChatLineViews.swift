@@ -369,19 +369,26 @@ struct ChatRailRow<Content: View>: View {
 struct ChatLookedUp: View {
     let steps: [ToolStep]
     var sources: [ChatSource] = []
+    var checklist: TurnChecklist? = nil
     @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !steps.isEmpty { looked }
-            if open { ToolStepList(steps: steps).padding(.bottom, 4) }
+            if !steps.isEmpty || checklist != nil { looked }
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let checklist { TurnChecklistView(checklist: checklist) }
+                    if !steps.isEmpty { ToolStepList(steps: steps) }
+                }
+                .padding(.bottom, 4)
+            }
             if !sources.isEmpty { SourcesLine(sources: sources) }
         }
     }
 
     private var looked: some View {
         let plain = steps.map { ChatLine.Step(tool: $0.tool ?? "", failed: $0.failed) }
-        let label = ChatLine.lookedUp(plain) ?? "", failures = ChatLine.failures(plain)
+        let label = ChatLine.lookedUp(plain) ?? checklist?.summary ?? "", failures = ChatLine.failures(plain)
         return Button {
             SRHaptic.select()
             withAnimation(.snappy) { open.toggle() }
@@ -411,6 +418,68 @@ struct ChatLookedUp: View {
         let looked = Text(label).foregroundColor(SR.inkSecondary)
         guard let failures else { return looked }
         return looked + Text(" · \(failures)").foregroundColor(SR.warn)
+    }
+}
+
+/// How jkai is going about it: what it said it would do, ticked off as it
+/// goes. Nothing on it waits for anybody.
+struct TurnChecklistView: View {
+    let checklist: TurnChecklist
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let approach = checklist.approach, !approach.isEmpty {
+                Text(approach)
+                    .font(SR.Text.body(15))
+                    .foregroundStyle(SR.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(checklist.steps.enumerated()), id: \.offset) { _, step in
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Image(systemName: icon(step.status))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(tint(step.status))
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                    Text(step.title)
+                        .font(step.status == .doing ? SR.Text.bodyMedium(15) : SR.Text.body(15))
+                        .strikethrough(step.status == .skipped)
+                        .foregroundStyle(step.status == .doing ? SR.ink : SR.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(step.title), \(word(step.status))")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat-checklist")
+    }
+
+    private func icon(_ status: TurnChecklist.Status) -> String {
+        switch status {
+        case .done: return "checkmark.circle.fill"
+        case .doing: return "circle.dotted.circle"
+        case .skipped: return "minus.circle"
+        case .todo: return "circle"
+        }
+    }
+
+    private func tint(_ status: TurnChecklist.Status) -> Color {
+        switch status {
+        case .done: return SR.good
+        case .doing: return SR.accent
+        case .skipped, .todo: return SR.inkMuted
+        }
+    }
+
+    private func word(_ status: TurnChecklist.Status) -> String {
+        switch status {
+        case .done: return "done"
+        case .doing: return "in progress"
+        case .skipped: return "skipped"
+        case .todo: return "to do"
+        }
     }
 }
 
@@ -493,7 +562,7 @@ struct ChatNextTaps: View {
 
     private func hint(_ tap: ChatNext) -> String {
         switch tap.act {
-        case .send: return "Asks jkai this"
+        case .send: return "Sends this to jkai"
         case .compose: return "Puts the question in the box for you to send"
         case .page: return "Opens the page"
         case .link: return "Opens the link"
@@ -504,7 +573,7 @@ struct ChatNextTaps: View {
 
 extension ChatMessage {
     /// It went somewhere to answer, or cites something: a row of its own.
-    var lookedAtSomething: Bool { !toolSteps.isEmpty || !(sources ?? []).isEmpty }
+    var lookedAtSomething: Bool { !toolSteps.isEmpty || !(sources ?? []).isEmpty || checklist != nil }
 
     /// There is something of an answer to draw.
     var hasAnswer: Bool { !content.isEmpty || !attachments.isEmpty || !(artifacts ?? []).isEmpty }
@@ -526,6 +595,7 @@ extension ChatMessage {
     func next(newest: Bool, pages: Set<ChatPage>) -> [ChatNext] {
         guard !isUser, saysSomething else { return [] }
         var answer = ChatLine.Answer(steps: toolSteps.map { .init(tool: $0.tool ?? "", failed: $0.failed) }, text: content, newest: newest)
+        answer.moves = moves ?? []
         if let panel, panel.hasContent {
             answer.hasDesk = true
             for action in panel.actions {

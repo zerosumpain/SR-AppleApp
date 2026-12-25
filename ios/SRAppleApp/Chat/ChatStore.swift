@@ -448,7 +448,9 @@ final class ChatStore: ObservableObject {
 
     /// `refs`: what an "Ask jkai" hand-over is about (a capture, a note, a
     /// trip day, a health day), sent once with this message.
-    func send(_ text: String, extra: [ChatAttachment] = [], refs: [TurnRef] = []) async {
+    /// `pressed`: a tap on something that says what it does, which is a
+    /// go-ahead; words somebody typed are a message like any other.
+    func send(_ text: String, extra: [ChatAttachment] = [], refs: [TurnRef] = [], pressed: Bool = false) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !sending, !uploading else { return }
         // Only what actually arrived. A failed chip stays behind in the strip
@@ -460,7 +462,8 @@ final class ChatStore: ObservableObject {
             conversationId: conversationId,
             attachmentIds: attached.isEmpty ? nil : attached.map(\.id),
             // Where it was sent from, read once so a retry is the same bytes.
-            envelope: .phone(refs: refs)
+            envelope: .phone(refs: refs),
+            pressed: pressed
         )
         await start(request, attachments: attached)
     }
@@ -522,6 +525,7 @@ final class ChatStore: ObservableObject {
         messages.append(userBubble)
         liveBubbleId = addBubble(for: nil)
         livePage = nil
+        checklist = nil
 
         func failed(_ reason: String) -> FailedSend {
             FailedSend(request: request, attachments: attachments, bubbleId: userBubble.id,
@@ -659,6 +663,7 @@ final class ChatStore: ObservableObject {
         if let id = liveBubbleId { messages.removeAll { $0.id == id } }
         liveBubbleId = nil
         livePage = nil
+        checklist = nil
         sending = false
         activity = TurnActivity()
         failedSend = failed
@@ -709,6 +714,8 @@ final class ChatStore: ObservableObject {
     /// including blocks the phone does not draw. The bubble carries the
     /// shown version (`PanelReducer.shown`).
     private var livePage: PanelPage?
+    /// The turn's own list of steps, kept through a question it stops to ask.
+    private var checklist: TurnChecklist?
 
     private func begin(_ job: String) {
         clearElsewhere()
@@ -887,6 +894,7 @@ final class ChatStore: ObservableObject {
         if let hint = activeTurns.entry(for: conversationId)?.jobId, hint != job { activeTurns.clear(conversationId) }
         jobId = job
         livePage = nil
+        checklist = nil
         gateOnStream = false
         behind = []
         dropHeld()
@@ -1058,6 +1066,7 @@ final class ChatStore: ObservableObject {
         activity.status = "Picking the turn back up…"
         liveBubbleId = addBubble(for: entry.jobId)
         livePage = nil
+        checklist = nil
         jobId = entry.jobId
         streamResume = TurnStreamResume()
         behind = []
@@ -1194,7 +1203,7 @@ final class ChatStore: ObservableObject {
                 streamResume.putBack(frame.id)
                 gateOnStream = false
                 return .parked
-            } else if type != "panel" {
+            } else if type != "panel" && type != "steps" {
                 // Another tool, still at work beside the card.
                 return .more
             }
@@ -1233,6 +1242,11 @@ final class ChatStore: ObservableObject {
 
         case "heartbeat":
             activity.status = frame.json["summary"] as? String
+
+        case "steps":
+            // Whole each time, so the last one is the list.
+            checklist = TurnChecklist(frame.json) ?? checklist
+            if liveBubbleId != nil { activity.checklist = checklist }
 
         case "tool_start":
             let tool = frame.json["tool"] as? String
@@ -1275,6 +1289,10 @@ final class ChatStore: ObservableObject {
                 setLivePanel(nil)
             case .page(let page):
                 setLivePanel(PanelReducer.shown(page))
+            }
+            if let steps = result["steps"] as? [String: Any] { checklist = TurnChecklist(steps) ?? checklist }
+            if let id = liveBubbleId, let index = messages.firstIndex(where: { $0.id == id }) {
+                messages[index].moves = result["next"] as? [String]
             }
             let job = jobId
             finish(with: nil)
@@ -1407,6 +1425,7 @@ final class ChatStore: ObservableObject {
         if let id = liveBubbleId { messages.removeAll { $0.id == id && $0.content.isEmpty } }
         liveBubbleId = nil
         livePage = nil
+        checklist = nil
         activity = TurnActivity()
         rejoining = false
         streamTick &+= 1
@@ -1496,6 +1515,7 @@ final class ChatStore: ObservableObject {
         // the status line do not, because they described a turn that is over.
         if let id = liveBubbleId, let index = messages.firstIndex(where: { $0.id == id }) {
             messages[index].toolSteps = activity.steps
+            messages[index].checklist = checklist
             if messages[index].content.isEmpty {
                 if error != nil, activity.steps.isEmpty, messages[index].panel == nil {
                     messages.remove(at: index)
@@ -1507,6 +1527,7 @@ final class ChatStore: ObservableObject {
         activity = TurnActivity()
         liveBubbleId = nil
         livePage = nil
+        checklist = nil
         streamTick &+= 1
         if let error {
             message = error
@@ -1766,7 +1787,8 @@ final class ChatStore: ObservableObject {
         clearCards()
         moves += 1
         sending = true
-        activity = TurnActivity()
+        // The question was one step of the turn; the list it belongs to stays.
+        activity = TurnActivity(checklist: checklist)
         liveBubbleId = addBubble(for: jobId)
         streamTick &+= 1
     }
