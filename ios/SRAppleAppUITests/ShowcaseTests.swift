@@ -443,8 +443,11 @@ final class ShowcaseTests: XCTestCase {
         icon.tap()
         soft(byId(app, "search-filter-panel").waitForExistence(timeout: 5), "the filters did not come out")
         app.buttons["Emails 1"].tap()
-        app.switches["search-day-from"].firstMatch.tap()
+        let from = app.switches["search-day-from"].firstMatch
+        // On the switch itself: the middle of it is the gap after its word.
+        from.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         settle(app, seconds: 2)
+        soft((from.value as? String) == "1", "the first day did not switch on")
         attach(app, "Showcase — Search, the filters\(look)")
         app.buttons["Clear the filters"].tap()
         icon.tap()

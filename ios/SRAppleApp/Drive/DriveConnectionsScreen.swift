@@ -384,15 +384,13 @@ struct DriveConnectionsScreen: View {
         GeometryReader { page in ZStack(alignment: .top) {
             if let graph = model.graph {
                 ThingGraphView(graph: graph, picked: model.pickedIds, opening: model.opening, added: model.added,
-                               top: search ? 0 : Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken) { node in
+                               top: search ? 0 : Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken, covered: detent == .full) { node in
                     typing = false
                     Task { await model.press(ThingGraph.Tie(id: node.id, label: node.label, group: node.group)) }
                 }
                 // The keyboard comes up over the graph and does not squeeze it.
                 .ignoresSafeArea(.all, edges: .bottom)
-                // Under a drawer right up it cannot be seen or pressed, so it is
-                // not read out. Hiding a container leaves what is in it: that is let go as well.
-                .accessibilityElement(children: detent == .full ? .ignore : .contain)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("drive-graph")
                 .accessibilityHidden(detent == .full)
                 // The search is a box and a list until the drawer is let down.
@@ -931,6 +929,9 @@ private struct ThingGraphView: View {
     let bottom: CGFloat
     /// Bumped to see all of it.
     let frameToken: Int
+    /// Under a drawer right up it cannot be seen or pressed, so it is not read
+    /// out. Said of each name: hiding what holds them does not hide them.
+    let covered: Bool
     let press: (ThingGraph.Node) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -978,6 +979,7 @@ private struct ThingGraphView: View {
                             .accessibilityLabel(node.label)
                             .accessibilityValue(node.more > 0 ? "\(node.more) more to add" : "")
                             .accessibilityAddTraits(picked.contains(node.id) ? .isSelected : [])
+                            .accessibilityHidden(covered)
                     }
                 }
             }
