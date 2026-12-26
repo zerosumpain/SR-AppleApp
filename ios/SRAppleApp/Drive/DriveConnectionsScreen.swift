@@ -384,7 +384,7 @@ struct DriveConnectionsScreen: View {
         GeometryReader { page in ZStack(alignment: .top) {
             if let graph = model.graph {
                 ThingGraphView(graph: graph, picked: model.pickedIds, opening: model.opening, added: model.added,
-                               top: search ? 0 : Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken, covered: detent == .full) { node in
+                               top: search ? 0 : Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken, covered: detent == .full, away: search && detent == .full) { node in
                     typing = false
                     Task { await model.press(ThingGraph.Tie(id: node.id, label: node.label, group: node.group)) }
                 }
@@ -393,8 +393,6 @@ struct DriveConnectionsScreen: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("drive-graph")
                 .accessibilityHidden(detent == .full)
-                // The search is a box and a list until the drawer is let down.
-                .opacity(search && detent == .full ? 0 : 1)
                 wholeButton
             }
             if !search {
@@ -741,7 +739,7 @@ struct DriveConnectionsScreen: View {
             ForEach(model.near) { row($0) }
         }
         VStack(alignment: .leading, spacing: 4) {
-            if found.things.isEmpty && model.near.isEmpty && (found.names.isEmpty || !model.picked.isEmpty) { Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : "Nothing found.") }
+            if found.things.isEmpty && model.near.isEmpty && (found.names.isEmpty || !model.picked.isEmpty || model.filtering) { Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : search && model.filtering ? "Nothing found with these filters." : "Nothing found.") }
             if found.loose { Text("Nothing has every word. These have some of them.") }
             if !found.missing.isEmpty { Text("Not read just now, so something may be missing: \(found.missing.joined(separator: ", ")).") }
         }
@@ -779,6 +777,8 @@ struct DriveConnectionsScreen: View {
             HStack(spacing: 6) {
                 kindButton(nil, "All", found.kinds.reduce(0) { $0 + $1.count })
                 ForEach(found.kinds) { kindButton($0.kind, $0.label, $0.count) }
+                // The one chosen stays, to be let go of, when there are none.
+                if let kind = model.kind, !found.kinds.contains(where: { $0.kind == kind }) { kindButton(kind, ThingsLogic.word(kind), 0) }
             }
         }
     }
@@ -932,6 +932,9 @@ private struct ThingGraphView: View {
     /// Under a drawer right up it cannot be seen or pressed, so it is not read
     /// out. Said of each name: hiding what holds them does not hide them.
     let covered: Bool
+    /// Not drawn at all: the search is a box and a list until its drawer is let
+    /// down. Unseen but there, its names could still be found by VoiceOver.
+    let away: Bool
     let press: (ThingGraph.Node) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -957,7 +960,7 @@ private struct ThingGraphView: View {
             let at = Dictionary(graph.nodes.map { ($0.id, CGPoint(x: clear.midX + moved.width + $0.x * k, y: clear.midY + moved.height + $0.y * k)) }, uniquingKeysWith: { a, _ in a })
             ZStack {
                 Color.clear.contentShape(Rectangle())
-                ForEach(graph.edges) { edge in
+                ForEach(away ? [] : graph.edges) { edge in
                     if let a = at[edge.a], let b = at[edge.b] {
                         let lit = picked.contains(edge.a) || picked.contains(edge.b)
                         Path { p in
@@ -968,7 +971,7 @@ private struct ThingGraphView: View {
                     }
                 }
                 .accessibilityHidden(true)
-                ForEach(graph.nodes) { node in
+                ForEach(away ? [] : graph.nodes) { node in
                     if let p = at[node.id] {
                         let rows = ThingGraph.lines(node.label, graph.shape)
                         Button { press(node) } label: { mark(node, rows) }
