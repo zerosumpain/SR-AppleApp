@@ -6,9 +6,9 @@ import SwiftUI
 // Type, and what answers is drawn and listed; press a name and it is picked, the graph grows from there and the list keeps
 // to what has it in it. The same search as Drive's Connections and the `/` menu
 // on the site (`DriveThingsLogic`). The owner's alone, as himself: the site
-// answers nobody else. The magnifying glass at the top of every first page
-// opens the same screen as the search of the whole app (`SiteSearchRef`), with
-// its drawer up and the keyboard out.
+// answers nobody else. Home's Search button opens the same screen as the search
+// of the whole app (`SiteSearchRef`): its drawer up, the keyboard out, and only
+// a box until something is typed. What narrows it is behind one icon.
 
 // MARK: - The top of Drive
 
@@ -68,7 +68,7 @@ struct DriveTop: View {
 
 // MARK: - The search from anywhere
 
-/// The search of everything, from the top of any first page.
+/// The search of everything, from Home.
 struct SiteSearchRef: Hashable {}
 
 extension Router {
@@ -79,8 +79,9 @@ extension Router {
     }
 }
 
-/// The magnifying glass beside the house. The owner's, as himself: the site
-/// answers this to nobody else.
+/// Home's Search button (John, 2026-12-26: not in the bar, "a search button on
+/// the main page, really simply"). The owner's, as himself: the site answers
+/// this to nobody else.
 struct SRSearchButton: View {
     @EnvironmentObject private var router: Router
     @ObservedObject private var access = AccessStore.shared
@@ -95,8 +96,17 @@ struct SRSearchButton: View {
                 SRHaptic.tap()
                 router.openSearch()
             } label: {
-                Image(systemName: "magnifyingglass")
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundStyle(SR.accentInk)
+                    Text("Search").font(SR.Text.bodyMedium()).foregroundStyle(SR.ink)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .srGlass(.paper, in: Capsule(), interactive: true)
+                .contentShape(Capsule())
             }
+            .buttonStyle(SRPressStyle())
             .accessibilityLabel("Search everything")
             .accessibilityIdentifier("open-search")
         }
@@ -112,12 +122,16 @@ final class DriveThingsModel: ObservableObject {
         var names: [String] = []
         var any = false
         var kind: String?
+        var since: String?
+        var until: String?
         var isEmpty: Bool { q.isEmpty && names.isEmpty }
     }
 
     @Published var query = ""
     @Published var any = false
     @Published var kind: String?
+    @Published var since: Date?
+    @Published var until: Date?
     @Published private(set) var graph: ThingGraph?
     @Published private(set) var picked: [ThingName] = []
     /// The one the screen tells of: pressed last, or where it started.
@@ -145,6 +159,11 @@ final class DriveThingsModel: ObservableObject {
     /// Bumped when the graph starts again, so a late answer is dropped.
     private var turn = 0
 
+    /// The search from Home, where a filter draws the graph again as well.
+    private let redraws: Bool
+
+    init(search: Bool = false) { redraws = search }
+
     private static let away = "The search over everything is not answering just now. Your files are not affected."
 
     var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -154,7 +173,18 @@ final class DriveThingsModel: ObservableObject {
         let q = ThingsLogic.wordsLeft(words, picked: picked.map(\.name))
         var names = picked.map(\.id)
         if names.isEmpty && words.isEmpty, let one = current?.name { names = [one.id] }
-        return Question(q: q, names: names, any: any, kind: kind)
+        // Set the wrong way round, they still mean the days between.
+        let ends = [since, until].compactMap { $0 }.sorted()
+        return Question(q: q, names: names, any: any, kind: kind, since: since.map { _ in ThingsLogic.day(ends[0]) },
+                        until: until.map { _ in ThingsLogic.day(ends[ends.count - 1]) })
+    }
+
+    var filtering: Bool { kind != nil || since != nil || until != nil }
+
+    func unfilter() {
+        kind = nil
+        since = nil
+        until = nil
     }
 
     private func ask(_ id: String) async -> ThingAbout? {
@@ -205,13 +235,15 @@ final class DriveThingsModel: ObservableObject {
 
     /// Some words in the middle, and what answers them around it.
     private func draw(_ f: ThingsFound) {
-        guard !f.q.isEmpty, f.q == words, picked.isEmpty, drawn != f.q else { return }
+        let now = question
+        let key = ([f.q] + (redraws ? [now.kind, now.since, now.until].map { $0 ?? "" } : [])).joined(separator: "|")
+        guard !f.q.isEmpty, f.q == words, picked.isEmpty, drawn != key else { return }
         let ties = f.names.prefix(8).map { ThingGraph.Tie(id: $0.id, label: $0.name, group: $0.group) }
             + f.things.prefix(6).map { ThingGraph.Tie(id: $0.ref, label: "\(ThingsLogic.word($0.kind)): \($0.title)", group: "thing") }
         guard !ties.isEmpty else { return }
         turn += 1
         opening = nil
-        drawn = f.q
+        drawn = key
         wordTies = ties
         start = ThingGraph.words
         current = nil
@@ -266,7 +298,7 @@ final class DriveThingsModel: ObservableObject {
         searching = true
         defer { if now == question { searching = false } }
         do {
-            let f: ThingsFound = try await SiteClient.shared.send(ThingsLogic.search(now.q, names: now.names, any: now.any, kind: now.kind), timeout: 30)
+            let f: ThingsFound = try await SiteClient.shared.send(ThingsLogic.search(now.q, names: now.names, any: now.any, kind: now.kind, since: now.since, until: now.until), timeout: 30)
             guard !Task.isCancelled, now == question else { return }
             notYet = false
             found = f
@@ -287,12 +319,12 @@ final class DriveThingsModel: ObservableObject {
     /// The mailbox and the search by meaning, once he has stopped typing. The
     /// rest is on screen by then, so it is no matter if this does not answer.
     private func deeper(_ now: Question) async {
-        guard now.q.count > 3, now.names.isEmpty, now.kind == nil, now != deepened else { return }
+        guard now.q.count > 3, now.names.isEmpty, redraws || now.kind == nil, now != deepened else { return }
         try? await Task.sleep(nanoseconds: 700_000_000)
         guard !Task.isCancelled else { return }
-        let path = ThingsLogic.search(now.q, deeper: true)
+        let path = ThingsLogic.search(now.q, kind: now.kind, since: now.since, until: now.until, deeper: true)
         guard let more: ThingsFound = try? await SiteClient.shared.send(path, timeout: 30), now == question else { return }
-        near = more.near ?? []
+        near = (more.near ?? []).filter { ThingsLogic.fits($0, kind: now.kind, since: now.since, until: now.until) }
         deepened = now
     }
 
@@ -301,7 +333,7 @@ final class DriveThingsModel: ObservableObject {
         guard !searching, let f = found, things.count < f.total else { return }
         searching = true
         defer { searching = false }
-        let path = ThingsLogic.search(now.q, names: now.names, any: now.any, kind: now.kind, from: things.count)
+        let path = ThingsLogic.search(now.q, names: now.names, any: now.any, kind: now.kind, since: now.since, until: now.until, from: things.count)
         guard let more: ThingsFound = try? await SiteClient.shared.send(path, timeout: 30), now == question else { return }
         let had = Set(things.map(\.ref))
         things += more.things.filter { !had.contains($0.ref) }
@@ -314,9 +346,11 @@ struct DriveConnectionsScreen: View {
     @Binding var tab: DriveTab
     /// Opened to search from anywhere: the drawer up and the keyboard out.
     var search = false
-    @StateObject private var model = DriveThingsModel()
+    @StateObject private var model: DriveThingsModel
     @EnvironmentObject private var router: Router
     @State private var searchingPhotos = false
+    /// The filters are out, in the search from Home.
+    @State private var advanced = false
     @State private var photo: PhotoHit?
     @State private var detent: TripDrawerDetent
     @State private var covered: CGFloat = Self.peek
@@ -331,15 +365,18 @@ struct DriveConnectionsScreen: View {
     init(tab: Binding<DriveTab>, search: Bool = false) {
         _tab = tab
         self.search = search
+        _model = StateObject(wrappedValue: DriveThingsModel(search: search))
         _detent = State(initialValue: search ? .full : .peek)
     }
 
     /// Nothing typed yet, in the search: not a page about the owner.
-    private var blank: Bool { search && model.words.isEmpty && model.picked.isEmpty && model.current?.thing == nil }
+    private var unasked: Bool { search && model.words.isEmpty && model.picked.isEmpty && model.current?.thing == nil }
+    /// Nor filtered: then there is only the box.
+    private var blank: Bool { unasked && !model.filtering }
     /// The one the list opens with. Words are answered by what they find, not by
     /// where the graph began.
     private var told: ThingAbout? {
-        guard let one = model.current, !blank else { return nil }
+        guard let one = model.current, !unasked else { return nil }
         return !model.words.isEmpty && model.picked.isEmpty && one.name != nil ? nil : one
     }
 
@@ -358,6 +395,8 @@ struct DriveConnectionsScreen: View {
                 .accessibilityElement(children: detent == .full ? .ignore : .contain)
                 .accessibilityIdentifier("drive-graph")
                 .accessibilityHidden(detent == .full)
+                // The search is a box and a list until the drawer is let down.
+                .opacity(search && detent == .full ? 0 : 1)
                 wholeButton
             }
             if !search {
@@ -369,7 +408,10 @@ struct DriveConnectionsScreen: View {
             }
             TripDrawer(detent: $detent, covered: $covered, peek: Self.peek,
                        lower: "Show the graph", raise: "Show more of the list", name: "drive-drawer") {
-                searchBox
+                HStack(spacing: 8) {
+                    searchBox
+                    if search { filterButton }
+                }
                 if model.picked.isEmpty { standing } else { picks }
             } content: {
                 list
@@ -388,9 +430,9 @@ struct DriveConnectionsScreen: View {
         .toolbar {
             ToolbarItem(placement: .principal) { SRBarMark() }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { searchingPhotos = true } label: { Image(systemName: "sparkle.magnifyingglass") }
-                    .accessibilityLabel("Search photos")
                 if !search {
+                    Button { searchingPhotos = true } label: { Image(systemName: "sparkle.magnifyingglass") }
+                        .accessibilityLabel("Search photos")
                     Button { restart() } label: { Image(systemName: "arrow.counterclockwise") }
                         .accessibilityLabel("Start again from me")
                 }
@@ -408,7 +450,7 @@ struct DriveConnectionsScreen: View {
             await model.begin()
         }
         .task(id: model.question) { await model.search(model.question) }
-        .onChange(of: model.words) { _, _ in model.kind = nil }
+        .onChange(of: model.words) { _, _ in if !search { model.kind = nil } }
         .navigationDestination(isPresented: $searchingPhotos) { DrivePhotoSearchScreen() }
         .fullScreenCover(item: $photo) { DrivePhotoPreview(hit: $0) }
         .onChange(of: typing) { _, now in if now { slide(.full) } }
@@ -460,12 +502,116 @@ struct DriveConnectionsScreen: View {
 
     /// What is in the drawer, in a line, before it is pulled up.
     private var standing: some View {
-        let count = model.found.map { "\($0.total) \($0.total == 1 ? "thing" : "things")" }
-        let what = blank ? "Everything" : model.words.isEmpty ? model.current?.label : "“\(model.words)”"
-        return Text([what, count].compactMap { $0 }.joined(separator: ", "))
+        let what = unasked ? "Everything" : model.words.isEmpty ? model.current?.label : "“\(model.words)”"
+        return Text(blank ? "Files, emails, trips, chats, notes and more" : [what, tally].compactMap { $0 }.joined(separator: ", "))
             .font(SR.Text.bodyMedium(15)).foregroundStyle(SR.inkSecondary).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("drive-standing")
+    }
+
+    /// "3 things", and in the search what they are kept to.
+    private var tally: String? {
+        guard let found = model.found else { return nil }
+        let count = "\(found.total) \(found.total == 1 ? "thing" : "things")"
+        guard search else { return count }
+        let now = model.question
+        let kind = now.kind.map { k in found.kinds.first { $0.kind == k }?.label ?? ThingsLogic.word(k) }
+        return [count, kind, ThingsLogic.stretch(now.since, now.until)].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private var filterButton: some View {
+        let lit = advanced || model.filtering
+        return Button {
+            SRHaptic.tap()
+            typing = false
+            slide(.full)
+            withAnimation(.snappy) { advanced.toggle() }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(lit ? SR.paper : SR.ink)
+                .frame(width: SR.tapTarget, height: SR.tapTarget)
+                .background(lit ? SR.ink : SR.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Filters")
+        .accessibilityValue([advanced ? "Showing" : "Hidden", model.filtering ? "on" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("search-filters")
+    }
+
+    /// Names to keep to: those that answer the words, else those tied to him.
+    private var offered: [ThingGraph.Tie] {
+        let all = model.words.isEmpty
+            ? (model.current?.ties ?? []).filter { $0.group != "thing" }.map { ThingGraph.Tie(id: $0.id, label: $0.label, group: $0.group) }
+            : (model.found?.names ?? []).map { ThingGraph.Tie(id: $0.id, label: $0.name, group: $0.group) }
+        return Array(all.filter { !model.pickedIds.contains($0.id) }.prefix(10))
+    }
+
+    /// What narrows a search: what sort of thing, when, and who or what is in it.
+    @ViewBuilder
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let found = model.found, !found.kinds.isEmpty || model.kind != nil {
+                SRSectionLabel(text: "What")
+                kinds(found)
+            }
+            if model.found?.dates == true {
+                SRSectionLabel(text: "When").padding(.top, 8)
+                dayRow("From", $model.since)
+                dayRow("To", $model.until)
+            }
+            if !offered.isEmpty {
+                SRSectionLabel(text: "Who or what is in it").padding(.top, 8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(offered, id: \.id) { tie in
+                            Button { Task { await model.press(tie) } } label: {
+                                HStack(spacing: 6) {
+                                    ThingDot(group: tie.group, side: 10)
+                                    Text(tie.label).font(SR.Text.bodyMedium(14)).foregroundStyle(SR.ink).lineLimit(1)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 34)
+                                .background(SR.ink.opacity(0.07), in: Capsule())
+                                .frame(minHeight: SR.tapTarget)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Only with \(tie.label)")
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("search-filter-panel")
+        if model.filtering {
+            press("Clear the filters") {
+                SRHaptic.select()
+                model.unfilter()
+            }
+        }
+        press("Search inside photos") { searchingPhotos = true }
+    }
+
+    private func dayRow(_ title: String, _ day: Binding<Date?>) -> some View {
+        HStack {
+            Toggle(isOn: Binding(get: { day.wrappedValue != nil }, set: { day.wrappedValue = $0 ? Date() : nil })) {
+                Text(title).font(SR.Text.body(15)).foregroundStyle(day.wrappedValue == nil ? SR.inkSecondary : SR.ink)
+                    .frame(width: 48, alignment: .leading)
+            }
+            .tint(SR.accent)
+            .fixedSize()
+            .accessibilityIdentifier("search-day-\(title.lowercased())")
+            Spacer()
+            if let value = day.wrappedValue {
+                DatePicker(title, selection: Binding(get: { value }, set: { day.wrappedValue = $0 }), displayedComponents: .date)
+                    .labelsHidden()
+            }
+        }
+        .frame(minHeight: SR.tapTarget)
     }
 
     private func restart(at id: String = "me") {
@@ -479,9 +625,10 @@ struct DriveConnectionsScreen: View {
     private var list: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if model.notYet { waiting }
+            if advanced { filters }
             if model.picked.count > 1 { allOrAny }
             if let one = told { about(one) }
-            if let found = model.found { answers(found) }
+            if let found = model.found, !blank { answers(found) }
             if let one = told, model.words.isEmpty { tied(one) }
         }
     }
@@ -538,8 +685,8 @@ struct DriveConnectionsScreen: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Take off \(name.name)")
                 }
-                if let found = model.found {
-                    Text("\(found.total) \(found.total == 1 ? "thing" : "things")")
+                if let tally {
+                    Text(tally)
                         .font(SR.Text.secondary()).foregroundStyle(SR.inkMuted)
                 }
             }
@@ -586,7 +733,7 @@ struct DriveConnectionsScreen: View {
     @ViewBuilder
     private func answers(_ found: ThingsFound) -> some View {
         if !model.words.isEmpty && model.picked.isEmpty && model.kind == nil { called(found.names) }
-        if found.kinds.count > 1 || model.kind != nil { kinds(found) }
+        if !search && (found.kinds.count > 1 || model.kind != nil) { kinds(found) }
         ForEach(model.things) { row($0) }
         if model.things.count < found.total {
             press("Show more of \(found.total)") { Task { await model.next() } }

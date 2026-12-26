@@ -15,6 +15,7 @@ extension SRDemoFixtures {
             let ids = ((t["names"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }
             let text = "\(t["title"] ?? "") \(t["says"] ?? "")".lowercased()
             return words.allSatisfy { text.contains($0) } && names.allSatisfy { $0 == "me" || ids.contains($0) }
+                && ((t["until"] as? String) ?? (t["day"] as? String) ?? "") >= (query["since"] ?? "") && ((t["day"] as? String) ?? "") <= (query["until"] ?? "9999")
         }
         let shown = query["kind"].map { kind in found.filter { $0["kind"] as? String == kind } } ?? found
         var kinds: [[String: Any]] = []
@@ -24,7 +25,7 @@ extension SRDemoFixtures {
         }
         let called = words.isEmpty ? [] : thingsNames.filter { n in words.allSatisfy { ((n["name"] as? String) ?? "").lowercased().contains($0) } }
         var answer: [String: Any] = ["q": query["q"] ?? "", "picked": [Any](), "names": called, "kinds": kinds, "things": shown,
-                                     "total": shown.count, "loose": false, "missing": [Any](), "near": [Any]()]
+                                     "total": shown.count, "loose": false, "missing": [Any](), "near": [Any](), "dates": true]
         if query["meaning"] == "1", words.contains("lisbon") { answer["near"] = thingsNear }
         guard let data = try? JSONSerialization.data(withJSONObject: answer) else { return nil }
         return String(data: data, encoding: .utf8)

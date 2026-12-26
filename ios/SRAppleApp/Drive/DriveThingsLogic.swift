@@ -72,6 +72,9 @@ struct ThingsFound: Decodable, Equatable {
     /// Emails that say it in their own text, and things about it that do not say
     /// it. Asked for apart, for they take longer.
     var near: [Thing]? = nil
+    /// The site can keep to a stretch of days. One that cannot would take no
+    /// notice of being asked to, so it is not offered.
+    var dates: Bool? = nil
 }
 
 struct ThingAbout: Decodable, Equatable {
@@ -139,17 +142,43 @@ enum ThingsLogic {
     /// A kind this build has not heard of still reads as a word.
     static func word(_ kind: String) -> String { words[kind] ?? kind.prefix(1).uppercased() + kind.dropFirst() }
 
-    static func search(_ q: String, names: [String] = [], any: Bool = false, kind: String? = nil, from: Int = 0, deeper: Bool = false) -> String {
+    static func search(_ q: String, names: [String] = [], any: Bool = false, kind: String? = nil, since: String? = nil, until: String? = nil, from: Int = 0, deeper: Bool = false) -> String {
         var items: [(String, String)] = []
         let words = q.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty { items.append(("q", String(words.prefix(200)))) }
         if !names.isEmpty { items.append(("names", names.prefix(picksMax).joined(separator: ","))) }
         if any && names.count > 1 { items.append(("match", "any")) }
         if let kind { items.append(("kind", kind)) }
+        if let since { items.append(("since", since)) }
+        if let until { items.append(("until", until)) }
         items.append(("limit", String(page)))
         if from > 0 { items.append(("from", String(from))) }
         if deeper { items.append(("meaning", "1")) }
         return path + "?" + items.map { "\($0.0)=\(escape($0.1))" }.joined(separator: "&")
+    }
+
+    /// A day as the site writes it, "2026-12-26".
+    static func day(_ d: Date, zone: TimeZone = .current) -> String { said(d, "yyyy-MM-dd", zone) }
+
+    /// The stretch of days asked for, in words: "since 1 Dec 2026".
+    static func stretch(_ since: String?, _ until: String?) -> String? {
+        func words(_ day: String) -> String { parts(day).map { "\($0.d) \($0.m) \($0.y)" } ?? day }
+        switch (since, until) {
+        case let (a?, b?): return a == b ? words(a) : "\(words(a)) to \(words(b))"
+        case let (a?, nil): return "since \(words(a))"
+        case let (nil, b?): return "up to \(words(b))"
+        default: return nil
+        }
+    }
+
+    /// Whether what was found the slower way is what the filters ask for: the
+    /// site looks for that by its words alone.
+    static func fits(_ t: Thing, kind: String?, since: String?, until: String?) -> Bool {
+        if let kind, t.kind != kind { return false }
+        guard since != nil || until != nil else { return true }
+        guard let day = t.day?.prefix(10) else { return false }
+        let last = t.until?.prefix(10) ?? day
+        return last >= (since ?? "") && day <= (until ?? "9999")
     }
 
     /// "Person, in 12 things".

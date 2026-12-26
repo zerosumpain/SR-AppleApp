@@ -18,7 +18,24 @@ final class DriveThingsTests: XCTestCase {
         XCTAssertEqual(ThingsLogic.search("x", names: ["a"], any: true), "api/jkai/intel/things?q=x&names=a&limit=24")
         XCTAssertEqual(ThingsLogic.search("knee", deeper: true), "api/jkai/intel/things?q=knee&limit=24&meaning=1")
         XCTAssertEqual(ThingsLogic.known(ThingName(id: "w", name: "Whitby", type: "location", group: "place", summary: nil, things: 1)), "Place, in 1 thing")
+        XCTAssertEqual(ThingsLogic.search("ski", kind: "trip", since: "2026-12-01", until: "2027-02-28"),
+                       "api/jkai/intel/things?q=ski&kind=trip&since=2026-12-01&until=2027-02-28&limit=24")
         XCTAssertEqual(ThingsLogic.about("trip:1"), "api/jkai/intel/things?about=trip%3A1")
+    }
+
+    func testKeepsToTheFilters() {
+        let utc = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(ThingsLogic.day(Date(timeIntervalSince1970: 1_798_243_200), zone: utc), "2026-12-26")
+        XCTAssertEqual(ThingsLogic.stretch("2026-12-01", nil), "since 1 Dec 2026")
+        XCTAssertEqual(ThingsLogic.stretch(nil, "2026-12-01"), "up to 1 Dec 2026")
+        XCTAssertEqual(ThingsLogic.stretch("2026-12-01", "2027-01-02"), "1 Dec 2026 to 2 Jan 2027")
+        XCTAssertNil(ThingsLogic.stretch(nil, nil))
+        let trip = thing("trip:1", day: "2027-02-11", until: "2027-02-15")
+        XCTAssertTrue(ThingsLogic.fits(trip, kind: "trip", since: "2027-02-14", until: nil))
+        XCTAssertFalse(ThingsLogic.fits(trip, kind: "trip", since: "2027-02-16", until: nil))
+        XCTAssertFalse(ThingsLogic.fits(trip, kind: "email", since: nil, until: nil))
+        XCTAssertTrue(ThingsLogic.fits(thing("note:1"), kind: nil, since: nil, until: nil))
+        XCTAssertFalse(ThingsLogic.fits(thing("note:1"), kind: nil, since: nil, until: "2027-01-01"))
     }
 
     func testReadsTheAnswer() throws {

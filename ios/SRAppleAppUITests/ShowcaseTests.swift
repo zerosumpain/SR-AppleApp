@@ -398,8 +398,8 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Drive connections, a search on the graph\(look)")
     }
 
-    /// The search of everything, from the top of Home: the graph's page with its
-    /// drawer up, then a name picked in it, then the graph under it.
+    /// The search of everything, from Home's Search button: a box, what it
+    /// finds, the filters behind their icon, a name picked, the graph under it.
     @MainActor func testShowcaseSiteSearch() { siteSearch([]) }
     @MainActor func testShowcaseSiteSearchLight() { siteSearch(["-sr.appearance", "light"]) }
 
@@ -409,12 +409,9 @@ final class ShowcaseTests: XCTestCase {
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
         settle(app, seconds: 2)
         attach(app, "Showcase — Search, on Home\(look)")
-        openTab(app, "Family")
-        settle(app, seconds: 2)
-        attach(app, "Showcase — Search, on Family\(look)")
-        let glass = byId(app, "open-search")
-        guard glass.waitForExistence(timeout: 5) else { return soft(false, "no search on Family") }
-        glass.tap()
+        let button = byId(app, "open-search")
+        guard button.waitForExistence(timeout: 5) else { return soft(false, "no Search on Home") }
+        button.tap()
         let box = byId(app, "drive-search")
         soft(box.waitForExistence(timeout: 10), "no search box")
         settle(app, seconds: 2)
@@ -441,6 +438,17 @@ final class ShowcaseTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             settle(app, on: byId(app, "drive-drawer-grabber"), seconds: 1)
         } else { soft(false, "no flights found") }
+        let icon = byId(app, "search-filters")
+        soft(!byId(app, "search-filter-panel").exists, "the filters are out before they are asked for")
+        icon.tap()
+        soft(byId(app, "search-filter-panel").waitForExistence(timeout: 5), "the filters did not come out")
+        app.buttons["Emails 1"].tap()
+        app.switches["search-day-from"].firstMatch.tap()
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, the filters\(look)")
+        app.buttons["Clear the filters"].tap()
+        icon.tap()
+        settle(app)
         let lisbon = byId(app, "search-name-lisbon")
         if lisbon.waitForExistence(timeout: 5) { lisbon.tap() } else { soft(false, "no Lisbon among the names") }
         settle(app, seconds: 2)
