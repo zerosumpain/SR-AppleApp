@@ -400,7 +400,7 @@ struct MoreScreen: View {
                             hint: "The morning report: the day's written briefing") { router.pushFromHub(MorningReportRef()) }
         case .drive:
             return HubEntry(id: item.id, icon: "externaldrive.fill", title: "Drive", status: nil,
-                            hint: "Your own files, and a shared folder for the family") { router.pushFromHub(DriveRef()) }
+                            hint: access.current.owner ? "Search everything, your own files, and a shared folder for the family" : "Your own files, and a shared folder for the family") { router.pushFromHub(DriveRef(connections: true)) }
         case .daydream:
             return HubEntry(id: item.id, icon: "sparkles", title: "Daydream",
                             status: toDecide > 0 ? "\(toDecide) to decide" : nil,

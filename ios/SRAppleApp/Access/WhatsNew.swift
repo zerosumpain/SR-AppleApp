@@ -34,6 +34,11 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-26-drive-connections", when: "December 2026", title: "Drive finds everything", items: [
+            WhatsNewItem(icon: "point.3.connected.trianglepath.dotted", title: "Connections",
+                         detail: "Drive opens on one search over your files, photos, email, calendar, trips, chats and the rest, with the graph above it. Press a name and it grows from there.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-25-jkai-gets-on-with-it", when: "December 2026", title: "jkai gets on with it", items: [
             WhatsNewItem(icon: "checklist", title: "It shows you its steps",
                          detail: "Ask for something bigger and jkai says how it'll go about it, then ticks each step off as it goes."),

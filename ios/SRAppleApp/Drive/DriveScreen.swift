@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 
 /// Drive: this person's own files and the family's shared folder.
 ///
-/// The top of Drive has a My files | Shared switch; a folder is pushed as its
+/// The top of Drive has a My files | Shared switch, with Connections first for
+/// the owner (`DriveTop`, `DriveConnectionsScreen`); a folder is pushed as its
 /// own screen, so Back goes up a level. + adds photos and videos (sent in the
 /// background, originals and all), a photo taken now, files from the Files
 /// app, a new folder, or moves photos off the phone. Tapping a photo opens it
@@ -20,6 +21,8 @@ import UniformTypeIdentifiers
 /// from the site — and, for the owner, what his files say.
 struct DriveScreen: View {
     let ref: DriveRef
+    /// Across to Connections; nil for whoever does not have it.
+    var toConnections: (() -> Void)?
     @StateObject private var model: DriveFolderModel
     @ObservedObject private var access = AccessStore.shared
     @ObservedObject private var uploads = DriveUploadQueue.shared
@@ -56,8 +59,9 @@ struct DriveScreen: View {
     /// The grid's row width, measured by its rows, for how many tiles fit.
     @State private var gridWidth: CGFloat = 0
 
-    init(ref: DriveRef) {
+    init(ref: DriveRef, toConnections: (() -> Void)? = nil) {
         self.ref = ref
+        self.toConnections = toConnections
         _model = StateObject(wrappedValue: DriveFolderModel(ref: ref))
         _space = State(initialValue: ref.space)
     }
@@ -155,11 +159,12 @@ struct DriveScreen: View {
 
     private var spaceSwitch: some View {
         Section {
-            Picker("Space", selection: $space) {
-                ForEach(DriveSpace.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("drive-space")
+            DriveTabs(connections: toConnections != nil, tab: Binding(
+                get: { DriveTab(space) },
+                set: { next in
+                    if let to = next.space { space = to } else { toConnections?() }
+                }
+            ))
             HStack(spacing: 6) {
                 Image(systemName: space.icon).accessibilityHidden(true)
                 Text(space.promise)

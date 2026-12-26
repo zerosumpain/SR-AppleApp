@@ -1147,7 +1147,7 @@ private extension View {
             .navigationDestination(for: TravelKitRef.self) { _ in TravelKitScreen() }
             // Drive, from the hub: the top, and each folder pushed above it,
             // and one file's Info above that.
-            .navigationDestination(for: DriveRef.self) { DriveScreen(ref: $0).id($0) }
+            .navigationDestination(for: DriveRef.self) { DriveTop(ref: $0).id($0) }
             .navigationDestination(for: DriveFileRef.self) { DriveFileScreen(ref: $0).id($0) }
             .navigationDestination(for: TravelToolRef.self) { $0.screen }
             .navigationDestination(for: NewsStory.self) { NewsStoryScreen(story: $0) }

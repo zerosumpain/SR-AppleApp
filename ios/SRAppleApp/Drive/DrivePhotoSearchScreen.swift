@@ -420,7 +420,7 @@ private struct DrivePhotoTile: View {
 }
 
 /// The photo library's large preview, for a photo with no Drive file.
-private struct DrivePhotoPreview: View {
+struct DrivePhotoPreview: View {
     let hit: PhotoHit
     @Environment(\.dismiss) private var dismiss
 
@@ -547,7 +547,7 @@ private struct DrivePhotoPeoplePicker: View {
 
 /// One image from the site's native photo lane, downsampled off the main
 /// actor. Its task is the view's: scrolled away, the fetch is cancelled.
-private struct DrivePhotoThumb: View {
+struct DrivePhotoThumb: View {
     let path: String
     let pixels: Int
     let icon: String

@@ -1,0 +1,325 @@
+import Foundation
+
+// The site's one search, as the phone reads it: everything the owner has, as
+// names (people, places, organisations) and things (a trip, an email, a file)
+// in one shape. SR-Jkai-Core answers `api/jkai/intel/things`; Drive on the site
+// and its `/` menu ask the same question. Foundation only, so its tests run
+// anywhere.
+
+struct ThingNameRef: Decodable, Equatable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let group: String
+}
+
+struct ThingName: Decodable, Equatable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let type: String
+    let group: String
+    let summary: String?
+    let things: Int
+}
+
+struct ThingPhotos: Decodable, Equatable, Hashable {
+    let count: Int
+    let assets: [String]
+}
+
+struct Thing: Decodable, Equatable, Hashable, Identifiable {
+    let ref: String
+    let kind: String
+    let title: String
+    let says: String
+    let day: String?
+    let until: String?
+    let href: String?
+    let names: [ThingNameRef]
+    let photos: ThingPhotos?
+    /// Why it goes with the one being read; only in that list.
+    let why: String?
+
+    var id: String { ref }
+}
+
+struct ThingTie: Decodable, Equatable, Hashable, Identifiable {
+    let id: String
+    let label: String
+    /// A name's group, or "thing".
+    let group: String
+    let kind: String?
+    let how: String?
+
+    /// A thing says what sort it is, so an email and a trip can be told apart.
+    var drawn: String { kind.map { "\(ThingsLogic.word($0)): \(label)" } ?? label }
+}
+
+struct ThingCount: Decodable, Equatable, Hashable, Identifiable {
+    let kind: String
+    let label: String
+    let count: Int
+    var id: String { kind }
+}
+
+struct ThingsFound: Decodable, Equatable {
+    let q: String
+    let names: [ThingName]
+    let kinds: [ThingCount]
+    let total: Int
+    let things: [Thing]
+    let loose: Bool
+    let missing: [String]
+}
+
+struct ThingAbout: Decodable, Equatable {
+    let name: ThingName?
+    let thing: Thing?
+    let ties: [ThingTie]
+    let with: [Thing]
+
+    var id: String { name?.id ?? thing?.ref ?? "" }
+    var label: String { name?.name ?? thing?.title ?? "" }
+    var group: String { name?.group ?? "thing" }
+}
+
+/// Where a thing opens on the phone.
+enum ThingPlace: Equatable {
+    case file(String), trip(String), recording(String), chat(String), web(String), graph
+}
+
+enum ThingsLogic {
+    static let path = "api/jkai/intel/things"
+    static let page = 24
+    /// The most that can be picked at once; Core reads no more.
+    static let picksMax = 8
+
+    private static let words: [String: String] = [
+        "trip": "Trip", "calendar": "Calendar", "photos": "Photos", "email": "Email", "file": "File", "chat": "Chat",
+        "note": "Note", "recording": "Recording", "research": "Research", "activity": "Activity", "route": "Route",
+        "place": "Place", "project": "Project", "post": "Post", "article": "Saved article", "workflow": "Workflow",
+        "build": "Build", "collection": "Collection", "finding": "Daydream", "memory": "Memory",
+    ]
+    /// A kind this build has not heard of still reads as a word.
+    static func word(_ kind: String) -> String { words[kind] ?? kind.prefix(1).uppercased() + kind.dropFirst() }
+
+    static func search(_ q: String, names: [String] = [], any: Bool = false, kind: String? = nil, from: Int = 0) -> String {
+        var items: [(String, String)] = []
+        let words = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty { items.append(("q", String(words.prefix(200)))) }
+        if !names.isEmpty { items.append(("names", names.prefix(picksMax).joined(separator: ","))) }
+        if any && names.count > 1 { items.append(("match", "any")) }
+        if let kind { items.append(("kind", kind)) }
+        items.append(("limit", String(page)))
+        if from > 0 { items.append(("from", String(from))) }
+        return path + "?" + items.map { "\($0.0)=\(escape($0.1))" }.joined(separator: "&")
+    }
+
+    /// `me` for the owner.
+    static func about(_ id: String) -> String { "\(path)?about=\(escape(id))" }
+
+    private static let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    private static func escape(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: plain) ?? "" }
+
+    static func place(_ t: Thing) -> ThingPlace {
+        let id = String(t.ref.drop { $0 != ":" }.dropFirst())
+        switch t.kind {
+        case "file": return .file(id)
+        case "trip": return .trip(id)
+        case "recording": return .recording(id)
+        case "chat": return .chat(id)
+        default: return t.href.map { .web($0) } ?? .graph
+        }
+    }
+
+    /// The small picture of a photo in the library; nil for an id that is not one.
+    static func thumb(_ asset: String) -> String? {
+        UUID(uuidString: asset) == nil ? nil : "api/native/drive/photos/thumb/\(asset)"
+    }
+
+    /// The words of a search a pick has not already answered.
+    static func wordsLeft(_ q: String, picked: [String]) -> String {
+        let names = picked.map { " " + $0.lowercased() }
+        return q.split(whereSeparator: \.isWhitespace).filter { w in !names.contains { $0.contains(" " + w.lowercased()) } }.joined(separator: " ")
+    }
+
+    /// "11 Feb 2027", or "11 to 15 Feb 2027".
+    static func when(_ t: Thing) -> String {
+        guard let from = parts(t.day) else { return "" }
+        guard let to = parts(t.until), t.until != t.day else { return "\(from.d) \(from.m) \(from.y)" }
+        if from.y != to.y { return "\(from.d) \(from.m) \(from.y) to \(to.d) \(to.m) \(to.y)" }
+        if from.m != to.m { return "\(from.d) \(from.m) to \(to.d) \(to.m) \(to.y)" }
+        return "\(from.d) to \(to.d) \(to.m) \(to.y)"
+    }
+
+    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"]
+    private static func parts(_ day: String?) -> (y: Int, m: String, d: Int)? {
+        let n = (day ?? "").prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard n.count == 3, (1...12).contains(n[1]) else { return nil }
+        return (n[0], months[n[1] - 1], n[2])
+    }
+}
+
+// MARK: - The graph
+
+/// Where each one is drawn. The same placing as Drive's on the site
+/// (`src/lib/drive/graph.ts` in SR-Drive), held to it by shared answers in
+/// `DriveThingsTests`: what is already drawn never moves.
+struct ThingGraph: Equatable {
+    struct Node: Equatable, Identifiable {
+        let id: String
+        let label: String
+        let group: String
+        let x: Double
+        let y: Double
+        /// The one it was added from; nil for the middle.
+        let from: String?
+        var opened = false
+        /// Ties not drawn yet, once it has been opened.
+        var more = 0
+    }
+
+    struct Edge: Equatable, Hashable, Identifiable {
+        let a: String
+        let b: String
+        var id: String { "\(a) \(b)" }
+    }
+
+    struct Tie: Equatable {
+        let id: String
+        let label: String
+        let group: String
+    }
+
+    struct Box: Equatable {
+        var x1, y1, x2, y2: Double
+        func overlaps(_ b: Box) -> Bool { x1 < b.x2 && b.x1 < x2 && y1 < b.y2 && b.y1 < y2 }
+    }
+
+    /// How many are added at a press: enough to be worth it, few enough to read.
+    static let step = 8
+    /// The middle of a search's graph: the words, which cannot be picked.
+    static let words = "search:words"
+
+    private(set) var nodes: [Node]
+    private(set) var edges: [Edge] = []
+
+    init(id: String, label: String, group: String) {
+        nodes = [Node(id: id, label: label, group: group, x: 0, y: 0, from: nil)]
+    }
+
+    static func clip(_ s: String, _ max: Int = 22) -> String {
+        guard s.utf16.count > max else { return s }
+        var out = String(s.prefix(max - 1))
+        while out.last?.isWhitespace == true { out.removeLast() }
+        return out + "…"
+    }
+
+    static func box(x: Double, y: Double, label: String) -> Box {
+        let half = Swift.max(30, Double(clip(label).utf16.count) * 7.6 / 2 + 8)
+        return Box(x1: x - half, y1: y - 17, x2: x + half, y2: y + 36)
+    }
+
+    var bounds: Box {
+        nodes.dropFirst().reduce(Self.box(x: nodes[0].x, y: nodes[0].y, label: nodes[0].label)) { all, n in
+            let b = Self.box(x: n.x, y: n.y, label: n.label)
+            return Box(x1: Swift.min(all.x1, b.x1), y1: Swift.min(all.y1, b.y1), x2: Swift.max(all.x2, b.x2), y2: Swift.max(all.y2, b.y2))
+        }
+    }
+
+    func node(_ id: String) -> Node? { nodes.first { $0.id == id } }
+
+    private typealias Point = (x: Double, y: Double)
+
+    /// Does the line from p to q pass through this box?
+    private static func crosses(_ p: Point, _ q: Point, _ b: Box) -> Bool {
+        var t0 = 0.0, t1 = 1.0
+        for (o, dir, lo, hi) in [(p.x, q.x - p.x, b.x1, b.x2), (p.y, q.y - p.y, b.y1, b.y2)] {
+            if dir == 0 {
+                if o < lo || o > hi { return false }
+                continue
+            }
+            let u = (lo - o) / dir, v = (hi - o) / dir
+            t0 = Swift.max(t0, Swift.min(u, v))
+            t1 = Swift.min(t1, Swift.max(u, v))
+            if t0 > t1 { return false }
+        }
+        return true
+    }
+
+    /// Somewhere free near `parent`, nearest first. If no spot keeps every line
+    /// clear of every name, the line gives way before the name does.
+    private func free(near parent: Node, label: String, want: Double, spread: Double) -> Point {
+        let boxes = nodes.map { (id: $0.id, box: Self.box(x: $0.x, y: $0.y, label: $0.label)) }
+        let at = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let lines: [(Point, Point)] = edges.compactMap { e in
+            guard let a = at[e.a], let b = at[e.b] else { return nil }
+            return ((a.x, a.y), (b.x, b.y))
+        }
+        for strict in [true, false] {
+            var r = 130.0
+            while r <= (strict ? 700 : 4000) {
+                var k = 0
+                while Double(k) * 0.14 <= spread {
+                    for side in k > 0 ? [1.0, -1.0] : [1.0] {
+                        let angle = want + side * Double(k) * 0.14
+                        // Names are wide and short, so the ring is too.
+                        let p: Point = (parent.x + cos(angle) * r * 1.3, parent.y + sin(angle) * r)
+                        let box = Self.box(x: p.x, y: p.y, label: label)
+                        if boxes.contains(where: { box.overlaps($0.box) }) { continue }
+                        if strict {
+                            if boxes.contains(where: { $0.id != parent.id && Self.crosses((parent.x, parent.y), p, $0.box) }) { continue }
+                            if lines.contains(where: { Self.crosses($0.0, $0.1, box) }) { continue }
+                        }
+                        return p
+                    }
+                    k += 1
+                }
+                r += 38
+            }
+        }
+        return (parent.x + 4000, parent.y)
+    }
+
+    private mutating func line(_ a: String, _ b: String) {
+        guard a != b, !edges.contains(where: { ($0.a == a && $0.b == b) || ($0.a == b && $0.b == a) }) else { return }
+        edges.append(Edge(a: a, b: b))
+    }
+
+    /// `id` opened: up to `step` of its ties not drawn yet are added around it,
+    /// and lines drawn to those that are. Gives back how many were added.
+    @discardableResult
+    mutating func grow(_ id: String, _ ties: [Tie], step: Int = ThingGraph.step) -> [String] {
+        guard let i = nodes.firstIndex(where: { $0.id == id }) else { return [] }
+        let parent = nodes[i]
+        var fresh: [Tie] = []
+        var seen: Set<String> = [id]
+        for t in ties where seen.insert(t.id).inserted {
+            if node(t.id) != nil { line(id, t.id) } else { fresh.append(t) }
+        }
+        let adding = Array(fresh.prefix(step))
+        let from = parent.from.flatMap { node($0) }
+        let out = from.map { atan2(parent.y - $0.y, (parent.x - $0.x) / 1.3) } ?? -Double.pi / 2
+        for (n, t) in adding.enumerated() {
+            let share = Double(n)
+            let want: Double
+            if from != nil {
+                want = out + (adding.count == 1 ? 0 : (share / Double(adding.count - 1) - 0.5) * 2.2)
+            } else {
+                want = out + share / Double(adding.count) * 2 * Double.pi
+            }
+            let p = free(near: parent, label: t.label, want: want, spread: from != nil ? 1.6 : Double.pi)
+            nodes.append(Node(id: t.id, label: t.label, group: t.group, x: p.x, y: p.y, from: id))
+            line(id, t.id)
+        }
+        nodes[i].opened = true
+        nodes[i].more = fresh.count - adding.count
+        return adding.map(\.id)
+    }
+
+    /// One added from a list leaves the count of what is still to come as it was.
+    mutating func add(_ t: Tie, to id: String) {
+        let more = node(id)?.more ?? 0
+        grow(id, [t], step: 1)
+        if let i = nodes.firstIndex(where: { $0.id == id }) { nodes[i].more = more }
+    }
+}
