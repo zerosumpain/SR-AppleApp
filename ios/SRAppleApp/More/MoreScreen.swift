@@ -343,8 +343,9 @@ struct MoreScreen: View {
         // The morning report is on Home until it has been read; here always.
         if AccessStore.ownerSite { all.append(.report) }
         // Drive: their own files and the family's shared folder, for the
-        // owner and anyone given drive:self. Never in a demo — it is real files.
-        if access.drive && !SRDemo.isOn { all.append(.drive) }
+        // owner and anyone given drive:self. Never in a demo — it is real files —
+        // but for photographing Connections, which the demo has answers for.
+        if access.drive && (!SRDemo.isOn || SRDemo.isDriveShot) { all.append(.drive) }
         // The daydream loop is the owner's, over the site, and so is the
         // Wildmind valley beside it.
         if AccessStore.ownerSite { all += [.daydream, .wildmind] }
