@@ -1149,6 +1149,7 @@ private extension View {
             // and one file's Info above that.
             .navigationDestination(for: DriveRef.self) { DriveTop(ref: $0).id($0) }
             .navigationDestination(for: DriveFileRef.self) { DriveFileScreen(ref: $0).id($0) }
+            .navigationDestination(for: Thing.self) { DriveThingScreen(thing: $0).id($0.ref) }
             .navigationDestination(for: TravelToolRef.self) { $0.screen }
             .navigationDestination(for: NewsStory.self) { NewsStoryScreen(story: $0) }
             .navigationDestination(for: FlowRef.self) { FlowDetailScreen(ref: $0).id($0.slug) }

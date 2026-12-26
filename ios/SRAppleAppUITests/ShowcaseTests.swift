@@ -373,6 +373,15 @@ final class ShowcaseTests: XCTestCase {
         grabber.tap()
         settle(app, seconds: 1.5)
         attach(app, "Showcase — Drive connections, the drawer up\(look)")
+        for (title, name) in [("Your Lisbon flights", "an email"), ("Parents' evening", "an event"), ("Whitby with Sam and Ada", "photos")] {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            guard row.waitForExistence(timeout: 5) else { soft(false, "no row for \(name)"); continue }
+            row.tap()
+            settle(app, on: byId(app, "drive-thing"), seconds: 2)
+            attach(app, "Showcase — Drive connections, \(name) opened\(look)")
+            app.navigationBars.buttons.firstMatch.tap()
+            settle(app, on: byId(app, "drive-drawer-grabber"), seconds: 1)
+        }
         grabber.tap()
         settle(app)
         let box = byId(app, "drive-search")

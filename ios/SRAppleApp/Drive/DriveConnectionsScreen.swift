@@ -97,6 +97,9 @@ final class DriveThingsModel: ObservableObject {
     private var start: String?
     private var wordTies: [ThingGraph.Tie] = []
     private var drawn = ""
+    /// The question the list answers. Coming back to the page does not ask it
+    /// again, so the list is as it was left.
+    private var answered: Question?
     /// Bumped when the graph starts again, so a late answer is dropped.
     private var turn = 0
 
@@ -209,8 +212,10 @@ final class DriveThingsModel: ObservableObject {
             found = nil
             things = []
             searching = false
+            answered = nil
             return
         }
+        guard now != answered else { return }
         if !now.q.isEmpty {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
@@ -223,6 +228,7 @@ final class DriveThingsModel: ObservableObject {
             notYet = false
             found = f
             things = f.things
+            answered = now
             message = nil
             draw(f)
         } catch {
@@ -250,7 +256,6 @@ struct DriveConnectionsScreen: View {
     @Binding var tab: DriveTab
     @StateObject private var model = DriveThingsModel()
     @EnvironmentObject private var router: Router
-    @Environment(\.openURL) private var openURL
     @State private var searchingPhotos = false
     @State private var photo: PhotoHit?
     @State private var detent = TripDrawerDetent.peek
@@ -473,7 +478,7 @@ struct DriveConnectionsScreen: View {
             }
             .accessibilityElement(children: .combine)
         }
-        if let thing = one.thing, ThingsLogic.place(thing) != .graph {
+        if let thing = one.thing {
             press("Open it") { open(thing) }
         }
         if let left = model.graph?.node(one.id)?.more, left > 0 {
@@ -537,14 +542,7 @@ struct DriveConnectionsScreen: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
                     Button { open(t) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text([ThingsLogic.word(t.kind), ThingsLogic.when(t)].filter { !$0.isEmpty }.joined(separator: ", "))
-                                .font(SR.Text.secondary(12)).foregroundStyle(SR.inkMuted)
-                            Text(t.title).font(SR.Text.bodyMedium(15)).foregroundStyle(SR.ink).lineLimit(2)
-                            if let says = t.why ?? (t.says.isEmpty || t.says == t.title ? nil : t.says) {
-                                Text(says).font(SR.Text.secondary(13)).foregroundStyle(SR.inkSecondary).lineLimit(2)
-                            }
-                        }
+                        ThingWords(thing: t)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
@@ -616,21 +614,11 @@ struct DriveConnectionsScreen: View {
 
     private func open(_ t: Thing) {
         SRHaptic.tap()
-        switch ThingsLogic.place(t) {
-        case .file(let id): router.pushFromHub(DriveFileRef(space: .mine, id: id))
-        case .recording(let id): router.pushFromHub(CaptureRef(id: id))
-        case .trip(let id): router.openTrip(TripLink(tripId: id, date: nil))
-        case .chat(let id): router.openThread(id)
-        case .web(let href): if let url = DeskLinks.resolve(href, origin: SiteClient.shared.origin) { openURL(url) }
-        case .graph:
-            if let first = t.photos?.assets.first(where: { ThingsLogic.thumb($0) != nil }) { show(first, of: t) } else { put(t) }
-        }
+        typing = false
+        router.openThing(t)
     }
 
-    private func show(_ asset: String, of t: Thing) {
-        guard let path = ThingsLogic.thumb(asset) else { return }
-        photo = PhotoHit(key: asset, assetId: asset, place: t.title, thumbPath: path, previewPath: path + "?size=preview")
-    }
+    private func show(_ asset: String, of t: Thing) { photo = PhotoHit(asset, of: t) }
 }
 
 // MARK: - The graph, drawn

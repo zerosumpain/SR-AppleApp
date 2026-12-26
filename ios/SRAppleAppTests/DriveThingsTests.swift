@@ -42,10 +42,30 @@ final class DriveThingsTests: XCTestCase {
         XCTAssertEqual(ThingsLogic.place(thing("file:f1", href: "/drive?file=f1")), .file("f1"))
         XCTAssertEqual(ThingsLogic.place(thing("trip:t1", href: "/trips/t1")), .trip("t1"))
         XCTAssertEqual(ThingsLogic.place(thing("chat:c:1")), .chat("c:1"))
-        XCTAssertEqual(ThingsLogic.place(thing("research:r", href: "/deepdive/r")), .web("/deepdive/r"))
-        XCTAssertEqual(ThingsLogic.place(thing("calendar:x")), .graph)
+        XCTAssertEqual(ThingsLogic.place(thing("research:r", href: "/deepdive/r")), .page)
+        XCTAssertEqual(ThingsLogic.place(thing("calendar:x")), .page)
         XCTAssertNil(ThingsLogic.thumb("../secrets"))
         XCTAssertEqual(ThingsLogic.thumb("11111111-1111-4111-8111-111111111111"), "api/native/drive/photos/thumb/11111111-1111-4111-8111-111111111111")
+    }
+
+    func testGoesToWhereItIsKept() throws {
+        let utc = TimeZone(identifier: "UTC")!
+        let read = try JSONDecoder().decode(ThingRead.self, from: Data(#"{"ref":"calendar:x","kind":"calendar","start":"2027-01-14T17:30:00+00:00","end":"2027-01-14T18:15:00.000Z","allDay":false,"where":"Oakfield"}"#.utf8))
+        let event = thing("calendar:x", day: "2027-01-14")
+        XCTAssertEqual(ThingsLogic.times(event, read, zone: utc), "Thu 14 Jan 2027, 17:30 to 18:15")
+        XCTAssertEqual(ThingsLogic.times(event, nil), "14 Jan 2027")
+        // Seconds since 2001, as the phone's calendar counts.
+        XCTAssertEqual(ThingsLogic.source(event, read: read, zone: utc)?.link, "calshow:821640600")
+        XCTAssertEqual(ThingsLogic.source(event, zone: utc)?.link, "calshow:821620800")
+        XCTAssertNil(ThingsLogic.source(thing("calendar:x")))
+        XCTAssertEqual(ThingsLogic.source(thing("email:x", href: "https://mail.example.com/1")), ThingSource(label: "Open in Gmail", link: "https://mail.example.com/1"))
+        XCTAssertEqual(ThingsLogic.source(thing("research:r", href: "/deepdive/r"))?.label, "Open it on the site")
+        XCTAssertNil(ThingsLogic.source(thing("photos:p")))
+        XCTAssertNil(ThingsLogic.map("https://meet.example.com/abc"))
+        XCTAssertEqual(ThingsLogic.map("Mill Lane, Whitby"), "https://maps.apple.com/?q=Mill%20Lane%2C%20Whitby")
+        XCTAssertEqual(ThingsLogic.read("email:1"), "api/jkai/intel/things?read=email%3A1")
+        // A site without `read` answers with a search, which is not a reading.
+        XCTAssertThrowsError(try JSONDecoder().decode(ThingRead.self, from: Data(#"{"q":"","names":[],"things":[]}"#.utf8)))
     }
 
     func testDaysReadAsTheyDoOnTheSite() {

@@ -7,6 +7,7 @@ extension SRDemoFixtures {
     /// `GET /api/jkai/intel/things`: one of them with `about`, else a search.
     static func thingsRoute(query: [String: String]) -> String? {
         if let id = query["about"] { return thingsAbout[id] }
+        if let ref = query["read"] { return thingsRead[ref] }
         let all = thingsList
         let words = (query["q"] ?? "").lowercased().split(separator: " ")
         let names = (query["names"] ?? "").split(separator: ",").map(String.init)
@@ -61,6 +62,11 @@ extension SRDemoFixtures {
      {"id": "prom", "name": "Promenade run", "type": "project", "group": "project", "summary": null, "things": 1}
     ]
     """#)
+
+    private static let thingsRead: [String: String] = [
+        "email:1": #"{"ref": "email:1", "kind": "email", "messages": [{"from": "Robin Rivers", "to": ["Harbour Air"], "at": "2026-12-18T14:20:00.000Z", "text": "Thank you. Could the four of us sit together, please?\n\nRobin", "cut": false}, {"from": "Harbour Air", "to": ["Robin Rivers"], "at": "2026-12-18T09:05:00.000Z", "text": "Hello Robin,\n\nYour four seats to Lisbon are booked. You leave on Thursday 11 February at 07:35 and come home on Monday 15 February at 18:10.\n\nOne bag each is included. Check in opens the day before.\n\nHarbour Air", "cut": false}], "files": [{"name": "Lisbon tickets.pdf", "file": "1"}]}"#,
+        "calendar:1": #"{"ref": "calendar:1", "kind": "calendar", "start": "2027-01-14T17:30:00+00:00", "end": "2027-01-14T18:15:00+00:00", "allDay": false, "where": "Oakfield Road School"}"#,
+    ]
 
     private static let thingsAbout: [String: String] = [
         "me": #"{"name": {"id": "me", "name": "Robin Rivers", "type": "person", "group": "person", "summary": "Lives by the harbour and rides on Sundays.", "things": 10}, "thing": null, "ties": [{"id": "ada", "label": "Ada Rivers", "group": "person", "how": "2 emails, 1 trip"}, {"id": "sam", "label": "Sam Rivers", "group": "person", "how": "2 emails, 1 trip"}, {"id": "jo", "label": "Jo Marsh", "group": "person", "how": "2 emails, 1 trip"}, {"id": "whitby", "label": "Whitby", "group": "place", "how": "2 emails, 1 trip"}, {"id": "oak", "label": "Oakfield Road School", "group": "organisation", "how": "2 emails, 1 trip"}, {"id": "wheel", "label": "Harbour Wheelers", "group": "organisation", "how": "2 emails, 1 trip"}, {"id": "dept", "label": "Department of Tides", "group": "organisation", "how": "2 emails, 1 trip"}, {"id": "tide", "label": "Tidewell", "group": "project", "how": "2 emails, 1 trip"}, {"id": "lisbon", "label": "Lisbon", "group": "place", "how": "2 emails, 1 trip"}, {"id": "prom", "label": "Promenade run", "group": "project", "how": "2 emails, 1 trip"}], "with": []}"#,

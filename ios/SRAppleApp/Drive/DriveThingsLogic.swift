@@ -82,9 +82,43 @@ struct ThingAbout: Decodable, Equatable {
     var group: String { name?.group ?? "thing" }
 }
 
-/// Where a thing opens on the phone.
+/// One thing as it stands where it is kept: an email's own words, or an event's
+/// times and place (`?read=`). The site may not have this yet, and then the page
+/// tells what the search already knew.
+struct ThingRead: Decodable, Equatable {
+    struct Message: Decodable, Equatable {
+        let from: String
+        let to: [String]
+        let at: String?
+        let text: String
+        let cut: Bool
+    }
+    struct File: Decodable, Equatable, Hashable {
+        let name: String
+        /// Its id in Drive, when it was kept there.
+        let file: String?
+    }
+    let ref: String
+    let kind: String
+    let start: String?
+    let end: String?
+    let allDay: Bool?
+    let `where`: String?
+    let messages: [Message]?
+    let files: [File]?
+}
+
+/// Where a thing opens on the phone. `page` is the page of its own any thing
+/// has (`DriveThingScreen`); the rest have a better one already.
 enum ThingPlace: Equatable {
-    case file(String), trip(String), recording(String), chat(String), web(String), graph
+    case file(String), trip(String), recording(String), chat(String), page
+}
+
+/// Where it came from, outside this page.
+struct ThingSource: Equatable {
+    let label: String
+    /// A web address, a path on the site, or the phone's own calendar.
+    let link: String
 }
 
 enum ThingsLogic {
@@ -127,8 +161,66 @@ enum ThingsLogic {
         case "trip": return .trip(id)
         case "recording": return .recording(id)
         case "chat": return .chat(id)
-        default: return t.href.map { .web($0) } ?? .graph
+        default: return .page
         }
+    }
+
+    static func read(_ ref: String) -> String { "\(path)?read=\(escape(ref))" }
+    /// The kinds with more to them where they are kept.
+    static func reads(_ t: Thing) -> Bool { t.kind == "email" || t.kind == "calendar" }
+
+    static func source(_ t: Thing, read: ThingRead? = nil, zone: TimeZone = .current) -> ThingSource? {
+        if t.kind == "calendar" {
+            // The phone's calendar opens at a moment, not at an entry.
+            guard let at = moment(read?.allDay == true ? nil : read?.start) ?? noon(t.day, zone) else { return nil }
+            return ThingSource(label: "Open in Calendar", link: "calshow:\(Int(at.timeIntervalSinceReferenceDate))")
+        }
+        guard let href = t.href, !href.isEmpty else { return nil }
+        if t.kind == "email" { return ThingSource(label: "Open in Gmail", link: href) }
+        return ThingSource(label: href.hasPrefix("/") ? "Open it on the site" : "Open the page", link: href)
+    }
+
+    static func moment(_ iso: String?) -> Date? {
+        guard let iso else { return nil }
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: iso) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: iso)
+    }
+
+    private static func noon(_ day: String?, _ zone: TimeZone) -> Date? {
+        let n = (day ?? "").prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard n.count == 3 else { return nil }
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = zone
+        return c.date(from: DateComponents(year: n[0], month: n[1], day: n[2], hour: 12))
+    }
+
+    private static func said(_ d: Date, _ format: String, _ zone: TimeZone) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.timeZone = zone
+        f.dateFormat = format
+        return f.string(from: d)
+    }
+
+    /// "Thu 14 Jan 2027, 17:30 to 18:15"; its days alone when it is all day.
+    static func times(_ t: Thing, _ read: ThingRead?, zone: TimeZone = .current) -> String {
+        guard let read, read.allDay != true, let from = moment(read.start) else { return when(t) }
+        let first = said(from, "EEE d MMM yyyy, HH:mm", zone)
+        guard let to = moment(read.end), to > from else { return first }
+        let same = said(from, "yyyyMMdd", zone) == said(to, "yyyyMMdd", zone)
+        return "\(first) to \(said(to, same ? "HH:mm" : "EEE d MMM yyyy, HH:mm", zone))"
+    }
+
+    static func sent(_ m: ThingRead.Message, zone: TimeZone = .current) -> String {
+        moment(m.at).map { said($0, "EEE d MMM yyyy, HH:mm", zone) } ?? ""
+    }
+
+    /// Somewhere to find on a map; a video call's link is not.
+    static func map(_ place: String?) -> String? {
+        guard let place, !place.isEmpty, !place.contains("://") else { return nil }
+        return "https://maps.apple.com/?q=\(escape(place))"
     }
 
     /// The small picture of a photo in the library; nil for an id that is not one.
