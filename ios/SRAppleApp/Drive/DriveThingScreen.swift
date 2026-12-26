@@ -110,7 +110,7 @@ struct DriveThingScreen: View {
     /// The search's own line about it, until or instead of the whole of it.
     @ViewBuilder
     private var said: some View {
-        let known = thing.kind == "calendar" && read != nil ? thing.says.replacingOccurrences(of: read?.where ?? "\u{0}", with: "").trimmingCharacters(in: CharacterSet(charactersIn: " ·")) : thing.says
+        let known = ThingsLogic.saysBeside(thing, read)
         if !known.isEmpty && known != thing.title {
             Text(known).font(SR.Text.body()).foregroundStyle(SR.ink)
                 .textSelection(.enabled)

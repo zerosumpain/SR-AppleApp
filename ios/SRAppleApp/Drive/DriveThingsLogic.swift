@@ -217,6 +217,12 @@ enum ThingsLogic {
         moment(m.at).map { said($0, "EEE d MMM yyyy, HH:mm", zone) } ?? ""
     }
 
+    /// The line the search has for it, less the place once that is shown on its own.
+    static func saysBeside(_ t: Thing, _ read: ThingRead?) -> String {
+        guard let place = read?.where else { return t.says }
+        return t.says.components(separatedBy: " · ").filter { $0 != place }.joined(separator: " · ")
+    }
+
     /// Somewhere to find on a map; a video call's link is not.
     static func map(_ place: String?) -> String? {
         guard let place, !place.isEmpty, !place.contains("://") else { return nil }

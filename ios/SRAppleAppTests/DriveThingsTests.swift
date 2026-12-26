@@ -58,6 +58,8 @@ final class DriveThingsTests: XCTestCase {
         XCTAssertEqual(ThingsLogic.source(event, read: read, zone: utc)?.link, "calshow:821640600")
         XCTAssertEqual(ThingsLogic.source(event, zone: utc)?.link, "calshow:821620800")
         XCTAssertNil(ThingsLogic.source(thing("calendar:x")))
+        let often = Thing(ref: "calendar:x", kind: "calendar", title: "T", says: "Comes round often · Oakfield", day: nil, until: nil, href: nil, names: [], photos: nil, why: nil)
+        XCTAssertEqual([ThingsLogic.saysBeside(often, read), ThingsLogic.saysBeside(often, nil)], ["Comes round often", "Comes round often · Oakfield"])
         XCTAssertEqual(ThingsLogic.source(thing("email:x", href: "https://mail.example.com/1")), ThingSource(label: "Open in Gmail", link: "https://mail.example.com/1"))
         XCTAssertEqual(ThingsLogic.source(thing("research:r", href: "/deepdive/r"))?.label, "Open it on the site")
         XCTAssertNil(ThingsLogic.source(thing("photos:p")))
