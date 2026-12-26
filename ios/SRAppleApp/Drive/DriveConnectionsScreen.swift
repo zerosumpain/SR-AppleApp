@@ -355,6 +355,8 @@ struct DriveConnectionsScreen: View {
                 .ignoresSafeArea(.all, edges: .bottom)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("drive-graph")
+                // Under a drawer right up it cannot be seen or pressed, so it is not read out.
+                .accessibilityHidden(detent == .full)
                 wholeButton
             }
             if !search {
