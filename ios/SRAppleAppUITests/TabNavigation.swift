@@ -28,7 +28,7 @@ extension XCUIApplication {
     func backToFirstPage(limit: Int = 5) {
         for _ in 0..<limit where !tray.exists {
             let back = navigationBars.buttons.element(boundBy: 0)
-            guard back.exists, back.identifier != "open-home" else { return }
+            guard back.exists, !["open-home", "open-search"].contains(back.identifier) else { return }
             back.tap()
             _ = tray.waitForExistence(timeout: 2)
         }

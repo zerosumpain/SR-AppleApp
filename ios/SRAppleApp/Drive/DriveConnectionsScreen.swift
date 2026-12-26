@@ -6,7 +6,9 @@ import SwiftUI
 // Type, and what answers is drawn and listed; press a name and it is picked, the graph grows from there and the list keeps
 // to what has it in it. The same search as Drive's Connections and the `/` menu
 // on the site (`DriveThingsLogic`). The owner's alone, as himself: the site
-// answers nobody else.
+// answers nobody else. The magnifying glass at the top of every first page
+// opens the same screen as the search of the whole app (`SiteSearchRef`), with
+// its drawer up and the keyboard out.
 
 // MARK: - The top of Drive
 
@@ -64,6 +66,43 @@ struct DriveTop: View {
     }
 }
 
+// MARK: - The search from anywhere
+
+/// The search of everything, from the top of any first page.
+struct SiteSearchRef: Hashable {}
+
+extension Router {
+    /// Onto the place that is open, so Back is where he was.
+    func openSearch() {
+        guard SRSearchButton.has else { return }
+        pushFromHere(SiteSearchRef())
+    }
+}
+
+/// The magnifying glass beside the house. The owner's, as himself: the site
+/// answers this to nobody else.
+struct SRSearchButton: View {
+    @EnvironmentObject private var router: Router
+    @ObservedObject private var access = AccessStore.shared
+
+    @MainActor static var has: Bool {
+        AccessStore.shared.viewingAs == nil && (SRDemo.isOn ? SRDemo.isDriveShot : AccessStore.ownerSite)
+    }
+
+    var body: some View {
+        if Self.has {
+            Button {
+                SRHaptic.tap()
+                router.openSearch()
+            } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .accessibilityLabel("Search everything")
+            .accessibilityIdentifier("open-search")
+        }
+    }
+}
+
 // MARK: - The model
 
 @MainActor
@@ -85,6 +124,8 @@ final class DriveThingsModel: ObservableObject {
     @Published private(set) var current: ThingAbout?
     @Published private(set) var found: ThingsFound?
     @Published private(set) var things: [Thing] = []
+    /// What says it only in its own text, or is about it without saying it.
+    @Published private(set) var near: [Thing] = []
     @Published private(set) var opening: String?
     @Published private(set) var searching = false
     @Published private(set) var added: [String] = []
@@ -100,6 +141,7 @@ final class DriveThingsModel: ObservableObject {
     /// The question the list answers. Coming back to the page does not ask it
     /// again, so the list is as it was left.
     private var answered: Question?
+    private var deepened: Question?
     /// Bumped when the graph starts again, so a late answer is dropped.
     private var turn = 0
 
@@ -211,11 +253,12 @@ final class DriveThingsModel: ObservableObject {
         guard !now.isEmpty else {
             found = nil
             things = []
+            near = []
             searching = false
             answered = nil
             return
         }
-        guard now != answered else { return }
+        guard now != answered else { return await deeper(now) }
         if !now.q.isEmpty {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
@@ -228,14 +271,29 @@ final class DriveThingsModel: ObservableObject {
             notYet = false
             found = f
             things = f.things
+            near = []
             answered = now
             message = nil
             draw(f)
+            searching = false
+            await deeper(now)
         } catch {
             guard now == question, !Task.isCancelled, !Self.cancelled(error) else { return }
             if case SiteError.expired = error { notYet = true; return }
             message = Self.away
         }
+    }
+
+    /// The mailbox and the search by meaning, once he has stopped typing. The
+    /// rest is on screen by then, so it is no matter if this does not answer.
+    private func deeper(_ now: Question) async {
+        guard now.q.count > 3, now.names.isEmpty, now.kind == nil, now != deepened else { return }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        guard !Task.isCancelled else { return }
+        let path = ThingsLogic.search(now.q, deeper: true)
+        guard let more: ThingsFound = try? await SiteClient.shared.send(path, timeout: 30), now == question else { return }
+        near = more.near ?? []
+        deepened = now
     }
 
     func next() async {
@@ -254,11 +312,13 @@ final class DriveThingsModel: ObservableObject {
 
 struct DriveConnectionsScreen: View {
     @Binding var tab: DriveTab
+    /// Opened to search from anywhere: the drawer up and the keyboard out.
+    var search = false
     @StateObject private var model = DriveThingsModel()
     @EnvironmentObject private var router: Router
     @State private var searchingPhotos = false
     @State private var photo: PhotoHit?
-    @State private var detent = TripDrawerDetent.peek
+    @State private var detent: TripDrawerDetent
     @State private var covered: CGFloat = Self.peek
     @State private var frameToken = 0
     @FocusState private var typing: Bool
@@ -268,11 +328,26 @@ struct DriveConnectionsScreen: View {
     /// The tabs, over the top of the graph.
     private static let top: CGFloat = 56
 
+    init(tab: Binding<DriveTab>, search: Bool = false) {
+        _tab = tab
+        self.search = search
+        _detent = State(initialValue: search ? .full : .peek)
+    }
+
+    /// Nothing typed yet, in the search: not a page about the owner.
+    private var blank: Bool { search && model.words.isEmpty && model.picked.isEmpty && model.current?.thing == nil }
+    /// The one the list opens with. Words are answered by what they find, not by
+    /// where the graph began.
+    private var told: ThingAbout? {
+        guard let one = model.current, !blank else { return nil }
+        return !model.words.isEmpty && model.picked.isEmpty && one.name != nil ? nil : one
+    }
+
     var body: some View {
         GeometryReader { page in ZStack(alignment: .top) {
             if let graph = model.graph {
                 ThingGraphView(graph: graph, picked: model.pickedIds, opening: model.opening, added: model.added,
-                               top: Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken) { node in
+                               top: search ? 0 : Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken) { node in
                     typing = false
                     Task { await model.press(ThingGraph.Tie(id: node.id, label: node.label, group: node.group)) }
                 }
@@ -280,13 +355,17 @@ struct DriveConnectionsScreen: View {
                 .ignoresSafeArea(.all, edges: .bottom)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("drive-graph")
+                // Under a drawer right up it cannot be seen or pressed, so it is not read out.
+                .accessibilityHidden(detent == .full)
                 wholeButton
             }
-            DriveTabs(connections: true, tab: $tab)
-                .padding(4)
-                .srGlass(.paper, in: Capsule())
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
+            if !search {
+                DriveTabs(connections: true, tab: $tab)
+                    .padding(4)
+                    .srGlass(.paper, in: Capsule())
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+            }
             TripDrawer(detent: $detent, covered: $covered, peek: Self.peek,
                        lower: "Show the graph", raise: "Show more of the list", name: "drive-drawer") {
                 searchBox
@@ -303,18 +382,30 @@ struct DriveConnectionsScreen: View {
         // A container, or its name would replace that of everything in it.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drive-connections")
-        .navigationTitle("Drive")
+        .navigationTitle(search ? "Search" : "Drive")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { SRBarMark() }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { searchingPhotos = true } label: { Image(systemName: "sparkle.magnifyingglass") }
                     .accessibilityLabel("Search photos")
-                Button { restart() } label: { Image(systemName: "arrow.counterclockwise") }
-                    .accessibilityLabel("Start again from me")
+                if !search {
+                    Button { restart() } label: { Image(systemName: "arrow.counterclockwise") }
+                        .accessibilityLabel("Start again from me")
+                }
             }
         }
-        .task { if model.graph == nil && model.words.isEmpty { await model.begin() } }
+        .task {
+            guard model.graph == nil && model.words.isEmpty else { return }
+            if search {
+                // Once the page has slid in: asked for sooner, the keyboard may not come.
+                Task {
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    typing = true
+                }
+            }
+            await model.begin()
+        }
         .task(id: model.question) { await model.search(model.question) }
         .onChange(of: model.words) { _, _ in model.kind = nil }
         .navigationDestination(isPresented: $searchingPhotos) { DrivePhotoSearchScreen() }
@@ -350,8 +441,6 @@ struct DriveConnectionsScreen: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($typing)
-                // Found: the list and the graph of it, side by side.
-                .onSubmit { slide(.half) }
                 .accessibilityIdentifier("drive-search")
             if model.searching { ProgressView().controlSize(.small) }
             if !model.query.isEmpty {
@@ -371,7 +460,7 @@ struct DriveConnectionsScreen: View {
     /// What is in the drawer, in a line, before it is pulled up.
     private var standing: some View {
         let count = model.found.map { "\($0.total) \($0.total == 1 ? "thing" : "things")" }
-        let what = model.words.isEmpty ? model.current?.label : "“\(model.words)”"
+        let what = blank ? "Everything" : model.words.isEmpty ? model.current?.label : "“\(model.words)”"
         return Text([what, count].compactMap { $0 }.joined(separator: ", "))
             .font(SR.Text.bodyMedium(15)).foregroundStyle(SR.inkSecondary).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,9 +479,9 @@ struct DriveConnectionsScreen: View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if model.notYet { waiting }
             if model.picked.count > 1 { allOrAny }
-            if let one = model.current { about(one) }
+            if let one = told { about(one) }
             if let found = model.found { answers(found) }
-            if let one = model.current, model.words.isEmpty { tied(one) }
+            if let one = told, model.words.isEmpty { tied(one) }
         }
     }
 
@@ -426,7 +515,7 @@ struct DriveConnectionsScreen: View {
                 await model.search(model.question)
             }
         }
-        press("Go to My files") { tab = .mine }
+        if !search { press("Go to My files") { tab = .mine } }
     }
 
     private var picks: some View {
@@ -495,18 +584,48 @@ struct DriveConnectionsScreen: View {
 
     @ViewBuilder
     private func answers(_ found: ThingsFound) -> some View {
+        if !model.words.isEmpty && model.picked.isEmpty && model.kind == nil { called(found.names) }
         if found.kinds.count > 1 || model.kind != nil { kinds(found) }
         ForEach(model.things) { row($0) }
         if model.things.count < found.total {
             press("Show more of \(found.total)") { Task { await model.next() } }
         }
+        if !model.near.isEmpty {
+            SRSectionLabel(text: "Also about it").padding(.top, 18)
+            ForEach(model.near) { row($0) }
+        }
         VStack(alignment: .leading, spacing: 4) {
-            if found.things.isEmpty { Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : "Nothing found.") }
+            if found.things.isEmpty && model.near.isEmpty && (found.names.isEmpty || !model.picked.isEmpty) { Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : "Nothing found.") }
             if found.loose { Text("Nothing has every word. These have some of them.") }
             if !found.missing.isEmpty { Text("Not read just now, so something may be missing: \(found.missing.joined(separator: ", ")).") }
         }
         .font(SR.Text.secondary(13)).foregroundStyle(SR.inkMuted)
         .padding(.vertical, 10)
+    }
+
+    /// Who and what answers to the words. Pressed, the list keeps to what has it in.
+    @ViewBuilder
+    private func called(_ names: [ThingName]) -> some View {
+        ForEach(names.prefix(4)) { name in
+            line {
+                Button {
+                    typing = false
+                    Task { await model.press(ThingGraph.Tie(id: name.id, label: name.name, group: name.group)) }
+                } label: {
+                    HStack(spacing: 10) {
+                        ThingDot(group: name.group, side: 14)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(name.name).font(SR.Text.bodyMedium(15)).foregroundStyle(SR.ink)
+                            Text(ThingsLogic.known(name)).font(SR.Text.secondary(12)).foregroundStyle(SR.inkMuted)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("search-name-\(name.id)")
+            }
+        }
     }
 
     private func kinds(_ found: ThingsFound) -> some View {

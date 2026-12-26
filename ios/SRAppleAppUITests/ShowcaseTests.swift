@@ -398,6 +398,56 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Drive connections, a search on the graph\(look)")
     }
 
+    /// The search of everything, from the top of Home: the graph's page with its
+    /// drawer up, then a name picked in it, then the graph under it.
+    @MainActor func testShowcaseSiteSearch() { siteSearch([]) }
+    @MainActor func testShowcaseSiteSearchLight() { siteSearch(["-sr.appearance", "light"]) }
+
+    @MainActor private func siteSearch(_ extra: [String]) {
+        let look = extra.isEmpty ? "" : ", light"
+        let app = launch(["-SRDemoDrive"] + extra)
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, on Home\(look)")
+        openTab(app, "Family")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, on Family\(look)")
+        let glass = byId(app, "open-search")
+        guard glass.waitForExistence(timeout: 5) else { return soft(false, "no search on Family") }
+        glass.tap()
+        let box = byId(app, "drive-search")
+        soft(box.waitForExistence(timeout: 10), "no search box")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, opened\(look)")
+        soft(app.keyboards.firstMatch.exists, "the keyboard did not come up by itself")
+        if !app.keyboards.firstMatch.exists { box.tap() }
+        box.typeText("lisbon")
+        settle(app, seconds: 3)
+        attach(app, "Showcase — Search, typing\(look)")
+        box.typeText("\n")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, found\(look)")
+        app.swipeUp()
+        settle(app)
+        attach(app, "Showcase — Search, the end of what was found\(look)")
+        app.swipeDown()
+        settle(app)
+        let flights = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Your Lisbon flights")).firstMatch
+        if flights.waitForExistence(timeout: 5) {
+            flights.tap()
+            soft(byId(app, "drive-thing").waitForExistence(timeout: 5), "the email did not open")
+            app.navigationBars.buttons.firstMatch.tap()
+            settle(app, on: byId(app, "drive-drawer-grabber"), seconds: 1)
+        } else { soft(false, "no flights found") }
+        let lisbon = byId(app, "search-name-lisbon")
+        if lisbon.waitForExistence(timeout: 5) { lisbon.tap() } else { soft(false, "no Lisbon among the names") }
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, a name picked\(look)")
+        byId(app, "drive-drawer-grabber").tap()
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Search, the graph\(look)")
+    }
+
     /// Wildmind from More: the two of them, what they have left and the ways
     /// further in; then the map, and a person's pinned card on it.
     @MainActor func testShowcaseWildmind() {

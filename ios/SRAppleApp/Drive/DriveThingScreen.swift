@@ -10,7 +10,10 @@ extension Router {
         switch ThingsLogic.place(t) {
         case .file(let id): pushFromHub(DriveFileRef(space: .mine, id: id))
         case .recording(let id): pushFromHub(CaptureRef(id: id))
-        case .trip(let id): openTrip(TripLink(tripId: id, date: nil))
+        case .trip(let id):
+            // Trips are on Home's stack alone. There already, it goes over the
+            // list it was found in, so Back is that list.
+            if tab == .today { today.append(TripRef(tripId: id)) } else { openTrip(TripLink(tripId: id, date: nil)) }
         case .chat(let id): openThread(id)
         case .page: pushFromHub(t)
         }

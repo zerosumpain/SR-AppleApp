@@ -111,6 +111,7 @@ struct MoreScreen: View {
         .toolbar {
             // Home, from More as from every first page.
             ToolbarItem(placement: .topBarLeading) { SRHomeButton() }
+            ToolbarItem(placement: .topBarLeading) { SRSearchButton() }
             ToolbarItem(placement: .principal) { SRBarMark() }
             // Sync now, here and only here: the page's one action.
             ToolbarItem(placement: .topBarTrailing) {
