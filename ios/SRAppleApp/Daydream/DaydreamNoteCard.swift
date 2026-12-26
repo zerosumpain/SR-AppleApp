@@ -358,7 +358,7 @@ struct DaydreamNoteCard: View {
                 .disabled(actions.isBusy(note))
             }
             choice(
-                icon: "hand.thumbsdown", title: "Not for me", detail: "Fewer like this.",
+                icon: "hand.thumbsdown", title: "Not this one", detail: "Others like it can still come.",
                 on: current == .notUseful, id: "noticed-not-useful"
             ) { send(.notUseful) }
         }
@@ -464,7 +464,7 @@ struct DaydreamNoteCard: View {
     }
 
     /// "Why?" — one more, optional tap after a verdict. It teaches the loop the
-    /// difference between "I knew", "not today" and "not for me".
+    /// difference between "I knew", "not today" and "fewer like this".
     private func reasonChips(after verdict: DaydreamVerdict) -> some View {
         DaydreamWrap(spacing: 8) {
             Text("Why?")
@@ -565,7 +565,7 @@ struct DaydreamNoteCard: View {
     static func label(_ verdict: DaydreamVerdict) -> String {
         switch verdict {
         case .useful: return "Worth knowing"
-        case .notUseful: return "Not for me"
+        case .notUseful: return "Not this one"
         case .never: return "Never this kind"
         }
     }

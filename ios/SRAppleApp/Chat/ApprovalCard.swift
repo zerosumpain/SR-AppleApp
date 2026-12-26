@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A thing jkai wants to do, laid out in full, waiting on a yes or a no.
 ///
-/// Used in the thread it stopped and in Waiting on you, so the same question
+/// Used in the thread it stopped and on Actions, so the same question
 /// always looks the same. Approve asks for Face ID, every time; Reject needs
 /// nothing, because stopping something is always safe.
 struct ApprovalCard: View {
@@ -78,7 +78,7 @@ struct ApprovalCard: View {
     }
 }
 
-/// Everything that is being said yes to, a labelled line each. Waiting on you
+/// Everything that is being said yes to, a labelled line each. Actions
 /// lays a build or an idea out the same way.
 struct ApprovalRows: View {
     let rows: [ApprovalGate.Row]

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Waiting on you (John, 2026-12-22: approvals "require me to open jkai on the
-/// web"): one line through everything jkai is holding for, everything that has
-/// stopped until he looks, and what there is for when he likes. Each opens
-/// where it is and is answered there.
+/// Actions (John, 2026-12-25: "a new screen to exist called actions, off the
+/// main page"): one line through everything jkai is holding for, everything that
+/// has stopped until he looks, what goes together across his life, and what there
+/// is for when he likes. Each opens where it is and is answered there.
 ///
 /// The site writes the words and says which answers it takes
 /// (`WaitingList`); a turn that has stopped is drawn as the chat's own card. A
@@ -55,7 +55,8 @@ struct WaitingScreen: View {
                     if gone { aside("The one you tapped isn’t waiting any more.") }
                     if let list = store.list {
                         ForEach(WaitingItem.Part.allCases, id: \.self) { part in
-                            section(part, list.items.filter { $0.part == part })
+                            if part == .later { section(WaitingWords.together, list.joined) }
+                            section(WaitingWords.heading(part), list.items.filter { $0.part == part && $0.kind != .joined })
                         }
                         if store.hasMoreIdeas { moreIdeas(list) }
                         if let missing = WaitingWords.missing(list.missing) { aside(missing) }
@@ -94,7 +95,7 @@ struct WaitingScreen: View {
             }
         }
         .srGround(.quiet)
-        .navigationTitle("Waiting on you")
+        .navigationTitle(WaitingWords.page)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { SRBarMark() } }
         .task {
@@ -117,9 +118,9 @@ struct WaitingScreen: View {
     // MARK: - The line
 
     @ViewBuilder
-    private func section(_ part: WaitingItem.Part, _ items: [WaitingItem]) -> some View {
+    private func section(_ heading: String, _ items: [WaitingItem]) -> some View {
         if !items.isEmpty {
-            SRLineHeading(text: WaitingWords.heading(part))
+            SRLineHeading(text: heading)
             ForEach(items) { item in
                 row(item).id(item.id)
                 if isOpen(item) {
@@ -141,7 +142,7 @@ struct WaitingScreen: View {
             SRStopRow(stop: SRStop(
                 mark: said == nil ? .symbol(item.kind.symbol, item.kind.hue) : .ring(SR.good),
                 title: WaitingWords.title(item, open: open), detail: said ?? item.line(open: open), figure: age, figureColour: SR.error,
-                titleLines: open ? 6 : 2, detailLines: said != nil || open ? 4 : 2, later: item.part == .later
+                titleLines: open ? 6 : 2, detailLines: said != nil || open ? 6 : item.kind == .joined ? 3 : 2, later: item.part == .later && item.kind != .joined
             ))
         }
         .buttonStyle(.plain)
@@ -260,6 +261,7 @@ extension WaitingItem.Kind {
         case .fix: return "stethoscope"
         case .note: return "sparkles"
         case .idea: return "lightbulb.fill"
+        case .joined: return "link"
         case .other: return "tray.full.fill"
         }
     }
@@ -270,7 +272,7 @@ extension WaitingItem.Kind {
         case .key, .connection: return .alerts
         case .flow, .fix: return .flows
         case .build: return .tasks
-        case .note: return .daydream
+        case .note, .joined: return .daydream
         case .idea: return .backlog
         }
     }

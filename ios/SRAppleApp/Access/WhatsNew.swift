@@ -52,6 +52,14 @@ enum WhatsNew {
             WhatsNewItem(icon: "text.cursor", title: "The box clears when you send",
                          detail: "The message box has been rebuilt, so what you've just sent doesn't hang around in it."),
         ]),
+        WhatsNewRelease(id: "2026-12-25-actions", when: "December 2026", title: "Actions", items: [
+            WhatsNewItem(icon: "link", title: "What goes together",
+                         detail: "Once an hour jkai looks across your email, calendar, documents, trips, chats and the rest for things that matter more together. You only see one if there's something in it for you, with why, and buttons to deal with it.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "tray.full", title: "One page for all of it",
+                         detail: "Waiting on you is now called Actions, and it's always on Home, under your day.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-23-health-all-the-way-down", when: "December 2026", title: "Health, all the way down", items: [
             WhatsNewItem(icon: "figure.walk", title: "Steps, as the day climbs",
                          detail: "Your steps are drawn against a usual day of yours, hour by hour, with a guess at what you'll have done by midnight. Everyone's race is under it, then how you've been doing lately, then Landgrab."),

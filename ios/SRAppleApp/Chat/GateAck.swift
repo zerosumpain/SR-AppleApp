@@ -2,7 +2,7 @@ import Foundation
 
 /// An answer to a turn that has stopped, as the site reads it (`plan_ack`,
 /// `clarify_ack`, `confirm_ack`). One shape for the thread it stopped in and
-/// for Waiting on you, so neither can drift from the other.
+/// for Actions, so neither can drift from the other.
 ///
 /// Foundation only: the Linux harness compiles and tests it.
 enum GateAck: Encodable, Equatable {
