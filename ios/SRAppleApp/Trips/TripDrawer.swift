@@ -113,6 +113,8 @@ struct TripDrawer<Header: View, Content: View>: View {
             .onChange(of: headerHeight) { _, _ in covered = heights(geo.size.height)[detent] ?? peek }
             .onPreferenceChange(TripDrawerHeaderHeight.self) { headerHeight = $0 }
         }
+        // A container, or its name would replace that of everything in it.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(name)
     }
 
