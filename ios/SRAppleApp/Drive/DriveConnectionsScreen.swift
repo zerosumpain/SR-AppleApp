@@ -1,8 +1,9 @@
 import SwiftUI
 
 // Drive's first tab for the owner: one search over everything he has, and the
-// graph that is the way through it. Type, and what answers is drawn and listed;
-// press a name and it is picked, the graph grows from there and the list keeps
+// graph that is the way through it. The graph is the page; the search and what
+// it finds are in a drawer over its foot, as a trip's day is over its map.
+// Type, and what answers is drawn and listed; press a name and it is picked, the graph grows from there and the list keeps
 // to what has it in it. The same search as Drive's Connections and the `/` menu
 // on the site (`DriveThingsLogic`). The owner's alone, as himself: the site
 // answers nobody else.
@@ -252,29 +253,50 @@ struct DriveConnectionsScreen: View {
     @Environment(\.openURL) private var openURL
     @State private var searchingPhotos = false
     @State private var photo: PhotoHit?
+    @State private var detent = TripDrawerDetent.peek
+    @State private var covered: CGFloat = Self.peek
+    @State private var frameToken = 0
+    @FocusState private var typing: Bool
+
+    /// The search box and a line under it: all else of the page is the graph.
+    private static let peek: CGFloat = 132
+    /// The tabs, over the top of the graph.
+    private static let top: CGFloat = 56
 
     var body: some View {
-        GeometryReader { room in
-            VStack(spacing: 0) {
-                DriveTabs(connections: true, tab: $tab)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                // With the keyboard up there is only room for the answers.
-                if let graph = model.graph, room.size.height > 440 {
-                    ThingGraphView(graph: graph, picked: model.pickedIds, opening: model.opening, added: model.added) { node in
-                        Task { await model.press(ThingGraph.Tie(id: node.id, label: node.label, group: node.group)) }
-                    }
-                    .frame(height: room.size.height * 0.42)
+        GeometryReader { page in ZStack(alignment: .top) {
+            if let graph = model.graph {
+                ThingGraphView(graph: graph, picked: model.pickedIds, opening: model.opening, added: model.added,
+                               top: Self.top, bottom: covered + min(40, page.safeAreaInsets.bottom), frameToken: frameToken) { node in
+                    typing = false
+                    Task { await model.press(ThingGraph.Tie(id: node.id, label: node.label, group: node.group)) }
                 }
+                // The keyboard comes up over the graph and does not squeeze it.
+                .ignoresSafeArea(.all, edges: .bottom)
+                .accessibilityIdentifier("drive-graph")
+                wholeButton
+            }
+            DriveTabs(connections: true, tab: $tab)
+                .padding(4)
+                .srGlass(.paper, in: Capsule())
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+            TripDrawer(detent: $detent, covered: $covered, peek: Self.peek,
+                       lower: "Show the graph", raise: "Show more of the list", name: "drive-drawer") {
+                searchBox
+                if model.picked.isEmpty { standing } else { picks }
+            } content: {
                 list
             }
-        }
+            if let message = model.message {
+                SRBanner(text: message, tone: SR.error).onTapGesture { model.message = nil }
+                    .padding(.top, Self.top + 6)
+            }
+        } }
         .srPaper()
         .accessibilityIdentifier("drive-connections")
         .navigationTitle("Drive")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search everything")
-        .autocorrectionDisabled()
         .toolbar {
             ToolbarItem(placement: .principal) { SRBarMark() }
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -289,47 +311,119 @@ struct DriveConnectionsScreen: View {
         .onChange(of: model.words) { _, _ in model.kind = nil }
         .navigationDestination(isPresented: $searchingPhotos) { DrivePhotoSearchScreen() }
         .fullScreenCover(item: $photo) { DrivePhotoPreview(hit: $0) }
-        .overlay(alignment: .bottom) {
-            if let message = model.message {
-                SRBanner(text: message, tone: SR.error).onTapGesture { model.message = nil }
+        .onChange(of: typing) { _, now in if now { slide(.full) } }
+    }
+
+    private func slide(_ to: TripDrawerDetent) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { detent = to }
+    }
+
+    /// Puts all of the graph back in sight, after looking about.
+    private var wholeButton: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                SRGlassIconButton(icon: "arrow.up.left.and.arrow.down.right", label: "Show all of the graph") { frameToken += 1 }
             }
         }
+        .padding(.trailing, 12)
+        .padding(.bottom, covered + 12)
+        .opacity(detent == .full ? 0 : 1)
+        .accessibilityHidden(detent == .full)
+    }
+
+    private var searchBox: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(SR.inkMuted).accessibilityHidden(true)
+            TextField("Search everything", text: $model.query)
+                .font(SR.Text.body())
+                .foregroundStyle(SR.ink)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($typing)
+                // Found: the list and the graph of it, side by side.
+                .onSubmit { slide(.half) }
+                .accessibilityIdentifier("drive-search")
+            if model.searching { ProgressView().controlSize(.small) }
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(SR.inkMuted)
+                        .frame(width: 32, height: SR.tapTarget).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear the search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: SR.tapTarget)
+        .background(SR.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// What is in the drawer, in a line, before it is pulled up.
+    private var standing: some View {
+        let count = model.found.map { "\($0.total) \($0.total == 1 ? "thing" : "things")" }
+        let what = model.words.isEmpty ? model.current?.label : "“\(model.words)”"
+        return Text([what, count].compactMap { $0 }.joined(separator: ", "))
+            .font(SR.Text.bodyMedium(15)).foregroundStyle(SR.inkSecondary).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("drive-standing")
     }
 
     private func restart(at id: String = "me") {
         SRHaptic.tap()
+        typing = false
         model.query = ""
+        slide(.peek)
         Task { await model.begin(at: id) }
     }
 
     private var list: some View {
-        List {
+        LazyVStack(alignment: .leading, spacing: 0) {
             if model.notYet { waiting }
-            if !model.picked.isEmpty { picks }
+            if model.picked.count > 1 { allOrAny }
             if let one = model.current { about(one) }
             if let found = model.found { answers(found) }
             if let one = model.current, model.words.isEmpty { tied(one) }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.immediately)
-        .srRefreshable {
-            if model.graph == nil { await model.begin() }
-            await model.search(model.question)
+    }
+
+    /// A row of the drawer: full width, with a line under it.
+    private func line<Row: View>(@ViewBuilder _ row: () -> Row) -> some View {
+        VStack(spacing: 0) {
+            row().frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+            Rectangle().fill(SR.divider).frame(height: 1).accessibilityHidden(true)
         }
     }
 
-    private var waiting: some View {
-        Section {
-            Text("The site can't answer this search yet. Pull down to try again. Your files are where they were.")
-                .font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary).srGlassRow()
-            Button("Go to My files") { tab = .mine }.srGlassRow()
+    private func press(_ title: String, _ action: @escaping () -> Void) -> some View {
+        line {
+            Button(action: action) {
+                Text(title).font(SR.Text.bodyMedium(15)).foregroundStyle(SR.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    @ViewBuilder
+    private var waiting: some View {
+        line {
+            Text("The site can't answer this search yet. Your files are where they were.")
+                .font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary)
+        }
+        press("Try again") {
+            Task {
+                if model.graph == nil { await model.begin() }
+                await model.search(model.question)
+            }
+        }
+        press("Go to My files") { tab = .mine }
     }
 
     private var picks: some View {
-        Section {
-            SRFlowLayout(spacing: 8) {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
                 ForEach(model.picked) { name in
                     Button { model.letGo(name.id) } label: {
                         HStack(spacing: 6) {
@@ -338,7 +432,7 @@ struct DriveConnectionsScreen: View {
                         }
                         .foregroundStyle(ThingInk.on(name.group))
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 32)
                         .background(ThingInk.fill(name.group), in: Capsule())
                         .frame(minHeight: SR.tapTarget)
                         .contentShape(Rectangle())
@@ -346,21 +440,26 @@ struct DriveConnectionsScreen: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Take off \(name.name)")
                 }
-            }
-            if model.picked.count > 1 {
-                Picker("Show items with", selection: $model.any) {
-                    Text("All of them").tag(false)
-                    Text("Any of them").tag(true)
+                if let found = model.found {
+                    Text("\(found.total) \(found.total == 1 ? "thing" : "things")")
+                        .font(SR.Text.secondary()).foregroundStyle(SR.inkMuted)
                 }
-                .pickerStyle(.segmented)
             }
         }
-        .srBareRow()
+    }
+
+    private var allOrAny: some View {
+        Picker("Show items with", selection: $model.any) {
+            Text("All of them").tag(false)
+            Text("Any of them").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder
     private func about(_ one: ThingAbout) -> some View {
-        Section {
+        line {
             VStack(alignment: .leading, spacing: 4) {
                 Text(one.thing.map { ThingsLogic.word($0.kind) } ?? (one.name?.type ?? "").replacingOccurrences(of: "_", with: " ").capitalized)
                     .font(SR.Text.label()).foregroundStyle(SR.inkMuted)
@@ -370,40 +469,36 @@ struct DriveConnectionsScreen: View {
                 if !says.isEmpty { Text(says).font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary) }
             }
             .accessibilityElement(children: .combine)
-            .srGlassRow()
-            if let thing = one.thing, ThingsLogic.place(thing) != .graph {
-                Button("Open it") { open(thing) }.srGlassRow()
-            }
-            if let left = model.graph?.node(one.id)?.more, left > 0 {
-                Button("Show \(min(left, ThingGraph.step)) more on the graph") { model.more() }.srGlassRow()
+        }
+        if let thing = one.thing, ThingsLogic.place(thing) != .graph {
+            press("Open it") { open(thing) }
+        }
+        if let left = model.graph?.node(one.id)?.more, left > 0 {
+            press("Show \(min(left, ThingGraph.step)) more on the graph") {
+                model.more()
+                slide(.peek)
             }
         }
         if one.thing != nil && !one.with.isEmpty {
-            Section {
-                ForEach(one.with) { row($0) }
-            } header: { SRSectionLabel(text: "Goes with") }
+            SRSectionLabel(text: "Goes with").padding(.top, 18)
+            ForEach(one.with) { row($0) }
         }
     }
 
     @ViewBuilder
     private func answers(_ found: ThingsFound) -> some View {
-        Section {
-            if found.kinds.count > 1 || model.kind != nil { kinds(found) }
-            ForEach(model.things) { row($0) }
-            if model.things.count < found.total {
-                Button("Show more of \(found.total)") { Task { await model.next() } }.srGlassRow()
-            }
-            if found.things.isEmpty {
-                Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : "Nothing found.")
-                    .font(SR.Text.secondary()).foregroundStyle(SR.inkMuted).srGlassRow()
-            }
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if found.loose { Text("Nothing has every word. These have some of them.") }
-                if !found.missing.isEmpty { Text("Not read just now, so something may be missing: \(found.missing.joined(separator: ", ")).") }
-            }
-            .font(SR.Text.secondary(13))
+        if found.kinds.count > 1 || model.kind != nil { kinds(found) }
+        ForEach(model.things) { row($0) }
+        if model.things.count < found.total {
+            press("Show more of \(found.total)") { Task { await model.next() } }
         }
+        VStack(alignment: .leading, spacing: 4) {
+            if found.things.isEmpty { Text(model.picked.count > 1 && !model.any ? "Nothing has all of them in it." : "Nothing found.") }
+            if found.loose { Text("Nothing has every word. These have some of them.") }
+            if !found.missing.isEmpty { Text("Not read just now, so something may be missing: \(found.missing.joined(separator: ", ")).") }
+        }
+        .font(SR.Text.secondary(13)).foregroundStyle(SR.inkMuted)
+        .padding(.vertical, 10)
     }
 
     private func kinds(_ found: ThingsFound) -> some View {
@@ -413,7 +508,6 @@ struct DriveConnectionsScreen: View {
                 ForEach(found.kinds) { kindButton($0.kind, $0.label, $0.count) }
             }
         }
-        .srBareRow()
     }
 
     private func kindButton(_ kind: String?, _ label: String, _ count: Int) -> some View {
@@ -436,33 +530,34 @@ struct DriveConnectionsScreen: View {
     }
 
     private func row(_ t: Thing) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { open(t) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text([ThingsLogic.word(t.kind), ThingsLogic.when(t)].filter { !$0.isEmpty }.joined(separator: ", "))
-                            .font(SR.Text.secondary(12)).foregroundStyle(SR.inkMuted)
-                        Text(t.title).font(SR.Text.bodyMedium(15)).foregroundStyle(SR.ink).lineLimit(2)
-                        if let says = t.why ?? (t.says.isEmpty || t.says == t.title ? nil : t.says) {
-                            Text(says).font(SR.Text.secondary(13)).foregroundStyle(SR.inkSecondary).lineLimit(2)
+        line {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { open(t) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text([ThingsLogic.word(t.kind), ThingsLogic.when(t)].filter { !$0.isEmpty }.joined(separator: ", "))
+                                .font(SR.Text.secondary(12)).foregroundStyle(SR.inkMuted)
+                            Text(t.title).font(SR.Text.bodyMedium(15)).foregroundStyle(SR.ink).lineLimit(2)
+                            if let says = t.why ?? (t.says.isEmpty || t.says == t.title ? nil : t.says) {
+                                Text(says).font(SR.Text.secondary(13)).foregroundStyle(SR.inkSecondary).lineLimit(2)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    pictures(t)
+                }
+                Button { put(t) } label: {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .foregroundStyle(SR.accentInk)
+                        .frame(width: SR.tapTarget, height: SR.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                pictures(t)
+                .accessibilityLabel("What goes with \(t.title)")
             }
-            Button { put(t) } label: {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .foregroundStyle(SR.accentInk)
-                    .frame(width: SR.tapTarget, height: SR.tapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("What goes with \(t.title)")
         }
-        .srGlassRow()
     }
 
     @ViewBuilder
@@ -484,9 +579,11 @@ struct DriveConnectionsScreen: View {
     @ViewBuilder
     private func tied(_ one: ThingAbout) -> some View {
         if one.name != nil && !one.ties.isEmpty {
-            Section {
-                ForEach(one.ties) { tie in
+            SRSectionLabel(text: "Tied to \(one.label)").padding(.top, 18)
+            ForEach(one.ties) { tie in
+                line {
                     Button {
+                        slide(.peek)
                         Task { await model.press(ThingGraph.Tie(id: tie.id, label: tie.drawn, group: tie.group)) }
                     } label: {
                         HStack(spacing: 10) {
@@ -500,15 +597,17 @@ struct DriveConnectionsScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .srGlassRow()
                 }
-            } header: { SRSectionLabel(text: "Tied to \(one.label)") }
+            }
         }
     }
 
     // MARK: Opening
 
+    /// Onto the graph, with the drawer down so it can be seen there.
     private func put(_ t: Thing) {
+        typing = false
+        slide(.peek)
         Task { await model.press(ThingGraph.Tie(id: t.ref, label: "\(ThingsLogic.word(t.kind)): \(t.title)", group: "thing")) }
     }
 
@@ -563,26 +662,40 @@ private struct ThingDot: View {
 
 /// Drag to move about, pinch for closer, press one to open it. What is drawn
 /// stays put; the view moves only as far as it takes to show what was added.
+/// It fills the page: `top` and `bottom` are what lies over its edges, and what
+/// is brought into sight is brought between them.
 private struct ThingGraphView: View {
     let graph: ThingGraph
     let picked: Set<String>
     let opening: String?
     let added: [String]
+    let top: CGFloat
+    let bottom: CGFloat
+    /// Bumped to see all of it.
+    let frameToken: Int
     let press: (ThingGraph.Node) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scale = 0.8
+    @State private var scale = 1.0
     @State private var offset = CGSize.zero
+    /// Moved or pinched since it was last framed: then it is left alone.
+    @State private var byHand = false
     @GestureState private var drag = CGSize.zero
     @GestureState private var pinch = 1.0
 
+    /// Smaller than this and the names cannot be read, so it is never chosen
+    /// for him; a pinch, or seeing all of it, may go further out.
+    private static let readable = 0.9
+    private static let closest = 1.25
+    private static let zoom = 0.3...2.0
+
     var body: some View {
         GeometryReader { room in
-            let k = min(2, max(0.3, scale * pinch))
-            let mid = CGPoint(x: room.size.width / 2, y: room.size.height / 2)
-            // A pinch is about the middle of what is on screen.
+            let clear = self.clear(room.size)
+            let k = held(scale * pinch)
+            // A pinch is about the middle of what is in sight.
             let moved = CGSize(width: offset.width * k / scale + drag.width, height: offset.height * k / scale + drag.height)
-            let at = Dictionary(graph.nodes.map { ($0.id, CGPoint(x: mid.x + moved.width + $0.x * k, y: mid.y + moved.height + $0.y * k)) }, uniquingKeysWith: { a, _ in a })
+            let at = Dictionary(graph.nodes.map { ($0.id, CGPoint(x: clear.midX + moved.width + $0.x * k, y: clear.midY + moved.height + $0.y * k)) }, uniquingKeysWith: { a, _ in a })
             ZStack {
                 Color.clear.contentShape(Rectangle())
                 ForEach(graph.edges) { edge in
@@ -592,16 +705,18 @@ private struct ThingGraphView: View {
                             p.move(to: a)
                             p.addLine(to: b)
                         }
-                        .stroke(lit ? SR.ink : SR.line, lineWidth: lit ? 2 : 1.2)
+                        .stroke(lit ? SR.ink : SR.line, lineWidth: lit ? 2.5 : 1.5)
                     }
                 }
                 .accessibilityHidden(true)
                 ForEach(graph.nodes) { node in
                     if let p = at[node.id] {
-                        Button { press(node) } label: { mark(node) }
+                        let rows = ThingGraph.lines(node.label, graph.shape)
+                        Button { press(node) } label: { mark(node, rows) }
                             .buttonStyle(.plain)
                             .scaleEffect(k)
-                            .position(x: p.x, y: p.y + 10 * k)
+                            // The dot is on the spot, and the name hangs under it.
+                            .position(x: p.x, y: p.y + (2 + graph.shape.line / 2 * Double(rows.count)) * k)
                             .accessibilityLabel(node.label)
                             .accessibilityValue(node.more > 0 ? "\(node.more) more to add" : "")
                             .accessibilityAddTraits(picked.contains(node.id) ? .isSelected : [])
@@ -610,57 +725,75 @@ private struct ThingGraphView: View {
             }
             .gesture(DragGesture(minimumDistance: 6)
                 .updating($drag) { value, state, _ in state = value.translation }
-                .onEnded { offset = CGSize(width: offset.width + $0.translation.width, height: offset.height + $0.translation.height) })
+                .onEnded {
+                    byHand = true
+                    offset = CGSize(width: offset.width + $0.translation.width, height: offset.height + $0.translation.height)
+                })
             .simultaneousGesture(MagnifyGesture()
                 .updating($pinch) { value, state, _ in state = value.magnification }
                 .onEnded { value in
-                    let next = min(2, max(0.3, scale * value.magnification))
+                    byHand = true
+                    let next = held(scale * value.magnification)
                     offset = CGSize(width: offset.width * next / scale, height: offset.height * next / scale)
                     scale = next
                 })
-            .onAppear { look(room.size, whole: true) }
-            .onChange(of: graph.nodes[0].id) { _, _ in look(room.size, whole: true) }
-            .onChange(of: added) { _, _ in look(room.size, whole: false) }
+            .onAppear { look(clear.size, at: graph.nodes) }
+            .onChange(of: graph.nodes[0].id) { _, _ in look(clear.size, at: graph.nodes) }
+            .onChange(of: added) { _, now in
+                let new = Set(now)
+                look(clear.size, at: graph.nodes.filter { new.contains($0.id) })
+            }
+            .onChange(of: frameToken) { _, _ in look(clear.size, at: graph.nodes, least: Self.zoom.lowerBound) }
+            .onChange(of: bottom) { _, _ in
+                // The drawer has settled somewhere else.
+                guard !byHand else { return }
+                let new = Set(added)
+                look(self.clear(room.size).size, at: graph.nodes.filter { new.contains($0.id) })
+            }
         }
         .background(SR.ink.opacity(0.04))
         .clipped()
     }
 
-    private func mark(_ node: ThingGraph.Node) -> some View {
+    private func held(_ k: Double) -> Double { min(Self.zoom.upperBound, max(Self.zoom.lowerBound, k)) }
+
+    /// What is in sight between the tabs and the drawer. A drawer pulled right
+    /// up hides the graph, so it is left framed for one that is half way.
+    private func clear(_ size: CGSize) -> CGRect {
+        let under = min(bottom, size.height * 0.58)
+        return CGRect(x: 0, y: top, width: size.width, height: max(1, size.height - top - under))
+    }
+
+    private func mark(_ node: ThingGraph.Node, _ rows: [String]) -> some View {
         let on = picked.contains(node.id), root = node.from == nil
         return VStack(spacing: 4) {
-            ThingDot(group: node.group, side: root ? 28 : 20)
+            ThingDot(group: node.group, side: root ? 34 : 26)
                 .overlay {
                     if !node.opened || node.more > 0 {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(ThingInk.on(node.group))
+                        Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(ThingInk.on(node.group))
                     }
                 }
                 .opacity(opening == node.id ? 0.4 : 1)
             // A fixed size: the placing leaves room for exactly this. The same
-            // names are in the list beneath, at the reader's own size.
-            Text(ThingGraph.clip(node.label))
-                .font(.system(size: 13, weight: on || root ? .bold : .regular))
+            // names are in the drawer, at the reader's own size.
+            Text(rows.joined(separator: "\n"))
+                .font(.system(size: 14, weight: on || root ? .bold : .medium))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(SR.ink)
                 .fixedSize()
+                .frame(height: graph.shape.line * Double(rows.count))
         }
         .padding(6)
-        .background(on ? SR.accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(on ? SR.accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
     }
 
-    /// Shows what matters now: all of it at the start, then what was just added.
-    private func look(_ size: CGSize, whole: Bool) {
-        guard size.width > 0, size.height > 0 else { return }
-        let ids = Set(added)
-        let shown = whole || ids.isEmpty ? graph.nodes : graph.nodes.filter { ids.contains($0.id) }
-        guard let first = shown.first else { return }
-        let box = shown.dropFirst().reduce(ThingGraph.box(x: first.x, y: first.y, label: first.label)) { all, n in
-            let b = ThingGraph.box(x: n.x, y: n.y, label: n.label)
-            return ThingGraph.Box(x1: min(all.x1, b.x1), y1: min(all.y1, b.y1), x2: max(all.x2, b.x2), y2: max(all.y2, b.y2))
-        }
-        let fits = min((size.width - 24) / (box.x2 - box.x1), (size.height - 24) / (box.y2 - box.y1))
-        // Never so small that the names cannot be read.
-        let next = max(0.62, min(whole ? 1 : scale, fits))
+    /// Brings these into the middle of what is in sight, as large as they fit.
+    private func look(_ size: CGSize, at shown: [ThingGraph.Node], least: Double = ThingGraphView.readable) {
+        guard size.width > 1, size.height > 1, let box = graph.box(of: shown.isEmpty ? graph.nodes : shown) else { return }
+        let fits = min((size.width - 12) / (box.x2 - box.x1), (size.height - 12) / (box.y2 - box.y1))
+        let next = min(Self.closest, max(least, fits))
+        byHand = false
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) {
             scale = next
             offset = CGSize(width: -(box.x1 + box.x2) / 2 * next, height: -(box.y1 + box.y2) / 2 * next)

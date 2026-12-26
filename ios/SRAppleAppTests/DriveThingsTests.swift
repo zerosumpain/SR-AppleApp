@@ -63,7 +63,7 @@ final class DriveThingsTests: XCTestCase {
 
     /// The answers of SR-Drive's `graph.ts` to the same presses.
     func testPlacesAsTheSiteDoes() {
-        var g = ThingGraph(id: "me", label: "Robin Rivers", group: "person")
+        var g = ThingGraph(id: "me", label: "Robin Rivers", group: "person", shape: .site)
         g.grow("me", ties("a", 10))
         XCTAssertEqual(g.node("me")?.more, 2)
         let known = ["me", "a3"].map { ThingGraph.Tie(id: $0, label: "", group: "person") }
@@ -98,6 +98,34 @@ final class DriveThingsTests: XCTestCase {
             XCTAssertEqual(n.y, e.2, accuracy: 0.01, n.id)
         }
         XCTAssertEqual(g.edges.map(\.id), ["me a0", "me a1", "me a2", "me a3", "me a4", "me a5", "me a6", "me a7", "a0 a3", "a0 b0", "a0 b1", "a0 b2", "a0 b3", "a0 b4", "b2 c0", "b2 c1", "b2 c2", "b2 c3", "me a8", "me a9"])
+    }
+
+    func testNamesBreakBetweenWords() {
+        func rows(_ s: String) -> [String] { ThingGraph.lines(s, .phone) }
+        XCTAssertEqual(rows("Whitby"), ["Whitby"])
+        XCTAssertEqual(rows("Oakfield Road School"), ["Oakfield Road", "School"])
+        XCTAssertEqual(rows("Email: Your cottage in Whitby is booked"), ["Email: Your", "cottage in W…"])
+        XCTAssertEqual(rows("strangeramblings.example"), ["strangerambl…"])
+        XCTAssertEqual(ThingGraph.lines("Email: Your cottage in Whitby", .site), ["Email: Your cottage i…"])
+    }
+
+    /// What a phone shows at first, above the drawer, is all there at full size.
+    func testTheFirstEightFitAPhone() {
+        let sets: [[String]] = [
+            ["Ada Rivers", "Sam Rivers", "Jo Marsh", "Whitby", "Oakfield Road School", "Harbour Wheelers", "Department of Tides", "Tidewell"],
+            ["Email: Your cottage in Whitby", "Photos: Whitby with Sam Rivers", "Trip: Lisbon at half term", "Note: Lisbon, things to remember",
+             "File: Lisbon hotel booking.md", "Chat: Where shall we stay", "Email: Your Lisbon flights", "Saved article: Lisbon by tram"],
+        ]
+        for names in sets {
+            for middle in ["Robin Rivers", "“lisbon”", "Photos: Whitby with Sam Rivers"] {
+                var g = ThingGraph(id: "me", label: middle, group: "person")
+                XCTAssertEqual(g.grow("me", names.map { ThingGraph.Tie(id: $0, label: $0, group: "thing") }).count, 8)
+                let all = g.box(of: g.nodes)!
+                XCTAssertLessThanOrEqual(all.x2 - all.x1, 380, middle)
+                XCTAssertLessThanOrEqual(all.y2 - all.y1, 440, middle)
+                for (i, a) in g.nodes.enumerated() { for b in g.nodes.dropFirst(i + 1) { XCTAssertFalse(g.box(a).overlaps(g.box(b)), "\(a.label) and \(b.label)") } }
+            }
+        }
     }
 
     func testOneAddedFromAListKeepsTheCount() {

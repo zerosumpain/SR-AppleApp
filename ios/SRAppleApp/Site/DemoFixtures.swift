@@ -123,6 +123,16 @@ enum SRDemo {
         #endif
     }
 
+    /// `-SRDemoDrive` as well: Drive is in More, for its Connections, which
+    /// have demo answers. The files beside them do not.
+    static var isDriveShot: Bool {
+        #if DEBUG
+        return isShowcase && ProcessInfo.processInfo.arguments.contains("-SRDemoDrive")
+        #else
+        return false
+        #endif
+    }
+
     /// What demo mode may use: everything, as the owner, unless a member.
     static var access: AppAccess {
         isMember ? AppAccess(family: true, games: true) : .everything
@@ -401,6 +411,10 @@ enum SRDemoFixtures {
         // The Wildmind valley — `Wildmind/WildmindDemoFixtures.swift`.
         if joined == "api/native/wildmind" || joined.hasPrefix("api/native/wildmind/") {
             return wildmindRoute(method: method, parts: parts, query: query, body: body, now: clock.now)
+        }
+        // Drive's search over everything — `Drive/DriveThingsDemoFixtures.swift`.
+        if method == "GET", joined == "api/jkai/intel/things" {
+            return thingsRoute(query: query)
         }
         // Everything else — the chat stream included — is a 404.
         return nil

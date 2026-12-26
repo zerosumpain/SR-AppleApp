@@ -163,8 +163,31 @@ enum ThingsLogic {
 
 /// Where each one is drawn. The same placing as Drive's on the site
 /// (`src/lib/drive/graph.ts` in SR-Drive), held to it by shared answers in
-/// `DriveThingsTests`: what is already drawn never moves.
+/// `DriveThingsTests`: what is already drawn never moves. The phone's is the
+/// same placing in another `Shape`: taller than wide, with names on two lines.
 struct ThingGraph: Equatable {
+    /// How a ring is stretched and how much room a name takes.
+    struct Shape: Equatable {
+        var across: Double
+        var down: Double
+        /// The first ring tried, and how much further out each next one is.
+        var ring: Double
+        var further: Double
+        /// Letters on a line, lines to a name, and how wide a letter is.
+        var letters: Int
+        var lines: Int
+        var letter: Double
+        /// Above the middle of the dot, below it, and for each line after the first.
+        var above: Double
+        var below: Double
+        var line: Double
+
+        /// Drive's on the site.
+        static let site = Shape(across: 1.3, down: 1, ring: 130, further: 38, letters: 22, lines: 1, letter: 7.6, above: 17, below: 36, line: 0)
+        /// A phone held upright: three names across, at a size to read.
+        static let phone = Shape(across: 0.8, down: 1.2, ring: 118, further: 16, letters: 13, lines: 2, letter: 8, above: 19, below: 39, line: 17)
+    }
+
     struct Node: Equatable, Identifiable {
         let id: String
         let label: String
@@ -202,8 +225,10 @@ struct ThingGraph: Equatable {
 
     private(set) var nodes: [Node]
     private(set) var edges: [Edge] = []
+    let shape: Shape
 
-    init(id: String, label: String, group: String) {
+    init(id: String, label: String, group: String, shape: Shape = .phone) {
+        self.shape = shape
         nodes = [Node(id: id, label: label, group: group, x: 0, y: 0, from: nil)]
     }
 
@@ -214,14 +239,34 @@ struct ThingGraph: Equatable {
         return out + "…"
     }
 
-    static func box(x: Double, y: Double, label: String) -> Box {
-        let half = Swift.max(30, Double(clip(label).utf16.count) * 7.6 / 2 + 8)
-        return Box(x1: x - half, y1: y - 17, x2: x + half, y2: y + 36)
+    /// A name as it is drawn: broken between words, and clipped where it still
+    /// does not fit.
+    static func lines(_ label: String, _ shape: Shape) -> [String] {
+        guard shape.lines > 1, label.count > shape.letters else { return [clip(label, shape.letters)] }
+        var out: [String] = []
+        var rest = label.split(separator: " ").map(String.init)
+        while !rest.isEmpty && out.count < shape.lines - 1 {
+            var row = rest.removeFirst()
+            while let next = rest.first, row.count + 1 + next.count <= shape.letters { row += " " + next; rest.removeFirst() }
+            out.append(clip(row, shape.letters))
+        }
+        if !rest.isEmpty { out.append(clip(rest.joined(separator: " "), shape.letters)) }
+        return out
     }
 
-    var bounds: Box {
-        nodes.dropFirst().reduce(Self.box(x: nodes[0].x, y: nodes[0].y, label: nodes[0].label)) { all, n in
-            let b = Self.box(x: n.x, y: n.y, label: n.label)
+    static func box(x: Double, y: Double, label: String, shape: Shape) -> Box {
+        let rows = lines(label, shape)
+        let half = Swift.max(30, Double(rows.map(\.utf16.count).max() ?? 0) * shape.letter / 2 + 8)
+        return Box(x1: x - half, y1: y - shape.above, x2: x + half, y2: y + shape.below + Double(rows.count - 1) * shape.line)
+    }
+
+    func box(_ n: Node) -> Box { Self.box(x: n.x, y: n.y, label: n.label, shape: shape) }
+
+    /// The room all of these take; nil for none.
+    func box(of some: [Node]) -> Box? {
+        guard let first = some.first else { return nil }
+        return some.dropFirst().reduce(box(first)) { all, n in
+            let b = box(n)
             return Box(x1: Swift.min(all.x1, b.x1), y1: Swift.min(all.y1, b.y1), x2: Swift.max(all.x2, b.x2), y2: Swift.max(all.y2, b.y2))
         }
     }
@@ -249,22 +294,22 @@ struct ThingGraph: Equatable {
     /// Somewhere free near `parent`, nearest first. If no spot keeps every line
     /// clear of every name, the line gives way before the name does.
     private func free(near parent: Node, label: String, want: Double, spread: Double) -> Point {
-        let boxes = nodes.map { (id: $0.id, box: Self.box(x: $0.x, y: $0.y, label: $0.label)) }
+        let boxes = nodes.map { (id: $0.id, box: box($0)) }
         let at = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let lines: [(Point, Point)] = edges.compactMap { e in
             guard let a = at[e.a], let b = at[e.b] else { return nil }
             return ((a.x, a.y), (b.x, b.y))
         }
         for strict in [true, false] {
-            var r = 130.0
+            var r = shape.ring
             while r <= (strict ? 700 : 4000) {
                 var k = 0
                 while Double(k) * 0.14 <= spread {
                     for side in k > 0 ? [1.0, -1.0] : [1.0] {
                         let angle = want + side * Double(k) * 0.14
-                        // Names are wide and short, so the ring is too.
-                        let p: Point = (parent.x + cos(angle) * r * 1.3, parent.y + sin(angle) * r)
-                        let box = Self.box(x: p.x, y: p.y, label: label)
+                        // On the site names are wide and short, so the ring is too.
+                        let p: Point = (parent.x + cos(angle) * r * shape.across, parent.y + sin(angle) * r * shape.down)
+                        let box = Self.box(x: p.x, y: p.y, label: label, shape: shape)
                         if boxes.contains(where: { box.overlaps($0.box) }) { continue }
                         if strict {
                             if boxes.contains(where: { $0.id != parent.id && Self.crosses((parent.x, parent.y), p, $0.box) }) { continue }
@@ -274,7 +319,7 @@ struct ThingGraph: Equatable {
                     }
                     k += 1
                 }
-                r += 38
+                r += shape.further
             }
         }
         return (parent.x + 4000, parent.y)
@@ -298,7 +343,7 @@ struct ThingGraph: Equatable {
         }
         let adding = Array(fresh.prefix(step))
         let from = parent.from.flatMap { node($0) }
-        let out = from.map { atan2(parent.y - $0.y, (parent.x - $0.x) / 1.3) } ?? -Double.pi / 2
+        let out = from.map { atan2((parent.y - $0.y) / shape.down, (parent.x - $0.x) / shape.across) } ?? -Double.pi / 2
         for (n, t) in adding.enumerated() {
             let share = Double(n)
             let want: Double

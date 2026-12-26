@@ -346,6 +346,49 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — More")
     }
 
+    /// Drive's Connections: the graph is the page, and what it finds is in the
+    /// drawer. At rest, a name pressed, the drawer half and all the way up, and
+    /// a search.
+    @MainActor func testShowcaseDriveConnections() { driveConnections([]) }
+    @MainActor func testShowcaseDriveConnectionsLight() { driveConnections(["-sr.appearance", "light"]) }
+
+    @MainActor private func driveConnections(_ extra: [String]) {
+        let look = extra.isEmpty ? "" : ", light"
+        let app = launch(["-SRDemoDrive"] + extra)
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        openTab(app, "More")
+        let drive = byId(app, "more-drive")
+        guard scroll(app, to: drive) else { return soft(false, "no Drive in More") }
+        drive.tap()
+        settle(app, on: byId(app, "drive-drawer-grabber"), seconds: 2.5)
+        attach(app, "Showcase — Drive connections\(look)")
+        let sam = app.buttons["Sam Rivers"].firstMatch
+        if sam.waitForExistence(timeout: 5) { sam.tap() } else { soft(false, "no Sam Rivers on the graph") }
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Drive connections, a name picked\(look)")
+        let grabber = byId(app, "drive-drawer-grabber")
+        grabber.tap()
+        settle(app, seconds: 1.5)
+        attach(app, "Showcase — Drive connections, the drawer half up\(look)")
+        grabber.tap()
+        settle(app, seconds: 1.5)
+        attach(app, "Showcase — Drive connections, the drawer up\(look)")
+        grabber.tap()
+        settle(app)
+        let box = byId(app, "drive-search")
+        box.tap()
+        box.typeText("lisbon")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Drive connections, typing\(look)")
+        box.typeText("\n")
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Drive connections, a search\(look)")
+        grabber.tap()
+        grabber.tap()
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Drive connections, a search on the graph\(look)")
+    }
+
     /// Wildmind from More: the two of them, what they have left and the ways
     /// further in; then the map, and a person's pinned card on it.
     @MainActor func testShowcaseWildmind() {

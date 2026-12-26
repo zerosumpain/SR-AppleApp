@@ -19,6 +19,8 @@ enum TripDrawerDetent: CaseIterable {
     }
 }
 
+/// Drive's Connections uses it over its graph, with its own words.
+///
 /// The map-led day's sheet (red team 2026-10-15, proposal A): drawn over the
 /// map, not a system sheet, so the day's own pushes (a stop) and sheets
 /// (Edit plan) still come from the day screen. Drag it by its header; what
@@ -30,6 +32,10 @@ struct TripDrawer<Header: View, Content: View>: View {
     @Binding var covered: CGFloat
     /// The glance's height: room for the header and a line more.
     var peek: CGFloat = 230
+    /// What the grabber says it will do: down again, and further up.
+    var lower = "Show the map"
+    var raise = "Show more of the plan"
+    var name = "trip-drawer"
     @ViewBuilder var header: Header
     @ViewBuilder var content: Content
     /// How far the finger has pulled from where it settled. It goes back to 0
@@ -107,7 +113,7 @@ struct TripDrawer<Header: View, Content: View>: View {
             .onChange(of: headerHeight) { _, _ in covered = heights(geo.size.height)[detent] ?? peek }
             .onPreferenceChange(TripDrawerHeaderHeight.self) { headerHeight = $0 }
         }
-        .accessibilityIdentifier("trip-drawer")
+        .accessibilityIdentifier(name)
     }
 
     private func heights(_ total: CGFloat) -> [TripDrawerDetent: CGFloat] {
@@ -135,8 +141,8 @@ struct TripDrawer<Header: View, Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(detent == .full ? "Show the map" : "Show more of the plan")
-        .accessibilityIdentifier("trip-drawer-grabber")
+        .accessibilityLabel(detent == .full ? lower : raise)
+        .accessibilityIdentifier("\(name)-grabber")
     }
 }
 
