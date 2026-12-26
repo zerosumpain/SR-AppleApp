@@ -230,9 +230,7 @@ struct LocationSettingsScreen: View {
                            note: "Forces a fix on a timer while the app runs. THE biggest lever here — 0 turns it off and lets Core Location report when it has something.")
                 stepperRow("Move after", value: $draft.movingDistanceFilter,
                            range: 5...500, step: 5, unit: "m",
-                           note: "Metres before Core Location reports at all, while moving.")
-                stepperRow("Move after, stopped", value: $draft.stationaryDistanceFilter,
-                           range: 10...1000, step: 10, unit: "m", note: nil)
+                           note: "Metres from the last saved point before the next one, while moving. A point is saved at least every minute regardless.")
                 stepperRow("Stopped after", value: $draft.stopThreshold,
                            range: 60...900, step: 30, unit: "s",
                            note: "Still for this long and the phone drops to the cheaper settings.")
@@ -245,7 +243,7 @@ struct LocationSettingsScreen: View {
                 Toggle(isOn: $draft.pausesAutomatically) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Let iOS pause updates").font(SR.body(15)).foregroundStyle(SR.ink)
-                        Text("Stops the radio when iOS decides nothing is happening.")
+                        Text("Stops the radio when iOS decides nothing is happening. Only used while GPS sleep is off: a paused app cannot start itself again.")
                             .font(SR.body(13)).foregroundStyle(SR.inkMuted)
                     }
                 }.tint(SR.accent)

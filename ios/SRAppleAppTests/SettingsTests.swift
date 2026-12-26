@@ -243,6 +243,43 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(policy.shouldRecord(at: t0.addingTimeInterval(6), speed: 1.4, distance: 8, accuracy: 5), "on foot: every five")
     }
 
+    // MARK: - A journey streams (John, 2026-12-25)
+
+    /// With the pill off iOS suspended the app seconds into every journey.
+    func testOnTheMoveThePillIsOnAndIOSMayNotPause() {
+        for preset in LocationSettings.Preset.allCases {
+            let radio = EverydayRadio(settings: preset.settings, moving: true, settled: false)
+            XCTAssertTrue(radio.showsPill, preset.label)
+            XCTAssertFalse(radio.pausesAutomatically, "iOS does not restart what it paused: \(preset.label)")
+        }
+    }
+
+    /// A wake from sleep starts GPS before the first fix says "moving".
+    func testThePillIsOnFromTheMomentGPSWakes() {
+        XCTAssertTrue(EverydayRadio(settings: LocationSettings(), moving: false, settled: false).showsPill)
+    }
+
+    func testAPhoneThatHasSettledShowsNoPill() {
+        XCTAssertFalse(EverydayRadio(settings: LocationSettings(), moving: false, settled: true).showsPill)
+    }
+
+    func testPausingIsStillASettingWhenGPSNeverSleeps() {
+        var s = LocationSettings(); s.motion.enabled = false
+        XCTAssertTrue(EverydayRadio(settings: s, moving: false, settled: false).pausesAutomatically)
+        s.pausesAutomatically = false
+        XCTAssertFalse(EverydayRadio(settings: s, moving: false, settled: false).pausesAutomatically)
+    }
+
+    func testMoveAfterIsKeptWhenRecording() {
+        var policy = MovementPolicy(settings: LocationSettings())
+        let t0 = Date(timeIntervalSince1970: 100_000)
+        XCTAssertTrue(policy.shouldRecord(at: t0, speed: 1.4, distance: 40, accuracy: 5))
+        XCTAssertFalse(policy.shouldRecord(at: t0.addingTimeInterval(5), speed: 1.4, distance: 7, accuracy: 5, fromLast: 7), "not ten metres on yet")
+        XCTAssertTrue(policy.shouldRecord(at: t0.addingTimeInterval(8), speed: 1.4, distance: 11, accuracy: 5, fromLast: 11))
+        XCTAssertFalse(policy.shouldRecord(at: t0.addingTimeInterval(40), speed: 0, distance: 0, accuracy: 5, fromLast: 1), "waiting at lights")
+        XCTAssertTrue(policy.shouldRecord(at: t0.addingTimeInterval(68), speed: 0, distance: 0, accuracy: 5, fromLast: 1), "but never quiet for over a minute")
+    }
+
     func testSaverIgnoresTheCarCadence() {
         var policy = MovementPolicy(settings: LocationSettings.Preset.saver.settings)
         let t0 = Date()

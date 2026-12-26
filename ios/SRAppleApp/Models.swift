@@ -319,16 +319,57 @@ struct MovementPolicy {
         self.settings = settings
     }
 
-    mutating func shouldRecord(at time: Date, speed: Double, distance: Double, accuracy: Double) -> Bool {
+    /// `fromLast` is the distance from the last RECORDED point. Core Location
+    /// has no distance filter any more (`EverydayRadio`), so "Move after" is
+    /// kept here: a moving phone that has not gone that far waits, for a
+    /// minute at most, so a queue of traffic is not a hole in the trail.
+    mutating func shouldRecord(at time: Date, speed: Double, distance: Double, accuracy: Double, fromLast: Double? = nil) -> Bool {
         guard accuracy >= 0, accuracy <= settings.accuracyCeiling else { return false }
         let wasMoving = moving
         if speed >= settings.movingSpeed || distance > max(30, accuracy * 2) { moving = true; lastMovement = time }
         else if let lastMovement, time.timeIntervalSince(lastMovement) >= settings.stopThreshold { moving = false }
         let interval: TimeInterval = !moving ? settings.stationaryInterval
             : speed >= settings.vehicleSpeed ? min(settings.vehicleInterval, settings.movingInterval) : settings.movingInterval
-        guard lastRecorded == nil || wasMoving != moving || time.timeIntervalSince(lastRecorded!) >= interval else { return false }
+        if let lastRecorded, wasMoving == moving {
+            let since = time.timeIntervalSince(lastRecorded)
+            guard since >= interval else { return false }
+            if moving, let fromLast, fromLast < settings.movingDistanceFilter, since < Self.longestQuietWhileMoving { return false }
+        }
         lastRecorded = time
         return true
+    }
+
+    private static let longestQuietWhileMoving: TimeInterval = 60
+}
+
+/// What Core Location is asked for while GPS is awake for everyday sharing.
+///
+/// From 2026-10-20 to 2026-12-25 a journey reached the family as a few seconds
+/// of GPS every five minutes: 2–4% of the distance travelled had no points in
+/// it before, 57–93% after. The blue location pill had been turned off, and an
+/// app with a distance filter and no pill is suspended by iOS seconds after a
+/// background wake, until the next significant change. Apple's rule
+/// (developer.apple.com/forums/thread/726945) is no distance filter, or the
+/// pill on. Both hold: the collector never sets a filter ("Move after" is
+/// applied to what is recorded instead), and the pill is decided here. Close
+/// tracking runs that way and streamed throughout; other developers report
+/// either one alone falling short.
+///
+/// The pill is on only while the phone is on the move or settling. A phone
+/// that has settled shows none (John, 2026-10-20), whether its GPS then sleeps
+/// or something stops it sleeping.
+struct EverydayRadio: Equatable {
+    let accuracy: LocationAccuracy
+    let showsPill: Bool
+    let pausesAutomatically: Bool
+
+    init(settings: LocationSettings, moving: Bool, settled: Bool) {
+        accuracy = moving ? settings.movingAccuracy : settings.stationaryAccuracy
+        showsPill = moving || !settled
+        // iOS does not restart updates it has paused in the background. With
+        // the motion gate on, the gate is what stops GPS, and it leaves
+        // something behind to wake it.
+        pausesAutomatically = settings.pausesAutomatically && !settings.motion.enabled
     }
 }
 
@@ -531,7 +572,9 @@ struct LocationSettings: Codable, Equatable {
     /// the whole point is that standing still does not need a GPS fix.
     var movingAccuracy: LocationAccuracy = .best
     var stationaryAccuracy: LocationAccuracy = .hundredMetres
-    /// Metres of movement before Core Location reports at all.
+    /// Metres from the last recorded point before a moving phone records
+    /// another. Not given to Core Location: see `EverydayRadio`. The stopped
+    /// one is kept so saved settings and presets still read the same.
     var movingDistanceFilter: Double = 10
     var stationaryDistanceFilter: Double = 30
     /// How often a point is RECORDED. Separate from how often the sensor reports.
