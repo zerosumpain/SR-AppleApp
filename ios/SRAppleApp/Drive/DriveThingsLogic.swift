@@ -185,7 +185,7 @@ struct ThingGraph: Equatable {
         /// Drive's on the site.
         static let site = Shape(across: 1.3, down: 1, ring: 130, further: 38, letters: 22, lines: 1, letter: 7.6, above: 17, below: 36, line: 0)
         /// A phone held upright: three names across, at a size to read.
-        static let phone = Shape(across: 0.8, down: 1.2, ring: 118, further: 16, letters: 13, lines: 2, letter: 8, above: 19, below: 39, line: 17)
+        static let phone = Shape(across: 0.85, down: 1.5, ring: 126, further: 16, letters: 13, lines: 2, letter: 8, above: 19, below: 39, line: 17)
     }
 
     struct Node: Equatable, Identifiable {
@@ -261,6 +261,12 @@ struct ThingGraph: Equatable {
     }
 
     func box(_ n: Node) -> Box { Self.box(x: n.x, y: n.y, label: n.label, shape: shape) }
+
+    /// `id` and all it has a line to.
+    func around(_ id: String) -> [Node] {
+        let near = Set(edges.flatMap { $0.a == id ? [$0.b] : $0.b == id ? [$0.a] : [] } + [id])
+        return nodes.filter { near.contains($0.id) }
+    }
 
     /// The room all of these take; nil for none.
     func box(of some: [Node]) -> Box? {

@@ -273,6 +273,7 @@ struct DriveConnectionsScreen: View {
                 }
                 // The keyboard comes up over the graph and does not squeeze it.
                 .ignoresSafeArea(.all, edges: .bottom)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("drive-graph")
                 wholeButton
             }
@@ -294,6 +295,8 @@ struct DriveConnectionsScreen: View {
             }
         } }
         .srPaper()
+        // A container, or its name would replace that of everything in it.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drive-connections")
         .navigationTitle("Drive")
         .navigationBarTitleDisplayMode(.inline)
@@ -737,21 +740,15 @@ private struct ThingGraphView: View {
                     offset = CGSize(width: offset.width * next / scale, height: offset.height * next / scale)
                     scale = next
                 })
-            .onAppear { look(clear.size, at: graph.nodes) }
-            .onChange(of: graph.nodes[0].id) { _, _ in look(clear.size, at: graph.nodes) }
-            .onChange(of: added) { _, now in
-                let new = Set(now)
-                look(clear.size, at: graph.nodes.filter { new.contains($0.id) })
-            }
-            .onChange(of: frameToken) { _, _ in look(clear.size, at: graph.nodes, least: Self.zoom.lowerBound) }
+            .onAppear { look(clear.size) }
+            .onChange(of: graph.nodes[0].id) { _, _ in look(clear.size) }
+            .onChange(of: added) { _, _ in look(clear.size) }
+            .onChange(of: frameToken) { _, _ in look(clear.size, whole: true) }
             .onChange(of: bottom) { _, _ in
                 // The drawer has settled somewhere else.
-                guard !byHand else { return }
-                let new = Set(added)
-                look(self.clear(room.size).size, at: graph.nodes.filter { new.contains($0.id) })
+                if !byHand { look(self.clear(room.size).size) }
             }
         }
-        .background(SR.ink.opacity(0.04))
         .clipped()
     }
 
@@ -782,17 +779,32 @@ private struct ThingGraphView: View {
                 .foregroundStyle(SR.ink)
                 .fixedSize()
                 .frame(height: graph.shape.line * Double(rows.count))
+                // Lines pass behind a name, not through it.
+                .padding(.horizontal, 3)
+                .background(on ? .clear : SR.paper.opacity(0.85), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .padding(6)
-        .background(on ? SR.accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background {
+            if on {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SR.paper)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SR.accent.opacity(0.22)))
+            }
+        }
         .contentShape(Rectangle())
     }
 
-    /// Brings these into the middle of what is in sight, as large as they fit.
-    private func look(_ size: CGSize, at shown: [ThingGraph.Node], least: Double = ThingGraphView.readable) {
-        guard size.width > 1, size.height > 1, let box = graph.box(of: shown.isEmpty ? graph.nodes : shown) else { return }
-        let fits = min((size.width - 12) / (box.x2 - box.x1), (size.height - 12) / (box.y2 - box.y1))
-        let next = min(Self.closest, max(least, fits))
+    /// Brings into sight as much as can be read at once: all of the graph; or
+    /// the one just pressed with all it is tied to; or it and what it added.
+    private func look(_ size: CGSize, whole: Bool = false) {
+        guard size.width > 1, size.height > 1 else { return }
+        func fits(_ box: ThingGraph.Box) -> Double {
+            min((size.width - 12) / (box.x2 - box.x1), (size.height - 12) / (box.y2 - box.y1))
+        }
+        let new = Set(added)
+        let views = [graph.nodes, added.first.map { graph.around($0) } ?? [], graph.nodes.filter { new.contains($0.id) }].compactMap { graph.box(of: $0) }
+        guard let all = views.first, let last = views.last else { return }
+        let box = whole ? all : views.first { fits($0) >= Self.readable } ?? last
+        let next = min(Self.closest, max(whole ? Self.zoom.lowerBound : Self.readable, fits(box)))
         byHand = false
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) {
             scale = next

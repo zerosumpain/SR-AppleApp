@@ -122,7 +122,7 @@ final class DriveThingsTests: XCTestCase {
                 XCTAssertEqual(g.grow("me", names.map { ThingGraph.Tie(id: $0, label: $0, group: "thing") }).count, 8)
                 let all = g.box(of: g.nodes)!
                 XCTAssertLessThanOrEqual(all.x2 - all.x1, 380, middle)
-                XCTAssertLessThanOrEqual(all.y2 - all.y1, 440, middle)
+                XCTAssertLessThanOrEqual(all.y2 - all.y1, 500, middle)
                 for (i, a) in g.nodes.enumerated() { for b in g.nodes.dropFirst(i + 1) { XCTAssertFalse(g.box(a).overlaps(g.box(b)), "\(a.label) and \(b.label)") } }
             }
         }
@@ -135,5 +135,6 @@ final class DriveThingsTests: XCTestCase {
         g.add(ThingGraph.Tie(id: "z", label: "Z", group: "place"), to: "me")
         XCTAssertEqual(g.node("me")?.more, 2)
         XCTAssertEqual(g.nodes.dropLast().map(\.x), before.map(\.x))
+        XCTAssertEqual(g.around("z").map(\.id), ["me", "z"])
     }
 }
