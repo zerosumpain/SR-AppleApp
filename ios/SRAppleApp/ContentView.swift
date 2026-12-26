@@ -371,6 +371,13 @@ final class Router: ObservableObject {
         append(value, to: hubHost)
     }
 
+    /// Push onto the tab that is showing, which is then where what it opens goes
+    /// too, as the hub's does.
+    func pushFromHere<Value: Hashable>(_ value: Value) {
+        hubHost = tab
+        append(value, to: tab)
+    }
+
     /// Pop the top of a place's stack.
     func pop(on tab: Tab) {
         let host = inHub(tab) ? hubHost : tab
@@ -1149,6 +1156,8 @@ private extension View {
             // and one file's Info above that.
             .navigationDestination(for: DriveRef.self) { DriveTop(ref: $0).id($0) }
             .navigationDestination(for: DriveFileRef.self) { DriveFileScreen(ref: $0).id($0) }
+            // The search of everything, from the top of any first page.
+            .navigationDestination(for: SiteSearchRef.self) { _ in DriveConnectionsScreen(tab: .constant(.connections), search: true) }
             .navigationDestination(for: Thing.self) { DriveThingScreen(thing: $0).id($0.ref) }
             .navigationDestination(for: TravelToolRef.self) { $0.screen }
             .navigationDestination(for: NewsStory.self) { NewsStoryScreen(story: $0) }

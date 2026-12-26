@@ -23,8 +23,9 @@ extension SRDemoFixtures {
             if count > 0 { kinds.append(["kind": kind, "label": label, "count": count]) }
         }
         let called = words.isEmpty ? [] : thingsNames.filter { n in words.allSatisfy { ((n["name"] as? String) ?? "").lowercased().contains($0) } }
-        let answer: [String: Any] = ["q": query["q"] ?? "", "picked": [Any](), "names": called, "kinds": kinds, "things": shown,
+        var answer: [String: Any] = ["q": query["q"] ?? "", "picked": [Any](), "names": called, "kinds": kinds, "things": shown,
                                      "total": shown.count, "loose": false, "missing": [Any](), "near": [Any]()]
+        if query["meaning"] == "1", words.contains("lisbon") { answer["near"] = thingsNear }
         guard let data = try? JSONSerialization.data(withJSONObject: answer) else { return nil }
         return String(data: data, encoding: .utf8)
     }
@@ -46,6 +47,10 @@ extension SRDemoFixtures {
      {"ref": "calendar:1", "kind": "calendar", "title": "Parents' evening", "says": "Oakfield Road School", "day": "2027-01-14", "until": null, "href": null, "names": [{"id": "oak", "name": "Oakfield Road School", "group": "organisation"}, {"id": "sam", "name": "Sam Rivers", "group": "person"}]},
      {"ref": "chat:1", "kind": "chat", "title": "Where shall we stay in Lisbon?", "says": "Three places near the river, with prices.", "day": "2026-12-10", "until": null, "href": null, "names": [{"id": "lisbon", "name": "Lisbon", "group": "place"}]}
     ]
+    """#)
+
+    private static let thingsNear = rows(#"""
+    [{"ref": "email:3", "kind": "email", "title": "Re: half term", "says": "The Miradouro has kept two rooms for you.", "day": "2026-12-19", "until": null, "href": "https://mail.example.com/3", "names": [{"id": "jo", "name": "Jo Marsh", "group": "person"}]}]
     """#)
 
     private static let thingsNames = rows(#"""

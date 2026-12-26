@@ -16,6 +16,8 @@ final class DriveThingsTests: XCTestCase {
         XCTAssertEqual(ThingsLogic.search("", names: ["a", "place-kraków"], any: true, kind: "email", from: 24),
                        "api/jkai/intel/things?names=a%2Cplace-krak%C3%B3w&match=any&kind=email&limit=24&from=24")
         XCTAssertEqual(ThingsLogic.search("x", names: ["a"], any: true), "api/jkai/intel/things?q=x&names=a&limit=24")
+        XCTAssertEqual(ThingsLogic.search("knee", deeper: true), "api/jkai/intel/things?q=knee&limit=24&meaning=1")
+        XCTAssertEqual(ThingsLogic.known(ThingName(id: "w", name: "Whitby", type: "location", group: "place", summary: nil, things: 1)), "Place, in 1 thing")
         XCTAssertEqual(ThingsLogic.about("trip:1"), "api/jkai/intel/things?about=trip%3A1")
     }
 
@@ -27,6 +29,7 @@ final class DriveThingsTests: XCTestCase {
                     "names":[{"id":"w","name":"Whitby","group":"place"}],"photos":{"count":48,"assets":["x"]}}]}
         """#.utf8))
         XCTAssertEqual(found.things[0].photos?.count, 48)
+        XCTAssertEqual(found.near, [])
         XCTAssertEqual(ThingsLogic.when(found.things[0]), "21 to 23 Sept 2026")
         let about = try JSONDecoder().decode(ThingAbout.self, from: Data(#"""
         {"name":null,"thing":{"ref":"trip:1","kind":"trip","title":"Lisbon","says":"","day":null,"until":null,"href":"/trips/1","names":[]},

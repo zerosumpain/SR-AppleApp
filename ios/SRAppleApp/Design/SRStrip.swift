@@ -111,11 +111,13 @@ extension View {
 
     /// The top of a tab's first page, the same on every tab: Home on the left
     /// (John, 2026-10-27: "move the home icon to the top left"), the `sr.`
-    /// mark in the middle. The page adds its own trailing items. On Home
+    /// mark in the middle, and the owner's search of everything beside the
+    /// house. The page adds its own trailing items. On Home
     /// itself the left is empty: it is where the house would take you.
     func srTabBar() -> some View {
         toolbar {
             ToolbarItem(placement: .topBarLeading) { SRHomeButton() }
+            ToolbarItem(placement: .topBarLeading) { SRSearchButton() }
             ToolbarItem(placement: .principal) { SRBarMark() }
         }
     }

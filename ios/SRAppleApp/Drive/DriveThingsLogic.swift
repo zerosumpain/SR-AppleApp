@@ -69,6 +69,9 @@ struct ThingsFound: Decodable, Equatable {
     let things: [Thing]
     let loose: Bool
     let missing: [String]
+    /// Emails that say it in their own text, and things about it that do not say
+    /// it. Asked for apart, for they take longer.
+    var near: [Thing]? = nil
 }
 
 struct ThingAbout: Decodable, Equatable {
@@ -136,7 +139,7 @@ enum ThingsLogic {
     /// A kind this build has not heard of still reads as a word.
     static func word(_ kind: String) -> String { words[kind] ?? kind.prefix(1).uppercased() + kind.dropFirst() }
 
-    static func search(_ q: String, names: [String] = [], any: Bool = false, kind: String? = nil, from: Int = 0) -> String {
+    static func search(_ q: String, names: [String] = [], any: Bool = false, kind: String? = nil, from: Int = 0, deeper: Bool = false) -> String {
         var items: [(String, String)] = []
         let words = q.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty { items.append(("q", String(words.prefix(200)))) }
@@ -145,7 +148,13 @@ enum ThingsLogic {
         if let kind { items.append(("kind", kind)) }
         items.append(("limit", String(page)))
         if from > 0 { items.append(("from", String(from))) }
+        if deeper { items.append(("meaning", "1")) }
         return path + "?" + items.map { "\($0.0)=\(escape($0.1))" }.joined(separator: "&")
+    }
+
+    /// "Person, in 12 things".
+    static func known(_ n: ThingName) -> String {
+        "\(n.group.prefix(1).uppercased() + n.group.dropFirst()), in \(n.things) \(n.things == 1 ? "thing" : "things")"
     }
 
     /// `me` for the owner.
