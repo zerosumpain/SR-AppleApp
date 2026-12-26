@@ -353,9 +353,10 @@ struct DriveConnectionsScreen: View {
                 }
                 // The keyboard comes up over the graph and does not squeeze it.
                 .ignoresSafeArea(.all, edges: .bottom)
-                .accessibilityElement(children: .contain)
+                // Under a drawer right up it cannot be seen or pressed, so it is
+                // not read out. Hiding a container leaves what is in it: that is let go as well.
+                .accessibilityElement(children: detent == .full ? .ignore : .contain)
                 .accessibilityIdentifier("drive-graph")
-                // Under a drawer right up it cannot be seen or pressed, so it is not read out.
                 .accessibilityHidden(detent == .full)
                 wholeButton
             }

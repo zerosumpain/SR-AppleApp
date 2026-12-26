@@ -432,7 +432,9 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Search, the end of what was found\(look)")
         app.swipeDown()
         settle(app)
-        let flights = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Your Lisbon flights")).firstMatch
+        soft(!app.buttons["Email: Your Lisbon flights"].exists, "the graph under the drawer is still read out")
+        // The row in the list: the one on the graph has no line about it.
+        let flights = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Four seats")).firstMatch
         if flights.waitForExistence(timeout: 5) {
             flights.tap()
             soft(byId(app, "drive-thing").waitForExistence(timeout: 5), "the email did not open")
