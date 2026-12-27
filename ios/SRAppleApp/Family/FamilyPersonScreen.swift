@@ -113,7 +113,7 @@ struct FamilyPersonScreen: View {
         SRCard(accented: person.moving != nil) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 12) {
-                    FamilyPin(person: person, emphasised: true)
+                    FamilyPin(person: person, colour: FamilyFaces().colour(subject: person.subject, id: person.subject), emphasised: true)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(person.name).font(SR.Text.display(22)).foregroundStyle(SR.ink)

@@ -40,7 +40,7 @@ enum WhatsNew {
             WhatsNewItem(icon: "chart.xyaxis.line", title: "Everyone's day, easier to read",
                          detail: "At the foot of Family, each person now has a line of their own: flat at home, higher the further away they went. Run a finger along it to see where everyone was at that time."),
             WhatsNewItem(icon: "location.north.line", title: "Watch them move",
-                         detail: "On Family, choose Map. When someone's out and about, their dot glides along the road they're taking, a few seconds behind, with a short trail and an arrow showing which way they're going. If their signal drops, the route they took fills in when it comes back."),
+                         detail: "On Family, choose Map. When someone's out and about, their dot glides along the road they're taking, a few seconds behind, with a short trail and an arrow showing which way they're going. Everyone's pin is now the same colour as their circle, and a tap opens their page. If their signal drops, the route they took fills in when it comes back."),
             WhatsNewItem(icon: "bell.badge", title: "Alerts that arrive on time",
                          detail: "\"Arrived at school\" now comes straight away, not when your phone next wakes up. Leaving and arriving are both noticed within about half a minute. If someone's battery drops to 15%, the family is told once. Tap an alert to see that person."),
             WhatsNewItem(icon: "figure.walk.motion", title: "Your walking",

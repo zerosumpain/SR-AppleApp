@@ -233,7 +233,8 @@ struct FamilyScreen: View {
         // out of date in it.
         let from = looking
         return FamilyMapCanvas(people: view.people, interactive: true, showTrails: showTracks, focus: focus,
-                               moved: { looking = $0 }, camera: $camera)
+                               moved: { looking = $0 },
+                               openPerson: { router.push(FamilyPersonRoute(subject: $0), on: .family) }, camera: $camera)
             // Two thirds of what it was: the people and their moves
             // below are the page now, the map is where.
             .frame(height: 260)
@@ -250,7 +251,10 @@ struct FamilyScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("family-map")
             .fullScreenCover(isPresented: $mapExpanded) {
-                FamilyFullMap(people: view.people, focus: focus, from: from, showTracks: $showTracks) {
+                FamilyFullMap(people: view.people, focus: focus, from: from, showTracks: $showTracks, openPerson: { subject in
+                    mapExpanded = false
+                    router.push(FamilyPersonRoute(subject: subject), on: .family)
+                }) {
                     mapExpanded = false
                 }
             }
@@ -356,6 +360,7 @@ struct FamilyFullMap: View {
     /// Where the small map had been moved to by hand, if it had.
     var from: MKCoordinateRegion? = nil
     @Binding var showTracks: Bool
+    let openPerson: (String) -> Void
     let close: () -> Void
     /// Its own: a map cannot follow another's once a finger has moved it.
     @State private var camera: MapCameraPosition = .automatic
@@ -367,7 +372,8 @@ struct FamilyFullMap: View {
 
     var body: some View {
         ZStack {
-            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, opening: from, camera: $camera)
+            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, opening: from,
+                            openPerson: openPerson, camera: $camera)
                 .ignoresSafeArea()
             // The buttons INSIDE the safe area: laid over a map that ignores
             // it, the top corner sat under the status bar and took no taps.

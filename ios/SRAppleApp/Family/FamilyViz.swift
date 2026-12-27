@@ -648,6 +648,23 @@ struct OrbitAhead: View, Equatable {
     }
 }
 
+/// How somebody is moving, on the shoulder of their circle: on the rings and
+/// on the map alike.
+struct TravelBadge: View {
+    let symbol: String
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.58, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color(hex: 0x1C1C1E)))
+            .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+            .accessibilityHidden(true)
+    }
+}
+
 /// One person: their colour, their initials, their battery as a ring round
 /// the edge, and — on the move — a halo and the way they are going.
 struct OrbitPlanet: View {
@@ -691,13 +708,7 @@ struct OrbitPlanet: View {
             if let moving = person.moving {
                 // How they are moving, on the shoulder: walking, driving, on
                 // a train.
-                let badge = max(17, size * 0.46)
-                Image(systemName: moving.symbol)
-                    .font(.system(size: badge * 0.58, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: badge, height: badge)
-                    .background(Circle().fill(Color(hex: 0x1C1C1E)))
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                TravelBadge(symbol: moving.symbol, size: max(17, size * 0.46))
                     .offset(x: size * 0.38, y: -size * 0.38)
             }
         }
