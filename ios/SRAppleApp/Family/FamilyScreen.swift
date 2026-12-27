@@ -212,13 +212,17 @@ struct FamilyScreen: View {
         forecast.forecast.map { FamilyNextStops.hasContent($0) } == true || !gifts.gifts.isEmpty
     }
 
-    /// Each person's day as a ridge (how far from home, when), and what this
+    /// Each person's day as a line (how far from home, when), and what this
     /// page may see.
     @ViewBuilder
     private func dayAndNote(_ view: HouseholdView, colours: [String: Color]) -> some View {
-        if let ribbons = FamilyRibbonsModel.make(view: view, watch: view.watch) {
+        if let day = FamilyDayModel.make(view: view, watch: view.watch) {
             SRLineHeading(text: "Everyone’s day, by how far from home")
-            SRLineRow(mark: nil) { FamilyRibbonsView(model: ribbons, colours: colours, ground: SR.paper) }
+            SRLineRow(mark: nil) {
+                FamilyDayLanes(model: day, colours: colours, faces: FamilyFaces(view: view)) { subject in
+                    router.push(FamilyPersonRoute(subject: subject), on: .family)
+                }
+            }
         }
         footer(view)
     }

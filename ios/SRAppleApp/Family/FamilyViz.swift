@@ -23,12 +23,9 @@ import CoreLocation
 //   home becomes a marker of its own while you are away from it. Home's tile
 //   never turns — a glance at Today wants the same picture every time, and
 //   a disc that swings as the phone is lifted reads as broken.
-// - **The Ribbons.** Each person's day as a ridgeline — the Joy Division plot,
-//   "Unknown Pleasures" — with time across and distance from home as height.
-//   A school run is a hill, a day out is a mountain, a day in is a flat line.
-//   Gaps in the trail stay gaps: joining them draws a journey nobody took.
+// Everyone's day, which began here as a ridgeline, is `FamilyDayLanes`.
 //
-// The maths is pure and lives in `FamilyOrbitMath` / `FamilyRibbonMath`, so
+// The maths is pure and lives in `FamilyOrbitMath` / `FamilyDayMath`, so
 // every rule is a unit test rather than something only a screenshot shows.
 
 // MARK: - Geometry
@@ -692,12 +689,16 @@ struct OrbitPlanet: View {
                     .padding(-4.5)
             }
             if let moving = person.moving {
+                // How they are moving, on the shoulder: walking, driving, on
+                // a train.
+                let badge = max(17, size * 0.46)
                 Image(systemName: moving.symbol)
-                    .font(.system(size: size * 0.26, weight: .bold))
-                    .foregroundStyle(colour)
-                    .frame(width: size * 0.44, height: size * 0.44)
-                    .background(Circle().fill(.white))
-                    .offset(x: size * 0.42, y: size * 0.36)
+                    .font(.system(size: badge * 0.58, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: badge, height: badge)
+                    .background(Circle().fill(Color(hex: 0x1C1C1E)))
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                    .offset(x: size * 0.38, y: -size * 0.38)
             }
         }
         .frame(width: size, height: size)
@@ -721,195 +722,5 @@ struct OrbitPlanet: View {
 
     private func batteryColour(_ pct: Int) -> Color {
         pct <= 20 ? Color(hex: 0xFF3B30) : pct <= 50 ? Color(hex: 0xFFB800) : Color(hex: 0x34D399)
-    }
-}
-
-// MARK: - The Ribbons
-
-enum FamilyRibbonMath {
-    struct Sample: Equatable {
-        /// Seconds since the window opened.
-        let t: Double
-        let km: Double
-    }
-
-    /// Distance from `home` over the day, split wherever the trail has a gap
-    /// longer than the server's own (ten minutes). PURE.
-    static func series(trail: [[Double]], home: GeoPoint, start: Double, gap: Double = 600) -> [[Sample]] {
-        var out: [[Sample]] = []
-        var current: [Sample] = []
-        var last: Double?
-        for point in trail where point.count >= 3 && point[2] >= start {
-            if let last, point[2] - last > gap, !current.isEmpty {
-                out.append(current)
-                current = []
-            }
-            let km = FamilyOrbitMath.distanceKm(home, GeoPoint(lat: point[0], lon: point[1]))
-            current.append(Sample(t: point[2] - start, km: km))
-            last = point[2]
-        }
-        if !current.isEmpty { out.append(current) }
-        return out.filter { $0.count > 1 }
-    }
-
-    /// The window: 05:00 today (or the first fix, if somebody was out
-    /// earlier) to now.
-    static func window(now: Date, trails: [[[Double]]], calendar: Calendar = .current) -> (start: Double, end: Double) {
-        let five = calendar.date(bySettingHour: 5, minute: 0, second: 0, of: now) ?? calendar.startOfDay(for: now)
-        let earliest = trails.compactMap { $0.first(where: { $0.count >= 3 })?[2] }.min()
-        let dayStart = calendar.startOfDay(for: now).timeIntervalSince1970
-        let start = min(five.timeIntervalSince1970, max(earliest ?? .infinity, dayStart))
-        return (start, max(now.timeIntervalSince1970, start + 3600))
-    }
-
-    /// Height, 0…1, on the same log scale for everyone so a hill and a
-    /// mountain compare.
-    static func height(km: Double, maxKm: Double) -> Double {
-        guard maxKm > 0 else { return 0 }
-        return min(1, log1p(km / FamilyOrbitMath.knee) / log1p(maxKm / FamilyOrbitMath.knee))
-    }
-}
-
-/// Today's ribbons, one per person whose day this phone may see.
-struct FamilyRibbonsModel: Equatable {
-    struct Row: Equatable, Identifiable {
-        let subject: String
-        let name: String
-        let initials: String
-        let segments: [[FamilyRibbonMath.Sample]]
-        let peakKm: Double
-        var id: String { subject }
-    }
-
-    let rows: [Row]
-    let start: Double
-    let end: Double
-    let maxKm: Double
-
-    static func make(view: HouseholdView, watch: [WatchedPlace]?, now: Date = Date()) -> FamilyRibbonsModel? {
-        let withDays = view.people.filter { ($0.today?.trail.count ?? 0) > 1 }
-        guard !withDays.isEmpty else { return nil }
-        let homeFix = FamilyOrbitMath.home(people: view.people, watch: watch)
-        let window = FamilyRibbonMath.window(now: now, trails: withDays.compactMap { $0.today?.trail })
-        let initials = view.initials
-        let rows = withDays.compactMap { person -> Row? in
-            guard let trail = person.today?.trail,
-                  let anchor = homeFix ?? trail.first(where: { $0.count >= 3 }).map({ GeoPoint(lat: $0[0], lon: $0[1]) }) else { return nil }
-            let segments = FamilyRibbonMath.series(trail: trail, home: anchor, start: window.start)
-            let peak = segments.flatMap { $0 }.map(\.km).max() ?? 0
-            return Row(subject: person.subject, name: person.name, initials: initials[person.subject] ?? person.initial,
-                       segments: segments, peakKm: peak)
-        }
-        guard !rows.isEmpty else { return nil }
-        let maxKm = max(rows.map(\.peakKm).max() ?? 0, 2)
-        return FamilyRibbonsModel(rows: rows, start: window.start, end: window.end, maxKm: maxKm)
-    }
-}
-
-/// The ridgeline itself. Rows are drawn back to front, each one filling the
-/// ground colour under its line first, so a tall ridge in front hides the
-/// row behind it — the overlap is what makes it read as a landscape.
-struct FamilyRibbonsView: View {
-    let model: FamilyRibbonsModel
-    let colours: [String: Color]
-    /// What it is drawn on, which each row fills with before its own colour;
-    /// on a poster, that.
-    var ground: Color = SR.surface
-    var now: Date = Date()
-    /// Row pitch. The peaks rise to 1.7 of it, into the row above.
-    @ScaledMetric(relativeTo: .body) private var pitch: CGFloat = 26
-    /// Room under the rows for the hours: it grows with their type, or the
-    /// larger text sizes cut the hours off at the foot of the tile.
-    @ScaledMetric(relativeTo: .caption) private var axisRoom: CGFloat = 18
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.srPoster) private var poster
-
-    /// A person's colour here, and their initials' on it. Two of Posters' own
-    /// people are the colour of a poster: there they are moved until they show.
-    private func ink(_ subject: String) -> (line: Color, onLine: Color) {
-        let colour = colours[subject] ?? SR.accent
-        guard let poster else { return (colour, .white) }
-        let own = poster.poster.own(SRRGB.hex(of: colour))
-        return (SRRGB.color(own.mark), SRRGB.color(own.onMark))
-    }
-
-    var body: some View {
-        let ground = poster?.ground ?? self.ground
-        let inks = Dictionary(model.rows.map { ($0.subject, ink($0.subject)) }, uniquingKeysWith: { a, _ in a })
-        let labelWidth: CGFloat = 30
-        let height = pitch * CGFloat(model.rows.count) + pitch * 1.4 + axisRoom
-        Canvas { context, size in
-            let left = labelWidth + 6
-            let width = size.width - left - 4
-            let span = model.end - model.start
-            func x(_ t: Double) -> CGFloat { left + CGFloat(t / span) * width }
-            for (index, row) in model.rows.enumerated() {
-                let baseline = pitch * 1.4 + pitch * CGFloat(index + 1) - 4
-                let colour = inks[row.subject]?.line ?? SR.accent
-                // The flat line of a day at home, under everything.
-                var flat = Path()
-                flat.move(to: CGPoint(x: left, y: baseline))
-                flat.addLine(to: CGPoint(x: x(now.timeIntervalSince1970 - model.start), y: baseline))
-                context.stroke(flat, with: .color(colour.opacity(0.35)), lineWidth: 1)
-                for segment in row.segments {
-                    var line = Path()
-                    var area = Path()
-                    for (i, sample) in segment.enumerated() {
-                        let p = CGPoint(x: x(sample.t), y: baseline - CGFloat(FamilyRibbonMath.height(km: sample.km, maxKm: model.maxKm)) * pitch * 1.7)
-                        if i == 0 {
-                            line.move(to: p)
-                            area.move(to: CGPoint(x: p.x, y: baseline))
-                            area.addLine(to: p)
-                        } else {
-                            line.addLine(to: p)
-                            area.addLine(to: p)
-                        }
-                    }
-                    if let last = segment.last {
-                        area.addLine(to: CGPoint(x: x(last.t), y: baseline))
-                    }
-                    area.closeSubpath()
-                    context.fill(area, with: .color(ground))
-                    context.fill(area, with: .linearGradient(
-                        Gradient(colors: [colour.opacity(0.75), colour.opacity(0.15)]),
-                        startPoint: CGPoint(x: 0, y: baseline - pitch * 1.7), endPoint: CGPoint(x: 0, y: baseline)
-                    ))
-                    context.stroke(line, with: .color(colour), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                }
-                // The person, at the start of their line.
-                let dot = Path(ellipseIn: CGRect(x: 2, y: baseline - 12, width: 24, height: 24))
-                context.fill(dot, with: .color(colour))
-                context.draw(Text(row.initials).font(SR.Text.label(10)).foregroundStyle(inks[row.subject]?.onLine ?? .white),
-                             at: CGPoint(x: 14, y: baseline), anchor: .center)
-            }
-            // Hours across the foot, and now.
-            let axis = pitch * 1.4 + pitch * CGFloat(model.rows.count) + 4
-            let calendar = Calendar.current
-            let startDate = Date(timeIntervalSince1970: model.start)
-            for hour in stride(from: 6, through: 21, by: 3) {
-                guard let tick = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: startDate) else { continue }
-                let t = tick.timeIntervalSince1970 - model.start
-                guard t >= 0, t <= span else { continue }
-                context.draw(Text(String(format: "%02d", hour)).font(SR.Text.mono(10)).foregroundStyle(SR.inkMuted),
-                             at: CGPoint(x: x(t), y: axis), anchor: .top)
-            }
-            let nowX = x(min(span, now.timeIntervalSince1970 - model.start))
-            var nowLine = Path()
-            nowLine.move(to: CGPoint(x: nowX, y: 6))
-            nowLine.addLine(to: CGPoint(x: nowX, y: axis - 2))
-            context.stroke(nowLine, with: .color(SR.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-        }
-        .frame(height: height)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityIdentifier("family-ribbons")
-    }
-
-    private var spoken: String {
-        model.rows.map { row in
-            row.peakKm < FamilyOrbitMath.homeKm
-                ? "\(row.name): at home all day"
-                : "\(row.name): furthest \(FamilyOrbitMath.formatKm(row.peakKm)) from home"
-        }.joined(separator: ". ")
     }
 }
