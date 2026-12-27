@@ -130,6 +130,7 @@ struct GamesTileMotifView: View {
         case .maze: maze(context, w: w, h: h, unit: unit, tint: tint)
         case .blocks: blocks(context, w: w, h: h, unit: unit, tint: tint)
         case .snake: snake(context, w: w, h: h, unit: unit, tint: tint)
+        case .steps: steps(context, w: w, h: h, unit: unit, tint: tint)
         case .hills: hills(context, w: w, h: h, unit: unit, tint: tint)
         case .map: contours(context, w: w, h: h, unit: unit, tint: tint)
         case .scribble: scribble(context, w: w, h: h, unit: unit, tint: tint)
@@ -321,6 +322,22 @@ struct GamesTileMotifView: View {
         let spot = CGPoint(x: w * 0.92, y: h * 0.18)
         c.fill(Path(ellipseIn: CGRect(x: spot.x - apple, y: spot.y - apple, width: apple * 2, height: apple * 2)),
                with: .color(tint.opacity(0.42)))
+    }
+
+    private static func steps(_ c: GraphicsContext, w: CGFloat, h: CGFloat, unit: CGFloat, tint: Color) {
+        let places: [CGPoint] = [CGPoint(x: 0.5, y: 0.9), CGPoint(x: 0.8, y: 0.66), CGPoint(x: 0.58, y: 0.42), CGPoint(x: 0.86, y: 0.18)]
+        for (i, place) in places.enumerated() {
+            let bar = CGRect(x: w * place.x - unit * 0.15, y: h * place.y, width: unit * 0.3, height: unit * 0.075)
+            c.fill(Path(roundedRect: bar, cornerRadius: unit * 0.0375), with: .color(tint.opacity(i % 2 == 0 ? 0.3 : 0.2)))
+        }
+        // The hop from the second platform to the third, and who made it.
+        var hop = Path()
+        hop.move(to: CGPoint(x: w * 0.8, y: h * 0.62))
+        hop.addQuadCurve(to: CGPoint(x: w * 0.58, y: h * 0.32), control: CGPoint(x: w * 0.72, y: h * 0.14))
+        c.stroke(hop, with: .color(tint.opacity(0.3)),
+                 style: StrokeStyle(lineWidth: unit * 0.018, lineCap: .round, dash: [unit * 0.04, unit * 0.05]))
+        let ball = CGRect(x: w * 0.58 - unit * 0.07, y: h * 0.42 - unit * 0.15, width: unit * 0.14, height: unit * 0.14)
+        c.fill(Path(ellipseIn: ball), with: .color(tint.opacity(0.45)))
     }
 
     private static func hills(_ c: GraphicsContext, w: CGFloat, h: CGFloat, unit: CGFloat, tint: Color) {

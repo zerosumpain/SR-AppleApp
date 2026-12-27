@@ -482,6 +482,8 @@ import Combine
             if let room = info["roomId"] as? String {
                 Self.pending.gameRoom = room
                 Self.pending.gameKind = info["game"] as? String
+            } else if GameTurnPush.kind(info) == "daily" {
+                Self.pending.dailyGame = true
             } else {
                 Self.pending.tab = .games
             }
@@ -525,6 +527,8 @@ import Combine
     var gameRoom: String?
     /// Which game that room is, when the notification said.
     var gameKind: String?
+    /// Today's game, from "Sam has done today's word".
+    var dailyGame = false
     /// The step board or the task list, from a tapped family notification.
     var familyPage: FamilyPage?
     /// The msg family thread that notification was about.
@@ -568,6 +572,11 @@ import Combine
             router.openGame(gameRoom, game: gameKind)
             self.gameRoom = nil
             gameKind = nil
+            tab = nil
+        }
+        if dailyGame {
+            router.openDailyGame()
+            dailyGame = false
             tab = nil
         }
         if let familyPage {

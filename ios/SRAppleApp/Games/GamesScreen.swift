@@ -22,6 +22,9 @@ import UIKit
 struct GamesScreen: View {
     @ObservedObject var store: GamesStore
     @EnvironmentObject private var router: Router
+    @ObservedObject private var daily = DailyGameStore.shared
+    @StateObject private var bests = FamilyBestsStore()
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The game whose tile was tapped; the sheet opens on it.
     @State private var starting: GameKind?
@@ -114,10 +117,12 @@ struct GamesScreen: View {
                     // a few dozen small tiles.
                     VStack(alignment: .leading, spacing: SR.sectionGap) {
                         VStack(alignment: .leading, spacing: SR.sectionGap) {
+                            DailyGameCard(store: daily) { router.push(DailyGameRef(), on: .games) }
                             heroCard
                             doors
                             searchField
                             recentStrip
+                            FamilyBestsStrip(cards: bests.cards) { open($0) }
                         }
                         .srPoster(1, room: 20)
                         shelvesSection
@@ -131,7 +136,11 @@ struct GamesScreen: View {
                 .srPosterWall()
             }
             .scrollDismissesKeyboard(.interactively)
-            .srRefreshable { await store.load() }
+            .srRefreshable {
+                await store.load()
+                await daily.load()
+                await bests.refresh()
+            }
             .srPinnedStrip {
                 SRChipStrip(chips: chips, selected: filter ?? "all", identifier: "games-strip") { chip in
                     choose(chip, proxy: proxy)
@@ -146,6 +155,12 @@ struct GamesScreen: View {
         .task {
             if store.lobby == nil { await store.load() }
             await store.askForNotificationsIfUndecided()
+        }
+        // Each time the page comes back: a word just finished, a best just set.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await daily.load()
+            await bests.refresh()
         }
         .onAppear { store.setWatching(true) }
         .onDisappear { store.setWatching(false) }
@@ -776,6 +791,8 @@ struct NewGameSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var difficulty: GameDifficulty = .easy
     @State private var invited: Set<String> = []
+    /// The suggestion is made once, so clearing it stays cleared.
+    @State private var suggested = false
     @State private var working = false
     // Quiz Night.
     @State private var topic = ""
@@ -894,7 +911,8 @@ struct NewGameSheet: View {
 
                     // Marble Race's course sets how hard it is, and a county has
                     // its rivalry instead: no level to pick.
-                    if game != .marbleRace && game != .hometowns {
+                    // Nor chess over days: its levels are only how long the clock is.
+                    if game != .marbleRace && game != .hometowns && !(game == .chess && paceSettings.pace == .async) {
                         VStack(alignment: .leading, spacing: SR.cardGap) {
                             SRSectionLabel(text: "Difficulty")
                             ForEach(GameDifficulty.allCases) { level in
@@ -917,6 +935,12 @@ struct NewGameSheet: View {
                                 .foregroundStyle(SR.inkMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
+                            if game != .chess && players.count > 1 {
+                                let all = Set(players.map(\.id))
+                                choice(title: "Everyone", line: nil, selected: invited == all, multi: true, id: "games-player-everyone") {
+                                    invited = invited == all ? [] : all
+                                }
+                            }
                             ForEach(players) { person in
                                 choice(
                                     title: person.name,
@@ -948,6 +972,8 @@ struct NewGameSheet: View {
             // settings above it can run to three screens on a small phone.
             .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
             .srGround(.warm)
+            // The people asked last time, ticked and ready to change.
+            .onAppear { suggestPeople() }
             .navigationTitle("New game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1003,6 +1029,14 @@ struct NewGameSheet: View {
         }
     }
 
+    private func suggestPeople() {
+        guard !suggested, invited.isEmpty, !players.isEmpty else { return }
+        suggested = true
+        let seats = GamesPagePlan.players(game.rawValue)
+        invited = GameInviteMemory().suggestion(game: game.rawValue, people: players.map(\.id),
+                                                fewest: seats?.min ?? 1, most: seats?.max)
+    }
+
     /// Start: check what the phone can, then ask the site for the room.
     private func begin() {
         if gcse, gcseSubject == nil {
@@ -1012,6 +1046,7 @@ struct NewGameSheet: View {
         }
         working = true
         refusal = nil
+        let memory = invited
         let payload = request
         Task {
             if let sentence = await start(payload) {
@@ -1019,6 +1054,7 @@ struct NewGameSheet: View {
                 SRHaptic.bad()
                 UIAccessibility.post(notification: .announcement, argument: sentence)
             } else {
+                GameInviteMemory().remember(game: game.rawValue, invited: memory)
                 // The lobby is open: the sheet closes on its way there.
                 SRHaptic.ok()
             }
@@ -1051,7 +1087,7 @@ struct NewGameSheet: View {
                     id: "games-pace-hours"
                 )
             }
-            Text(paceSettings.line)
+            Text(paceSettings.line(for: game.rawValue))
                 .font(SR.Text.mono())
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1164,7 +1200,7 @@ struct NewGameSheet: View {
     private var sheetPick: String {
         switch game {
         case .chess:
-            return "Chess is for two: pick the one person to play. The lobby waits for them to join; invites reach phones with the app open."
+            return "Chess is for two: pick the one person to play. Their phone gets a notification, and the lobby waits for them."
         case .mission:
             return "Secret Mission needs five to ten people in one room: invite at least four. The lobby waits for them to join."
         case .oneClue:
@@ -1186,7 +1222,7 @@ struct NewGameSheet: View {
         case .hometowns:
             return "A county is for one to six mayors, one town each. Only a parent can start it. The lobby waits for whoever you invite; you can start on your own."
         default:
-            return "Nothing starts yet: the lobby waits for people to join, and you can ask more in from there. Invites reach phones with the app open."
+            return "Nothing starts yet: the lobby waits for people to join, and you can ask more in from there. Everyone you invite gets a notification."
         }
     }
 

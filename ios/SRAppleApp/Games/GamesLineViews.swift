@@ -85,7 +85,7 @@ struct GamesTop: View {
         SRLineRow(mark: .ring(SR.Hue.games.onPage)) {
             VStack(alignment: .leading, spacing: 1) {
                 SRStopWords(title: "Something to play", detail: shelf, detailLines: 2)
-                Text(store.loading && store.lobby == nil ? "Checking for invites…" : "Invites reach phones with the app open.")
+                Text(store.loading && store.lobby == nil ? "Checking for invites…" : "Everyone you invite gets a notification.")
                     .font(SR.Text.secondary(14))
                     .foregroundStyle(SR.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)

@@ -423,6 +423,13 @@ final class Router: ObservableObject {
         push(GameRoomRef(id: roomId, game: game), on: .games)
     }
 
+    /// Today's word and question, from its notification.
+    func openDailyGame() {
+        show(.games)
+        guard AccessStore.shared.allows(.games) else { return }
+        push(DailyGameRef(), on: .games)
+    }
+
     /// An sr. tv party — the TV's QR, via its web page's `sr://games/join/<CODE>`.
     /// With games: the wait at that TV, pushed on Games. Without: a sheet that
     /// says so and offers the party's web page, where anyone joins by name.
@@ -1147,6 +1154,7 @@ private extension View {
             .navigationDestination(for: TVPartyRef.self) { TVPartyScreen(ref: $0).id($0.code) }
             .navigationDestination(for: TVPartyWebRef.self) { TVPartyWebScreen(ref: $0) }
             .navigationDestination(for: GameLeaderboardRef.self) { _ in GameLeaderboardScreen() }
+            .navigationDestination(for: DailyGameRef.self) { _ in DailyGameScreen() }
             .navigationDestination(for: MarblerRef.self) { _ in MarblerScreen() }
             .navigationDestination(for: PhysicsGameRef.self) { PhysicsGameScreen(kind: $0.kind) }
             // Play nearby: offline games, from the Games page and from More.

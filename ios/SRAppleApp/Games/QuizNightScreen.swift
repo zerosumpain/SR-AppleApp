@@ -1328,6 +1328,7 @@ struct QuizFinished: View {
             }
             Button {
                 SRHaptic.tap()
+                GameRoomLink.saidDone(room)
                 done()
             } label: {
                 SRButtonLabel(title: "Done", fill: true)

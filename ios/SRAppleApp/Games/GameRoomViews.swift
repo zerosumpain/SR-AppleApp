@@ -75,7 +75,7 @@ struct GameRoomScreen: View {
             case .hometowns?:
                 HometownsScreen(roomId: ref.id)
             case .lander?, .carRace?, .carRacerPlus?, .miniGolf?, .pinball?, .tiltMaze?, .orbit?,
-                 .solitaire?, .merge2048?, .minesweeper?, .snake?:
+                 .solitaire?, .merge2048?, .minesweeper?, .snake?, .skyHop?:
                 PhysicsGameScreen(kind: GameKind(rawValue: game) ?? .lander)
             case nil:
                 // A game this build has no screen for. From an sr. tv party
@@ -298,7 +298,7 @@ struct GameLobby<Store: GameRoomStoring>: View {
                 if player.status == "invited" {
                     Text(player.sawInvite
                          ? "Has the invite — waiting for them to join"
-                         : "Gets the invite when they open the SR app")
+                         : "Asked — their phone has a notification")
                         .font(SR.Text.secondary())
                         .foregroundStyle(SR.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -350,7 +350,7 @@ struct GameLobby<Store: GameRoomStoring>: View {
                     .foregroundStyle(SR.error)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Their phone rings when the SR app is open — tell them to open it.")
+            Text("They get a notification, and it takes them straight here.")
                 .font(SR.Text.mono())
                 .foregroundStyle(SR.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

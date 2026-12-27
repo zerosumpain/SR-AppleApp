@@ -2000,6 +2000,57 @@ final class ShowcaseTests: XCTestCase {
 
     // MARK: - Games
 
+    /// Today's game from its card: the word half done, solved, then the
+    /// question before and after an answer. Then Beat the family.
+    @MainActor func testShowcaseDailyGame() {
+        let app = launch()
+        openTab(app, "Games")
+        let card = byId(app, "games-daily")
+        settle(app, on: card)
+        attach(app, "Showcase — Games, today's game")
+        let bests = byId(app, "games-bests")
+        if scroll(app, to: bests) { attach(app, "Showcase — Games, beat the family") } else { soft(false, "no Beat the family") }
+        for _ in 0..<4 where !card.isHittable { app.swipeDown() }
+        guard card.isHittable else { return soft(false, "no Today's game card") }
+        card.tap()
+        settle(app, on: byId(app, "daily-board"))
+        attach(app, "Showcase — Today's word")
+        for key in ["p", "l", "a", "n", "t"] { byId(app, "wordle-key-\(key)").tap() }
+        byId(app, "wordle-enter").tap()
+        settle(app, on: byId(app, "daily-result"), seconds: 3)
+        attach(app, "Showcase — Today's word, solved")
+        app.swipeUp()
+        settle(app)
+        attach(app, "Showcase — Today's word, how everyone did")
+        for _ in 0..<2 { app.swipeDown() }
+        app.segmentedControls.buttons["The question"].tap()
+        settle(app, on: byId(app, "daily-question"))
+        attach(app, "Showcase — Today's question")
+        byId(app, "daily-pick-p_robin").tap()
+        settle(app, seconds: 2)
+        attach(app, "Showcase — Today's question, answered")
+    }
+
+    /// Sky Hop: its first card, and a climb under way (the demo steers itself).
+    @MainActor func testShowcaseSkyHop() {
+        let app = launch()
+        openTab(app, "Games")
+        settle(app, on: byId(app, "games-screen"))
+        let tile = byId(app, "games-new-sky-hop")
+        guard scroll(app, to: tile) else { return soft(false, "no Sky Hop tile") }
+        attach(app, "Showcase — Games, Sky Hop's tile")
+        tile.tap()
+        settle(app, on: byId(app, "sky-hop-intro"))
+        attach(app, "Showcase — Sky Hop")
+        app.buttons["Play"].firstMatch.tap()
+        settle(app, seconds: 6)
+        attach(app, "Showcase — Sky Hop, climbing")
+        let pause = byId(app, "sky-hop-pause")
+        if pause.exists { pause.tap() }
+        settle(app)
+        attach(app, "Showcase — Sky Hop, paused")
+    }
+
     /// The Games tab — one invitation from Sam, one room of John's — then the
     /// new-game sheet, then the room's lobby.
     @MainActor func testShowcaseGames() {
