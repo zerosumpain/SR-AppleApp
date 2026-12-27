@@ -19,11 +19,16 @@ struct PhoneBest: Equatable {
 
 enum FamilyBests {
     /// The games with a family board, in the order they are shown.
-    static let games = ["snake", "merge-2048", "pinball", "lander"]
+    static let games = ["sky-hop", "snake", "merge-2048", "pinball", "lander"]
 
     /// Every best this phone holds, read from the games' own records.
     static func onPhone(defaults: UserDefaults = .standard) -> [PhoneBest] {
         var out: [PhoneBest] = []
+        let hops = SkyHopRecordStore(defaults: defaults).load()
+        // Whichever climb went highest: an endless one, or a day's.
+        if let top = ([hops.endless] + hops.days.values).max(by: { $0.score < $1.score }), top.score > 0 {
+            out.append(PhoneBest(game: "sky-hop", title: "Sky Hop", score: top.score, detail: "\(top.metres) m"))
+        }
         let snake = SnakeRecordStore(defaults: defaults).load()
         if let top = snake.bests.max(by: { ($0.value.score, $1.key) < ($1.value.score, $0.key) }), top.value.score > 0 {
             out.append(PhoneBest(game: "snake", title: "Snake", score: top.value.score, detail: snakeMode(top.key)))
