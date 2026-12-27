@@ -518,6 +518,25 @@ final class OfflineStickTogetherTests: XCTestCase {
         XCTAssertEqual(StickTogetherPad.buttons(at: [10], width: 0), 0)
     }
 
+    func testCarryingOnJumpsOnceAndOnlyFromTheStart() throws {
+        var (state, rng) = fresh(2)
+        try Rules.apply(.carryOn(level: 99), by: "p0", to: &state, now: 1, rng: &rng)
+        XCTAssertEqual(state.world.level, 0)
+        try Rules.apply(.carryOn(level: 5), by: "p0", to: &state, now: 2, rng: &rng)
+        XCTAssertEqual(state.world.level, 5)
+        XCTAssertFalse(state.canSkip)
+        try Rules.apply(.carryOn(level: 8), by: "p1", to: &state, now: 3, rng: &rng)
+        XCTAssertEqual(state.world.level, 5, "the second phone's press does nothing")
+    }
+
+    func testATeamIsNotATie() {
+        let (state, _) = fresh(2)
+        let words = OfflineShell.teamWords(Rules.standings(state))
+        XCTAssertEqual(words.headline, "You did it together")
+        XCTAssertTrue(words.strap.hasPrefix("0 of 12 levels"), words.strap)
+        XCTAssertTrue(OfflineShell.teamGames.contains(Rules.info.id))
+    }
+
     /// Everything a phone does in a second, timed loosely: a guard against a
     /// step becoming dear, not a benchmark.
     func testAStepIsCheap() {

@@ -95,6 +95,8 @@ enum StickTogetherRules: OfflineGameRules {
         case hold(buttons: Int, number: Int)
         /// Start this level again, skip it, or (nil) neither after all.
         case vote(Ballot?, level: Int)
+        /// From the first level, straight to the one we got to last time.
+        case carryOn(level: Int)
     }
 
     /// Everything a phone needs to run the level on by itself. There are no
@@ -149,6 +151,13 @@ enum StickTogetherRules: OfflineGameRules {
             }
             state.votes[seat] = ballot
             count(&state, now: now)
+        case let .carryOn(level):
+            // Only before anything has been cleared: two phones pressing it
+            // together jump once, and nobody can skip out of a level this way.
+            guard state.phase == .playing, state.world.level == 0, state.cleared == 0, state.skipped == 0,
+                  StickTogetherLevel.all.indices.contains(level), level > 0 else { return }
+            open(level, &state, now: now)
+            state.opened = state.before
         }
     }
 

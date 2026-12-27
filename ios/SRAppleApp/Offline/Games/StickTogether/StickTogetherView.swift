@@ -11,6 +11,8 @@ struct StickTogetherView: View {
     let context: OfflineGameContext<StickTogetherRules>
     @StateObject private var engine = StickTogetherEngine()
     @State private var burstToken = 0
+    /// The level this phone last got to, offered at the start of the next game.
+    @AppStorage("stick-together.level.v1") private var reached = 0
     @Environment(\.scenePhase) private var scenePhase
 
     private var view: StickTogetherRules.PlayerView { context.view }
@@ -20,6 +22,9 @@ struct StickTogetherView: View {
     var body: some View {
         listening
             .onChange(of: view.phase) { _, new in settled(new) }
+            .onChange(of: view.world.level) { _, new in
+                if new > 0, view.seat != nil { reached = new }
+            }
             .onChange(of: view.world.keyHolder) { old, new in
                 if old < 0 && new >= 0 { SRHaptic.select() }
             }
@@ -45,6 +50,7 @@ struct StickTogetherView: View {
         VStack(spacing: 10) {
             StickTogetherHeader(context: context)
             StickTogetherCrew(view: view, names: names)
+            carryOn
             Spacer(minLength: 0)
             stage
             Spacer(minLength: 0)
@@ -55,6 +61,21 @@ struct StickTogetherView: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .srGround(.warm)
+    }
+
+    @ViewBuilder
+    private var carryOn: some View {
+        if view.seat != nil, isPlaying, view.world.level == 0, view.cleared == 0, view.skipped == 0,
+           reached > 0, reached < StickTogetherLevel.all.count {
+            Button {
+                SRHaptic.tap()
+                context.send(.carryOn(level: reached))
+            } label: {
+                SRButtonLabel(title: "Carry on from level \(reached + 1)", icon: "arrow.right")
+            }
+            .srButton(.regular)
+            .accessibilityIdentifier("stick-together-carry-on")
+        }
     }
 
     /// The players of this match by seat: they were the first in the room
@@ -84,6 +105,8 @@ struct StickTogetherView: View {
 
     private func settled(_ phase: StickTogetherRules.Phase) {
         guard phase == .cleared || phase == .finished else { return }
+        // All done: the next game starts from the beginning.
+        if phase == .finished { reached = 0 }
         SRHaptic.ok()
         burstToken += 1
     }
