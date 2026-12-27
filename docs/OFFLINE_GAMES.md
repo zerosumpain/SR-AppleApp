@@ -361,6 +361,17 @@ Copy Quick Draw. The pattern:
 5. Close the round in `apply` once everybody still present has answered, or in `tick` at a
    deadline after the stimulus, so a phone that never answers cannot stall the game.
 
+### Games that move all the time
+
+Two ways, both on the room's ordinary ~10 Hz tick. **Car Race**: each phone runs its own
+car and the host passes positions round; right when players hardly touch. **Stick
+Together** (`Games/StickTogether/`): players stand on, carry and pull one another, so the
+host runs the one world in fixed whole-number steps, advanced to `now` in `tick` and
+`apply`; phones send only button CHANGES, numbered; and each phone runs the last view's
+whole world on to now (`StickTogetherPredictor`), so its own blob answers at once. Rules
+never see the session's pings, and a dropped seat is held for over a minute, so a game
+that must notice a silent phone sooner has the phone say "still here" (here every 1.2 s).
+
 ### Layout: nothing may leave a 375-point-wide screen
 
 - Size boards, grids and cards **from the available width**, never from content:

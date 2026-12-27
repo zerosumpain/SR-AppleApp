@@ -112,6 +112,8 @@ for name in CarRaceNearbyTests CarRaceSplitTests; do
 done
 for file in "$TESTS"/Offline*Tests.swift; do
   [ -e "$file" ] || continue
+  # The offline MAPS' tests share the name but need MapLibre, which is not here.
+  if grep -q '^import MapLibre' "$file"; then continue; fi
   cp "$file" "$WORK/Tests/SRAppleAppTests/"
   tests=$((tests + 1))
 done
