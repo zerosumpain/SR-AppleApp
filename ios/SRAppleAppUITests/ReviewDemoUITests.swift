@@ -69,7 +69,13 @@ final class ReviewDemoUITests: XCTestCase {
         XCTAssertTrue(allow.waitForExistence(timeout: 15), "jkai did not ask before using outside AI companies")
         XCTAssertFalse(byId(app, "chat-composer").exists, "the composer was up before the yes")
         attach(app, "Review demo — AI and your data")
-        XCTAssertTrue(app.scrollDown(to: allow))
+        // Both answers are in view, and "Not now" sends nothing and goes back.
+        let decline = app.buttons["ai-consent-decline"]
+        XCTAssertTrue(allow.isHittable && decline.isHittable, "an answer to the AI question is out of sight")
+        decline.tap()
+        XCTAssertTrue(app.scrollDown(to: thread), "Not now did not go back")
+        thread.tap()
+        XCTAssertTrue(allow.waitForExistence(timeout: 15), "asked once and then let through")
         allow.tap()
         let composer = byId(app, "chat-composer")
         XCTAssertTrue(composer.waitForExistence(timeout: 15))
@@ -115,6 +121,7 @@ final class ReviewDemoUITests: XCTestCase {
         XCTAssertTrue(app.openSettings(), "no way into Settings")
         let leave = app.buttons["settings-leave-demo"]
         XCTAssertTrue(leave.waitForExistence(timeout: 10), "no Leave demo in Settings")
+        XCTAssertFalse(byId(app, "settings-app-release").exists, "the review demo offers builds from outside the App Store")
         attach(app, "Review demo — Settings")
         leave.tap()
         XCTAssertTrue(app.buttons["welcome-google"].waitForExistence(timeout: 15), "leaving the demo did not go back to Welcome")

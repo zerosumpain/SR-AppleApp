@@ -50,7 +50,8 @@ struct SettingsScreen: View {
                     link(.connections, "Connections", connectionsSubtitle, "qrcode")
                     // Which build the family's phones are offered, chosen here
                     // rather than on the site's /admin/access/app.
-                    if AccessStore.ownerSite {
+                    // Not in the App Store's copy, nor its review demo.
+                    if AccessStore.ownerSite, AppUpdate.managesFamilyBuilds {
                         NavigationLink {
                             AppReleaseScreen()
                         } label: {

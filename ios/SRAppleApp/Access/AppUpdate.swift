@@ -66,6 +66,10 @@ final class AppUpdate: ObservableObject {
         !adHoc && !commit.isEmpty && receipt != "sandboxReceipt"
     }
 
+    /// Builds from outside the App Store are no part of the App Store's app:
+    /// there, and in the demo its reviewers use, nothing here deals with them.
+    nonisolated static var managesFamilyBuilds: Bool { !isAppStore && !ReviewDemo.isActive }
+
     nonisolated static var ownCommit: String { (Bundle.main.infoDictionary?["SRCommit"] as? String) ?? "" }
     static var ownBuild: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
 

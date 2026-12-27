@@ -82,6 +82,18 @@ struct AIConsentAsk: View {
                     .foregroundStyle(SR.ink)
                     .accessibilityAddTraits(.isHeader)
                 AIConsentFacts()
+            }
+            .padding(SR.gutter)
+        }
+        .srGround(.quiet)
+        // Both answers stay in view, whatever the text size.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    SRButtonLabel(title: "Not now", fill: true)
+                }
+                .srButton(.regular)
+                .accessibilityIdentifier("ai-consent-decline")
                 Button {
                     SRHaptic.ok()
                     AIConsent.shared.allow()
@@ -90,16 +102,11 @@ struct AIConsentAsk: View {
                 }
                 .srButton(.prominent)
                 .accessibilityIdentifier("ai-consent-allow")
-                Button { dismiss() } label: {
-                    SRButtonLabel(title: "Not now", fill: true)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(SR.inkSecondary)
-                .accessibilityIdentifier("ai-consent-decline")
             }
-            .padding(SR.gutter)
+            .padding(.horizontal, SR.gutter)
+            .padding(.vertical, 12)
+            .background(SR.paper)
         }
-        .srGround(.quiet)
         .navigationTitle("AI and your data")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("ai-consent")
