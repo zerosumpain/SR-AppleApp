@@ -72,6 +72,10 @@ struct HomeLinePage: View {
         let drawn = settled || !stops.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
+                SRSearchButton()
+                    .padding(.horizontal, 24)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
                 HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
                     .padding(.horizontal, 24)
                 if hasFamily {

@@ -44,6 +44,8 @@ struct DriveRef: Hashable {
     var space: DriveSpace = .mine
     /// Relative to the space: "" for its top, else "Holiday/2026".
     var folder: String = ""
+    /// Drive from the hub: opens on Connections, for whoever has it (`DriveTop`).
+    var connections = false
 
     var title: String { DriveLogic.lastSegment(folder) ?? "Drive" }
 }
