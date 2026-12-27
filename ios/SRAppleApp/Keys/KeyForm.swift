@@ -4,7 +4,7 @@ import UIKit
 /// The private form: what a key is for, somewhere to type it, and Face ID.
 ///
 /// Opened over the thread that asked, from a connection that dropped, and from
-/// Waiting on you. What is typed is held here while the form is up and goes
+/// Actions. What is typed is held here while the form is up and goes
 /// nowhere but the request that stores it: not the chat, not a draft, not a
 /// log. It is dropped the moment the site has it, or the form closes.
 ///

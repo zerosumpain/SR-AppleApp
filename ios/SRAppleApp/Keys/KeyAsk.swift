@@ -4,7 +4,7 @@ import Foundation
 /// type it into.
 ///
 /// One shape for every place that asks: a jkai turn that stopped for a key, a
-/// connection that dropped, and the Waiting on you list. The site writes all of
+/// connection that dropped, and the Actions list. The site writes all of
 /// it (`KeyForm` in SR-Main's `key-form.ts`), and builds it again from its own
 /// record before it stores anything, so an answer can fill boxes in and do
 /// nothing else.

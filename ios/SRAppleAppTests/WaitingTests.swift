@@ -112,6 +112,40 @@ final class WaitingTests: XCTestCase {
         XCTAssertNil(WaitingWords.firstOpen(.init(count: 1, items: [item("b", .stopped)])))
     }
 
+    /// What goes together has a heading, a sentence and Home's row; it is never
+    /// something held up.
+    func testWhatGoesTogether() throws {
+        let read = try list("""
+        {"count": 0, "items": [
+          {"id": "joined:n1", "kind": "joined", "part": "later", "title": "Your passport and Lisbon", "detail": "It runs out too soon.",
+           "rows": [{"label": "Trip", "value": "Lisbon"}],
+           "answers": [{"op": "do", "label": "Put it in my to-dos"}, {"op": "ask", "label": "Sort it with jkai", "ask": "Sort this out with me."}]},
+          {"id": "idea:x", "kind": "idea", "part": "later", "title": "An idea"}
+        ]}
+        """)
+        XCTAssertEqual(read.joined.map(\.id), ["joined:n1"])
+        XCTAssertEqual(read.heldUp.items, [])
+        XCTAssertNil(WaitingWords.summary(read))
+        XCTAssertEqual(said(read), "Nothing is waiting on you. One thing worth seeing together.")
+        XCTAssertEqual(said(read, answered: ["joined:n1"]), "Nothing is waiting on you. There’s plenty for when you like.")
+        XCTAssertEqual(WaitingWords.firstOpen(read), "joined:n1")
+
+        let both = WaitingList(count: 1, items: [item("b", .stopped)] + read.items)
+        XCTAssertNil(WaitingWords.firstOpen(both), "something has stopped: that is his to open first")
+        XCTAssertEqual(said(both), "One thing has stopped until you look. One thing worth seeing together.")
+    }
+
+    /// Always there, whatever is on the page.
+    func testHomesWayIn() {
+        let joined = [WaitingItem(id: "joined:a", kind: .joined, part: .later, title: "Passport and Lisbon")]
+        let held = WaitingList(count: 1, items: [item("b", .stopped)])
+        XCTAssertEqual(WaitingWords.door(held, joined: joined).detail, "Passport and Lisbon")
+        XCTAssertEqual(WaitingWords.door(held, joined: joined).figure, "2")
+        XCTAssertEqual(WaitingWords.door(held, joined: joined, answered: ["joined:a"]).detail, "b")
+        XCTAssertEqual(WaitingWords.door(nil, joined: []).detail, "Everything for you to decide, in one list")
+        XCTAssertNil(WaitingWords.door(nil, joined: []).figure)
+    }
+
     func testHomeHearsOnlyAboutWhatIsHeldUp() {
         XCTAssertNil(WaitingWords.summary(nil))
         XCTAssertNil(WaitingWords.summary(.init(count: 0, items: [item("c", .later)])))

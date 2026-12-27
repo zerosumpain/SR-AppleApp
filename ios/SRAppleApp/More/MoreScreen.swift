@@ -376,8 +376,8 @@ struct MoreScreen: View {
     private func entry(_ item: Item) -> HubEntry {
         switch item {
         case .waiting:
-            return HubEntry(id: item.id, icon: "hand.raised.fill", title: "Waiting", status: jkai.summary.map { "\($0.count) to answer" },
-                            hint: "Everything jkai needs from you, answered here") { router.pushFromHub(WaitingRef()) }
+            return HubEntry(id: item.id, icon: "hand.raised.fill", title: WaitingWords.page, status: jkai.summary.map { "\($0.count) to answer" },
+                            hint: "Everything for you to decide, in one list") { router.pushFromHub(WaitingRef()) }
         case .trips:
             let next = trips.upcoming()
             let questions = HomeTripWords.openQuestions(next.flatMap { trips.bundles[$0.id] })

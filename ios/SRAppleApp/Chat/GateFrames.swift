@@ -2,7 +2,7 @@ import Foundation
 
 // What a stopped turn sends when it wants a plan approved or a question
 // answered. (`ApprovalGate`, for a yes to something it is about to do, is in
-// `Approval.swift`.) The thread and Waiting on you read the same ones.
+// `Approval.swift`.) The thread and Actions read the same ones.
 //
 // Foundation only: the Linux harness compiles and tests them.
 
