@@ -32,6 +32,7 @@ struct HomeLinePage: View {
     let openUrgent: (SiteAlert) -> Void
     let dismissUrgent: (SiteAlert) -> Void
     let openFamily: () -> Void
+    let openPerson: (String) -> Void
     let open: (HomeStop) -> Void
     /// What the site and this phone know about your body, for the line's tail.
     let tail: HomeBody.Facts
@@ -76,6 +77,14 @@ struct HomeLinePage: View {
                 if hasFamily {
                     HomeOpenOrbit(store: family, now: now, live: live, open: openFamily)
                         .padding(.horizontal, HomeOpenOrbit.margin)
+                    // Who is where, since when, and who is on the way: the
+                    // rings say how far, this says what is happening.
+                    if let view, !view.people.isEmpty {
+                        SRLineRow(mark: nil, alignment: .top) {
+                            HomeFamilyBoard(view: view, forecast: forecast.forecast, openPerson: openPerson)
+                        }
+                        .padding(.top, 10)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
