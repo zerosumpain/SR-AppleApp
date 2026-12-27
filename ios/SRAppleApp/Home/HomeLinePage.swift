@@ -72,6 +72,10 @@ struct HomeLinePage: View {
         let drawn = settled || !stops.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
+                SRSearchButton()
+                    .padding(.horizontal, 24)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
                 HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
                     .padding(.horizontal, 24)
                 if hasFamily {
@@ -89,7 +93,7 @@ struct HomeLinePage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .srPoster(0, foot: hasFamily ? 12 : 0)
-            HomeStopList(stops: stops, settled: settled, faces: FamilyFaces(view: view), open: open)
+            HomeStopList(stops: stops, door: waiting.door, settled: settled, faces: FamilyFaces(view: view), open: open)
                 .padding(.top, hasFamily ? 0 : 20)
                 .srPoster(1, room: drawn ? 8 : 0, foot: drawn ? 8 : 0)
             if !body.isEmpty {
@@ -404,6 +408,8 @@ private struct HomeOrbitRings: View, Equatable {
 
 private struct HomeStopList: View {
     let stops: [HomeStop]
+    /// The way to Actions, under whatever the day has. Only the owner has one.
+    let door: HomeStop?
     let settled: Bool
     let faces: FamilyFaces
     let open: (HomeStop) -> Void
@@ -418,6 +424,9 @@ private struct HomeStopList: View {
             if stops.isEmpty && settled {
                 HomeStopRow(stop: .init(id: "calm", source: .calm, title: "Nothing needs you", detail: "It will be here when something does",
                                         when: .now, tone: .good), faces: faces, action: nil)
+            }
+            if let door, settled || !stops.isEmpty {
+                HomeStopRow(stop: door, faces: faces) { open(door) }
             }
         }
         .accessibilityElement(children: .contain)

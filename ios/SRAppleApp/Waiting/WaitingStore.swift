@@ -19,6 +19,8 @@ final class WaitingStore: ObservableObject {
     @Published private(set) var held: WaitingList?
     /// All of it, once the page has been opened.
     @Published private(set) var list: WaitingList?
+    /// What goes together, by whichever look was last: Home's row says so.
+    @Published private(set) var joined: [WaitingItem] = []
     /// What became of each one answered here. It keeps its place, saying so,
     /// until the page is left or pulled: a row that vanished under the thumb
     /// would take what happened with it.
@@ -55,6 +57,14 @@ final class WaitingStore: ObservableObject {
         AccessStore.ownerSite ? WaitingWords.summary(held, answered: answered) : nil
     }
 
+    /// Home's row for the page, whatever is or is not on it. Nil for anybody
+    /// but the owner.
+    var door: HomeStop? {
+        guard AccessStore.ownerSite else { return nil }
+        let says = WaitingWords.door(held, joined: joined, answered: answered)
+        return HomeStop(id: "actions", source: .waiting, title: WaitingWords.page, detail: says.detail, trailing: says.figure, when: .now)
+    }
+
     var answered: Set<String> { Set(said.keys) }
 
     /// Whether something is still waiting, as far as anybody knows. Nil when the
@@ -84,9 +94,11 @@ final class WaitingStore: ObservableObject {
                 }
                 list = fresh.keeping(answered, from: list)
                 held = fresh.heldUp
+                joined = fresh.joined
             } else {
                 let fresh: WaitingList = try await client.send("api/native/waiting?held=1")
-                held = fresh
+                held = fresh.heldUp
+                joined = fresh.joined
             }
             message = nil
         } catch is CancellationError {
@@ -150,6 +162,7 @@ final class WaitingStore: ObservableObject {
         let gone = answered
         list = list.map { $0.without(gone) }
         held = held.map { $0.without(gone) }
+        joined.removeAll { gone.contains($0.id) }
         said = [:]
         asides = [:]
     }
@@ -158,6 +171,7 @@ final class WaitingStore: ObservableObject {
     func clear() {
         held = nil
         list = nil
+        joined = []
         said = [:]
         asides = [:]
         message = nil
