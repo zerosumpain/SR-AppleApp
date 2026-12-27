@@ -60,6 +60,11 @@ enum WhatsNew {
             WhatsNewItem(icon: "figure.walk.motion", title: "Your walking",
                          detail: "From your own page on Family: your usual walking pace and whether it's getting quicker, the journeys you make most with how long each takes and how fast you walk it, and how you walk from Apple Health."),
         ]),
+        WhatsNewRelease(id: "2026-12-26-drive-connections", when: "December 2026", title: "Drive finds everything", items: [
+            WhatsNewItem(icon: "point.3.connected.trianglepath.dotted", title: "Connections",
+                         detail: "Drive opens on one search over your files, photos, email, calendar, trips, chats and the rest, with the graph above it. Press a name and it grows from there.",
+                         ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-25-jkai-gets-on-with-it", when: "December 2026", title: "jkai gets on with it", items: [
             WhatsNewItem(icon: "checklist", title: "It shows you its steps",
                          detail: "Ask for something bigger and jkai says how it'll go about it, then ticks each step off as it goes."),
@@ -72,6 +77,14 @@ enum WhatsNew {
                          ownerOnly: true),
             WhatsNewItem(icon: "text.cursor", title: "The box clears when you send",
                          detail: "The message box has been rebuilt, so what you've just sent doesn't hang around in it."),
+        ]),
+        WhatsNewRelease(id: "2026-12-25-actions", when: "December 2026", title: "Actions", items: [
+            WhatsNewItem(icon: "link", title: "What goes together",
+                         detail: "Once an hour jkai looks across your email, calendar, documents, trips, chats and the rest for things that matter more together. You only see one if there's something in it for you, with why, and buttons to deal with it.",
+                         ownerOnly: true),
+            WhatsNewItem(icon: "tray.full", title: "One page for all of it",
+                         detail: "Waiting on you is now called Actions, and it's always on Home, under your day.",
+                         ownerOnly: true),
         ]),
         WhatsNewRelease(id: "2026-12-23-health-all-the-way-down", when: "December 2026", title: "Health, all the way down", items: [
             WhatsNewItem(icon: "figure.walk", title: "Steps, as the day climbs",

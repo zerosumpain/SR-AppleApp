@@ -303,7 +303,7 @@ struct DaydreamPastDateLine: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("They leave the Inbox. Filing is not a “Not for me” — what jkai learns does not change.")
+                Text("They leave the Inbox. Filing is not a “Not this one” — what jkai learns does not change.")
             }
         }
     }
