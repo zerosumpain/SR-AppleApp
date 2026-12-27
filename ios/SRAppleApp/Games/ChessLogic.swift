@@ -485,6 +485,8 @@ enum ChessRules {
         let seconds = max(0, ms) / 1000
         if seconds < 10 { return String(format: "0:%04.1f", (seconds * 10).rounded(.down) / 10) }
         let whole = Int(seconds.rounded(.down))
+        // A game over days: hours and minutes until the last hour.
+        if whole >= 3600 { return String(format: "%d h %02d m", whole / 3600, (whole % 3600) / 60) }
         return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 

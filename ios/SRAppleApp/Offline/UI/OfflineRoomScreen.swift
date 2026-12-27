@@ -984,6 +984,8 @@ struct OfflineFinishedView: View {
         OfflineShell.outcome(standings, me: session.playerId, isSolo: session.isSolo)
     }
 
+    private var isTeam: Bool { session.chosen.map { OfflineShell.teamGames.contains($0.id) } ?? false }
+
     private var myScore: Int? { standings.first { $0.playerId == session.playerId }?.score }
 
     private var best: Int? {
@@ -1007,13 +1009,15 @@ struct OfflineFinishedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: SR.sectionGap) {
                 OfflineResultHero(kicker: "\(session.chosen?.info.title ?? "Game") · final",
-                                  headline: OfflineShell.headline(standings, me: session.playerId, isSolo: session.isSolo),
-                                  strap: OfflineShell.strap(outcome, best: best, score: myScore),
+                                  headline: isTeam ? OfflineShell.teamWords(standings).headline
+                                      : OfflineShell.headline(standings, me: session.playerId, isSolo: session.isSolo),
+                                  strap: isTeam ? OfflineShell.teamWords(standings).strap
+                                      : OfflineShell.strap(outcome, best: best, score: myScore),
                                   outcome: outcome)
-                if standings.count >= 2 {
+                if standings.count >= 2 && !isTeam {
                     OfflinePodiumView(standings: standings, me: session.playerId, players: lobby.roster)
                 }
-                if !standings.isEmpty {
+                if !standings.isEmpty && !isTeam {
                     OfflineStandingsCard(standings: standings, me: session.playerId)
                         .accessibilityIdentifier("offline-standings")
                 }

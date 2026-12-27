@@ -35,6 +35,8 @@ enum GamesTileMotif: String, CaseIterable {
     case blocks
     /// A snake's body and its apple.
     case snake
+    /// Platforms floating up the tile, and a hop between them.
+    case steps
     /// Hills and a flag.
     case hills
     /// Contour lines and a pin.
@@ -101,6 +103,7 @@ enum GamesTileMotif: String, CaseIterable {
         "merge-2048": .blocks,
         "minesweeper": .checker,
         "snake": .snake,
+        "sky-hop": .steps,
     ]
 }
 
@@ -128,12 +131,13 @@ enum GamesPagePlan {
     static let phoneFilter = "phone"
     static let familyFilter = "family"
 
-    /// The games added to the phone in the autumn 2026 overhaul, and Azul
-    /// and Codenames after it. Each says NEW on its tile until it is first
+    /// The games added to the phone in the autumn 2026 overhaul, and Azul,
+    /// Codenames and Sky Hop after it. Each says NEW on its tile until it is first
     /// played, or until February.
     static let newGames: Set<String> = [
         "car-racer-plus", "mini-golf", "pinball", "tilt-maze", "orbit",
         "solitaire", "merge-2048", "minesweeper", "snake", "azul", "codenames",
+        "sky-hop",
     ]
 
     /// 2027-02-01 00:00 UTC: a NEW badge older than this is no longer news.

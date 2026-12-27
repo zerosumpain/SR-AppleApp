@@ -34,6 +34,20 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-27-family-games", when: "December 2026", title: "Games you can share", items: [
+            WhatsNewItem(icon: "calendar", title: "Today's game",
+                         detail: "One word and one question about the family, the same for everyone. Play whenever you have two minutes, then see how the others did. It's at the top of Games."),
+            WhatsNewItem(icon: "person.2.fill", title: "Stick Together",
+                         detail: "Two to five phones in the same room, no signal needed. Stand on each other's heads, hold doors open and get everyone home. It's under Play nearby."),
+            WhatsNewItem(icon: "arrow.up.circle", title: "Sky Hop",
+                         detail: "Tilt to steer and hop as high as you can. Today's climb is the same sky for everyone."),
+            WhatsNewItem(icon: "crown", title: "Beat the family",
+                         detail: "Your best at Sky Hop, Snake, 2048, Pinball and Lander now shows next to everyone else's."),
+            WhatsNewItem(icon: "clock", title: "Chess over days",
+                         detail: "Start a game, choose Over days and move when you can. Your phone tells you when it's your turn."),
+            WhatsNewItem(icon: "hand.tap", title: "Quicker to start",
+                         detail: "The people you played with last time are already ticked, invites wait 15 minutes, and Play again no longer waits for someone who has gone."),
+        ]),
         WhatsNewRelease(id: "2026-12-27-family-live", when: "December 2026", title: "Family, live", items: [
             WhatsNewItem(icon: "hand.tap", title: "Tap a face",
                          detail: "On Home, tap someone's circle to open their page. A small icon on the circle shows when they're walking, driving or on a train, and under their name is where they've got to."),

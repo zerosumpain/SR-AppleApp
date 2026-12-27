@@ -39,11 +39,18 @@ PURE+=(Health/Reads/RouteLine.swift)
 TESTS+=(RouteLineTests.swift)
 
 # Family tracking: everyone's day, live playback, walking.
+PURE+=(Games/WordleLogic.swift Games/Daily/DailyGameLogic.swift Games/Daily/FamilyBestsLogic.swift)
+TESTS+=(DailyGameTests.swift)
+
 PURE+=(Family/FamilyLiveMotion.swift Family/FamilyDayMath.swift Family/FamilyWalking.swift)
 TESTS+=(FamilyLiveMotionTests.swift FamilyDayMathTests.swift FamilyWalkingTests.swift)
 
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
+
+# Sky Hop: the world, the course, the climb and the records.
+PURE+=(Games/Physics/SkyHop/SkyHopWorld.swift Games/Physics/SkyHop/SkyHopCourse.swift Games/Physics/SkyHop/SkyHopRun.swift Games/Physics/SkyHop/SkyHopPilot.swift Games/Physics/SkyHop/SkyHopRecords.swift)
+TESTS+=(SkyHopTests.swift)
 
 # The looks: what each colour is drawn as, and the sun Daylight follows.
 PURE=("${PURE[@]}" Design/SRColourMath.swift Design/SRPalette.swift Design/SRScene.swift Design/SRLooks.swift Design/SRDaylight.swift)

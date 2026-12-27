@@ -368,7 +368,7 @@ enum FireworksRules {
     static let maxPlayers = 5
     static let sheetTrailing = "2 to 5"
     static let sheetNobody = "Nobody else in the family can play yet, and Fireworks needs two to five. The lobby can wait for somebody to pair a phone."
-    static let sheetPick = "Fireworks needs two to five: ask at least one person. Nothing starts yet: the lobby waits for people to join. Invites reach phones with the app open."
+    static let sheetPick = "Fireworks needs two to five: ask at least one person. Nothing starts yet: the lobby waits for people to join. Everyone you invite gets a notification."
 
     /// Leaving mid-show, for the confirm: what happens to the team, given how
     /// many others are still at the table (the server ends a table of one).

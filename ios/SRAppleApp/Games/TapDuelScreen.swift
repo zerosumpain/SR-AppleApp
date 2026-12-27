@@ -43,7 +43,8 @@ struct TapDuelScreen: View {
 
     private var immersive: Bool {
         guard !store.ended, let phase = store.room?.phase else { return false }
-        return phase == .countdown || phase == .armed
+        // Somebody watching keeps the bar, and the way back on it.
+        return phase == .countdown || (phase == .armed && store.room?.me?.joined == true)
     }
 
     @ViewBuilder
@@ -59,6 +60,22 @@ struct TapDuelScreen: View {
                 GameCountdownView(room: room, store: store,
                                   note: "Wait for green. Tap early and the round is gone.",
                                   id: "tapduel-countdown")
+            case .armed where room.me?.joined != true:
+                // Asked too late, or left: a target whose taps count for
+                // nothing looked like a game that had broken.
+                VStack(spacing: 16) {
+                    WordRoomWaitCard(icon: "eye", title: "You’re watching",
+                                     line: "This duel started without you. If they play again, you’ll be asked.", tone: SR.accentInk)
+                    Button { dismiss() } label: {
+                        SRButtonLabel(title: "Done", fill: true).frame(minHeight: 44)
+                    }
+                    .srButton(.regular)
+                    .controlSize(.large)
+                }
+                .padding(.horizontal, SR.gutter)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .srGround(.warm)
+                .accessibilityIdentifier("tapduel-watching")
             case .armed:
                 TapDuelArmed(room: room, store: store)
             case .result:
@@ -858,7 +875,10 @@ struct TapDuelFinished: View {
                 .disabled(store.busy)
                 .accessibilityIdentifier("tapduel-again")
             }
-            Button { done() } label: {
+            Button {
+                GameRoomLink.saidDone(room)
+                done()
+            } label: {
                 SRButtonLabel(title: "Done", fill: true)
                     .frame(minHeight: 56)
             }

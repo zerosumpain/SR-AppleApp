@@ -61,6 +61,15 @@ struct GamePaceSettings: Equatable {
         return out
     }
 
+    /// One line under the picker, for a game.
+    func line(for game: String) -> String {
+        guard game == "chess" else { return line }
+        switch pace {
+        case .live: return "Both of you now, a clock each."
+        case .async: return "A move whenever you can, up to \(deadlineHours) hours each. Run out and you lose on time."
+        }
+    }
+
     /// One line under the picker.
     var line: String {
         switch pace {

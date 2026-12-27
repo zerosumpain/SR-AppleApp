@@ -74,6 +74,7 @@ extension SRDemoFixtures {
         let rest = Array(parts.dropFirst(3))
         // The family's game ideas, before `/games/<id>` takes "suggestions" for a room.
         if rest.first == "suggestions" { return gameSuggestions(method: method, body: body, clock: clock) }
+        if rest.first == "daily" { return dailyGame(method: method, body: body, clock: clock) }
         switch (method, rest.count) {
         case ("GET", 0):
             return gamesLobby(clock)
@@ -1290,6 +1291,20 @@ extension SRDemoFixtures {
             ]}
             """)
         }
+        // The games each phone plays alone: "Beat the family" on Games.
+        games.append("""
+        {"game": "offline:snake", "title": "Snake", "scored": true, "rows": [
+          {"rank": 1, "playerId": "p_sam", "name": "Sam", "best": 240, "bestLabel": "Classic", "wins": 0, "played": 6},
+          {"rank": 2, "playerId": "p_alex", "name": "Alex", "best": 180, "bestLabel": "Classic", "wins": 0, "played": 4}
+        ]},
+        {"game": "offline:merge-2048", "title": "2048", "scored": true, "rows": [
+          {"rank": 1, "playerId": "p_alex", "name": "Alex", "best": 12480, "bestLabel": "4×4", "wins": 0, "played": 3},
+          {"rank": 2, "playerId": "p_robin", "name": "Robin", "best": 9316, "bestLabel": "4×4", "wins": 0, "played": 2}
+        ]},
+        {"game": "offline:pinball", "title": "Pinball", "scored": true, "rows": [
+          {"rank": 1, "playerId": "p_robin", "name": "Robin", "best": 48250, "bestLabel": null, "wins": 0, "played": 2}
+        ]}
+        """)
         return """
         {"me": {"id": "p_alex"}, "window": \(s(window)), "from": null,
          "overall": [

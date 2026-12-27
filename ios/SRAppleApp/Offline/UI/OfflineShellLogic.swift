@@ -11,6 +11,14 @@ import Foundation
 enum OfflineShell {
     // MARK: - Results
 
+    /// Games everybody wins or loses as one team: no podium, and nobody ties.
+    static let teamGames: Set<String> = ["stick-together"]
+
+    /// A team game's headline and the line under it.
+    static func teamWords(_ standings: [OfflineStanding]) -> (headline: String, strap: String) {
+        ("You did it together", (standings.first?.detail).map { "\($0)." } ?? "Everybody made it.")
+    }
+
     /// How a finished match went for this phone, for the results card's tone,
     /// its haptic and whether the confetti falls.
     enum Outcome: Equatable {

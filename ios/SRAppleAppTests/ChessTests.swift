@@ -146,6 +146,8 @@ final class ChessTests: XCTestCase {
 
     func testTheClockReads() {
         XCTAssertEqual(ChessRules.clockText(600_000), "10:00")
+        // Over days: hours and minutes until the last hour.
+        XCTAssertEqual(ChessRules.clockText(23 * 3_600_000 + 5 * 60_000), "23 h 05 m")
         XCTAssertEqual(ChessRules.clockText(581_400), "9:41")
         XCTAssertEqual(ChessRules.clockText(59_999), "0:59")
         XCTAssertEqual(ChessRules.clockText(9_460), "0:09.4")
