@@ -193,12 +193,18 @@ private struct HomeOpenOrbit: View {
                 .padding(.leading, 90)
                 .padding(.trailing, 24 - Self.margin)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .allowsHitTesting(false)
                 .accessibilityHidden(aside(model) == nil)
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            SRHaptic.tap()
-            open()
+        // Behind the faces, not round them, so a tap is a face's or this and
+        // never argued over.
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    SRHaptic.tap()
+                    open()
+                }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
@@ -274,6 +280,7 @@ private struct HomeOpenOrbit: View {
             // The line starts here, and the page's light is behind it.
             .srLineStart()
             .srLampHere()
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
@@ -287,6 +294,7 @@ private struct HomeOpenOrbit: View {
             .lineLimit(1)
             .fixedSize()
             .position(x: rect.midX, y: rect.midY)
+            .allowsHitTesting(false)
             .accessibilityLabel("The outer ring is \(far) away")
             .accessibilityIdentifier("orbit-scale")
     }

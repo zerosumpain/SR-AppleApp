@@ -29,12 +29,21 @@ struct FamilyDayModel: Equatable {
     var span: Double { end - start }
 
     static func make(view: HouseholdView, watch: [WatchedPlace]?, now: Date = Date()) -> FamilyDayModel? {
-        let withDays = view.people.filter { ($0.today?.trail.count ?? 0) > 1 }
+        // Somebody in all day has no trail, and is still somebody's answer.
+        let withDays = view.people.filter { person in
+            guard let today = person.today else { return false }
+            return today.trail.count > 1 || (person.status == "home" && today.minutesOut == 0)
+        }
         guard !withDays.isEmpty else { return nil }
         let homeFix = FamilyOrbitMath.home(people: view.people, watch: watch)
         let window = FamilyDayMath.window(now: now, trails: withDays.compactMap { $0.today?.trail })
         let rows = withDays.compactMap { person -> Row? in
-            let trail = (person.today?.trail ?? []).filter { $0.count >= 3 }
+            var trail = (person.today?.trail ?? []).filter { $0.count >= 3 }
+            // Where they are now is newer than the trail, which goes quiet
+            // while a phone sits still: a day at school is not over at nine.
+            if let pin = person.position, let at = FamilyPerson.isoDate(pin.at)?.timeIntervalSince1970, at > trail.last?[2] ?? 0 {
+                trail.append([pin.lat, pin.lon, at])
+            }
             guard let home = homeFix ?? trail.first.map({ GeoPoint(lat: $0[0], lon: $0[1]) }) else { return nil }
             let samples = trail.map { fix in
                 FamilyDayMath.Sample(t: fix[2] - window.start,
@@ -67,12 +76,14 @@ struct FamilyDayLanes: View {
     @ScaledMetric(relativeTo: .caption) private var axisHeight: CGFloat = 18
     @Environment(\.srPoster) private var poster
 
-    private static let lane: CGFloat = 46
-    private static let gap: CGFloat = 12
+    private static let lane: CGFloat = 56
     /// Room at the right for the dot that is now.
     private static let end: CGFloat = 7
     private var face: CGFloat { min(scaledFace, 48) }
-    private var lead: CGFloat { face + Self.gap }
+    private var gap: CGFloat { max(8, SRLine.words - SRLine.rail - face / 2) }
+    private var lead: CGFloat { face + gap }
+    /// What puts the faces on the page's own rail, and the lines under its words.
+    static func inset(face: CGFloat) -> CGFloat { max(4, SRLine.rail - face / 2) }
 
     var body: some View {
         GeometryReader { geo in
@@ -86,6 +97,14 @@ struct FamilyDayLanes: View {
                 hours(width: width, touched: touched)
             }
             .background(alignment: .topLeading) { grid(width: width) }
+            // Anywhere right of the faces, words and all: a line is a thin
+            // thing to have to hit.
+            .overlay(alignment: .topLeading) {
+                Color.clear
+                    .frame(width: width + Self.end, height: lanesHeight)
+                    .srFinger { point in finger = point.map { $0.x + lead } }
+                    .offset(x: lead)
+            }
             .overlay(alignment: .topLeading) {
                 if let across {
                     Rectangle().fill(SR.inkSecondary)
@@ -96,6 +115,8 @@ struct FamilyDayLanes: View {
             }
         }
         .frame(height: lanesHeight + axisHeight)
+        .padding(.leading, Self.inset(face: face))
+        .padding(.trailing, SRLine.trailing - Self.end)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("family-day")
     }
@@ -107,7 +128,7 @@ struct FamilyDayLanes: View {
     // MARK: A lane
 
     private func lane(_ row: FamilyDayModel.Row, width: CGFloat, touched: Double?) -> some View {
-        HStack(alignment: .bottom, spacing: Self.gap) {
+        HStack(alignment: .bottom, spacing: gap) {
             Button {
                 SRHaptic.tap()
                 openPerson(row.subject)
@@ -138,7 +159,6 @@ struct FamilyDayLanes: View {
                               behind: poster?.ground ?? SR.paper, end: Self.end)
                     .equatable()
                     .frame(width: width + Self.end, height: Self.lane)
-                    .srFinger { point in finger = point.map { $0.x + lead } }
             }
             .accessibilityHidden(true)
         }

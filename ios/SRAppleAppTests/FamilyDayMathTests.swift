@@ -32,6 +32,12 @@ final class FamilyDayMathTests: XCTestCase {
         XCTAssertNil(FamilyDayMath.km(day, at: 120 * 60))
     }
 
+    func testFirstHeardFromAtHomeMeansHomeSinceTheMorning() {
+        let day = FamilyDayMath.day([sample(120, km: 0), sample(125, km: 1, lat: 54.509)], end: 130 * 60)
+        XCTAssertEqual(FamilyDayMath.km(day, at: 0) ?? 9, 0, accuracy: 0.01)
+        XCTAssertNil(FamilyDayMath.km(FamilyDayMath.day([sample(120, km: 5)], end: 130 * 60), at: 60 * 60))
+    }
+
     func testHeightIsSharedCappedAndFlatAtHome() {
         XCTAssertEqual(FamilyDayMath.height(km: 0.1, maxKm: 10), 0)
         XCTAssertEqual(FamilyDayMath.height(km: 10, maxKm: 10), 1, accuracy: 0.0001)

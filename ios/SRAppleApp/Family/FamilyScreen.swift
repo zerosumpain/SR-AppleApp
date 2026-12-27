@@ -218,11 +218,10 @@ struct FamilyScreen: View {
     private func dayAndNote(_ view: HouseholdView, colours: [String: Color]) -> some View {
         if let day = FamilyDayModel.make(view: view, watch: view.watch) {
             SRLineHeading(text: "Everyone’s day, by how far from home")
-            SRLineRow(mark: nil) {
-                FamilyDayLanes(model: day, colours: colours, faces: FamilyFaces(view: view)) { subject in
-                    router.push(FamilyPersonRoute(subject: subject), on: .family)
-                }
+            FamilyDayLanes(model: day, colours: colours, faces: FamilyFaces(view: view)) { subject in
+                router.push(FamilyPersonRoute(subject: subject), on: .family)
             }
+            .padding(.top, 8)
         }
         footer(view)
     }

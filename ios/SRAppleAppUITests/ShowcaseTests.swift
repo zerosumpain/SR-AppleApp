@@ -676,7 +676,7 @@ final class ShowcaseTests: XCTestCase {
             app.swipeUp()
             settle(app)
             attach(app, "Showcase — Family, everyone's day")
-            day.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45)).tap()
+            day.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3)).tap()
             attach(app, "Showcase — Family, everyone's day under a finger")
             app.swipeDown(); app.swipeDown()
         } else {

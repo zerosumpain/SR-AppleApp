@@ -55,6 +55,12 @@ enum FamilyDayMath {
             current.append(sample)
         }
         guard let last = current.last else { return out }
+        // Back to the morning: whoever is first heard from at home woke there.
+        if out.stretches.isEmpty, let first = current.first, first.km < homeKm, first.t > 0 {
+            current.insert(.init(t: 0, km: first.km, lat: first.lat, lon: first.lon), at: 0)
+        } else if let first = out.stretches.first?.first, first.km < homeKm, first.t > 0 {
+            out.stretches[0].insert(.init(t: 0, km: first.km, lat: first.lat, lon: first.lon), at: 0)
+        }
         // On to now: at home until heard otherwise, elsewhere for an hour.
         let until = last.km < homeKm ? end : min(end, last.t + holdSeconds)
         if until > last.t { current.append(.init(t: until, km: last.km, lat: last.lat, lon: last.lon)) }
