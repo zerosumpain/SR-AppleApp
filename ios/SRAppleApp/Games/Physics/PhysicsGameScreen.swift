@@ -2,7 +2,7 @@ import SwiftUI
 
 // The games played on this phone — the physics games (Lander, Car Race, Car
 // Racer+, Mini Golf, Pinball, Tilt Maze, Orbit) and the puzzles (Solitaire,
-// 2048, Minesweeper, Snake) — with no room on the site: they work with no
+// 2048, Minesweeper, Snake, Sky Hop) — with no room on the site: they work with no
 // signal at all, and keep their bests here (`PhysicsScores.swift` and each
 // game's own store). They sit on the Games shelf beside the room games as
 // `GameKind` cases, but a card opens the game itself rather than the new-game
@@ -17,7 +17,7 @@ extension GameKind {
     /// The games played on this phone, offline, rather than in a room on the site.
     static let onPhone: Set<GameKind> = [
         .lander, .carRace, .carRacerPlus, .miniGolf, .pinball, .tiltMaze, .orbit,
-        .solitaire, .merge2048, .minesweeper, .snake,
+        .solitaire, .merge2048, .minesweeper, .snake, .skyHop,
     ]
 
     /// Played on this phone, offline, rather than in a room on the site.
@@ -54,6 +54,8 @@ struct PhysicsGameScreen: View {
             MinesweeperScreen()
         case .snake:
             SnakeScreen()
+        case .skyHop:
+            SkyHopScreen()
         default:
             LanderScreen()
         }
