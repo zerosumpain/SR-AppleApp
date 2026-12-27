@@ -80,7 +80,7 @@ final class DailyDemo: @unchecked Sendable {
          "yesterday": {"word": "bread", "question": "Who takes the longest to get ready?",
            "tally": [{"id": "p_robin", "name": "Robin", "votes": 2}, {"id": "p_alex", "name": "Alex", "votes": 1}]},
          "streak": \(done ? 4 : 3),
-         "week": [{"id": "p_sam", "name": "Sam", "points": 9, "played": 3}, {"id": "p_alex", "name": "Alex", "points": \(solved ? 12 : 8), "played": \(done ? 3 : 2)},
+         "week": [{"id": "p_sam", "name": "Sam", "points": 13, "played": 3}, {"id": "p_alex", "name": "Alex", "points": \(solved ? 12 : 8), "played": \(done ? 3 : 2)},
                   {"id": "p_robin", "name": "Robin", "points": 5, "played": 2}],
          "serverNow": \(Int64(date.timeIntervalSince1970 * 1000))}
         """

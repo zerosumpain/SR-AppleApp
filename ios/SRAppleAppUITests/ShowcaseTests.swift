@@ -1927,7 +1927,7 @@ final class ShowcaseTests: XCTestCase {
         tile.tap()
         settle(app, on: byId(app, "sky-hop-intro"))
         attach(app, "Showcase — Sky Hop")
-        app.buttons["Play"].firstMatch.tap()
+        byId(app, "sky-hop-start").tap()
         settle(app, seconds: 6)
         attach(app, "Showcase — Sky Hop, climbing")
         let pause = byId(app, "sky-hop-pause")
