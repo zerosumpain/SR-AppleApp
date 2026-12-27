@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import os
+import plistlib
 import sys
 from pathlib import Path
 
@@ -43,6 +44,7 @@ _spec.loader.exec_module(asc)  # type: ignore[union-attr]
 PROFILE_NAME = "SR CI app"
 DOMAINS_KEY = "com.apple.developer.associated-domains"
 ENTITLEMENTS_FILE = "SRAppleApp/SRAppleApp+Links.entitlements"
+CRITICAL_KEY = "com.apple.developer.usernotifications.critical-alerts"
 
 
 def ensure_associated_domains(client, bundle_ref: str) -> None:
@@ -73,6 +75,24 @@ def check(new: dict, old: dict, team: str, bundle: str) -> None:
         raise asc.Refused(f"The new profile lacks what the current one has: {', '.join(missing)}.")
 
 
+def critical_alerts(profile: dict, entitlements: Path) -> bool:
+    """The family alarm through the silent switch (`Family/FamilyAlarm.swift`).
+
+    Apple grants this one by request, and the account holder then ticks it on
+    the App ID. Nothing here can turn it on; from the first build after that,
+    the profile carries it and the app is signed with it. An entitlement the
+    profile lacks fails the archive, so it is written only when it is there.
+    """
+    if not profile.get("Entitlements", {}).get(CRITICAL_KEY):
+        print("Critical Alerts: not granted to this App ID, so the family alarm cannot beat the silent switch.")
+        return False
+    rights = plistlib.loads(entitlements.read_bytes())
+    rights[CRITICAL_KEY] = True
+    entitlements.write_bytes(plistlib.dumps(rights))
+    print("Critical Alerts: granted, and on in this build.")
+    return True
+
+
 def main() -> int:
     env = os.environ
     team, bundle = env["APPLE_TEAM_ID"], env["BUNDLE_ID"]
@@ -84,7 +104,9 @@ def main() -> int:
         ensure_associated_domains(client, bundle_ref)
         certificate = asc.find_certificate(client, old)
         data = asc.fresh_profile(client, bundle_ref, certificate, PROFILE_NAME)
-        check(asc.decode_profile(data), old, team, bundle)
+        new = asc.decode_profile(data)
+        check(new, old, team, bundle)
+        critical = critical_alerts(new, Path("ios") / ENTITLEMENTS_FILE)
     except asc.Refused as reason:
         print(f"::warning::No universal links in this build: {reason}")
         return 0
@@ -96,6 +118,8 @@ def main() -> int:
     with open(env["GITHUB_ENV"], "a", encoding="utf-8") as out:
         out.write(f"PROVISION_PROFILE_PATH={path}\n")
         out.write(f"SR_APP_ENTITLEMENTS={ENTITLEMENTS_FILE}\n")
+        if critical:
+            out.write("SR_CRITICAL_ALERTS=YES\n")
     print("The app's profile carries Associated Domains: universal links are on in this build.")
     return 0
 

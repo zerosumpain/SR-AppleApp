@@ -15,6 +15,9 @@ settings:
     SR_BUNDLE_ID: com.strangeramblings.com.appleapp
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1'
+    # YES only in a build Apple's profile lets send Critical Alerts: the
+    # TestFlight job sets it (scripts/asc-app-links.py, Family/FamilyAlarm.swift).
+    SR_CRITICAL_ALERTS: 'NO'
     MARKETING_VERSION: '0.1.0'
     CURRENT_PROJECT_VERSION: '1'
     CODE_SIGN_STYLE: Automatic

@@ -674,6 +674,7 @@ import Combine
                                 if companion.paired { Task { await companion.sync(); await companion.continueBackfill() } }
                                 Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync(); await Presence.shared.sync() }
                                 Task { await RecordingQueue.shared.flush() }
+                                Task { await AlarmReach.shared.askOnce() }
                                 Task { await CaptureStore.shared.drain() }
                             }
                             if phase == .background {
