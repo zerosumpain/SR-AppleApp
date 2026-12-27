@@ -27,6 +27,8 @@ final class GameRoomLink {
     private(set) var clock = GameClock()
     private(set) var ended = false
     private var hasRoom = false
+    /// The last thing said was a failure to connect, still on screen.
+    private var troubled = false
     /// The newest durable `version` delivered, so a late action answer cannot
     /// undo a change the stream has already shown.
     private var lastVersion: Int?
@@ -122,6 +124,7 @@ final class GameRoomLink {
             return
         } catch {
             if (error as? URLError)?.code == .cancelled { return }
+            troubled = true
             onNote(hasRoom ? .reconnecting : .error(error.localizedDescription))
         }
     }
@@ -171,6 +174,15 @@ final class GameRoomLink {
         if answer, Self.isStale(answer: room.version, after: lastVersion) { return }
         if let v = room.version { lastVersion = answer ? max(v, lastVersion ?? v) : v }
         hasRoom = true
+        if troubled {
+            // Any room arriving is the connection working again. The stores
+            // clear only their own "Reconnecting…", so a first read that
+            // failed left its error over a game that was running: say the one
+            // they clear, then clear it.
+            troubled = false
+            onNote(.reconnecting)
+            onNote(.reconnected)
+        }
         onRoom(room)
         if room.phase == .closed {
             // A parent closed the lobby: said over every page (the lobby
@@ -223,6 +235,18 @@ extension GameRoomLink {
     /// answers reaches the lobby over its own stream like any other change.
     static func invite(_ playerIds: [String], to roomId: String) async -> GamePostOutcome {
         await GameRoomLink(roomId: roomId).post(GameActionBody(action: "invite", invite: playerIds))
+    }
+}
+
+extension GameRoomLink {
+    /// Done, on the results page: tell the room I have gone. Without it "Play
+    /// again" waited for people who had put the phone down, and when the host
+    /// was the one to leave, nobody left could start another. Whoever left is
+    /// invited afresh if the others do play again.
+    static func saidDone(_ room: GameRoom) {
+        guard room.phase == .finished, room.me?.joined == true else { return }
+        let id = room.id
+        Task { _ = await GameRoomLink(roomId: id).post(GameActionBody(action: "leave")) }
     }
 }
 

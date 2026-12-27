@@ -39,6 +39,9 @@ PURE+=(Health/Reads/RouteLine.swift)
 TESTS+=(RouteLineTests.swift)
 
 # Family tracking: everyone's day, live playback, walking.
+PURE+=(Games/WordleLogic.swift Games/Daily/DailyGameLogic.swift Games/Daily/FamilyBestsLogic.swift)
+TESTS+=(DailyGameTests.swift)
+
 PURE+=(Family/FamilyLiveMotion.swift Family/FamilyDayMath.swift Family/FamilyWalking.swift)
 TESTS+=(FamilyLiveMotionTests.swift FamilyDayMathTests.swift FamilyWalkingTests.swift)
 

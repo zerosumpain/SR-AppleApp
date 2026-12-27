@@ -179,6 +179,7 @@ struct GameFinishedButtons<Store: GameRoomStoring>: View {
             }
             Button {
                 SRHaptic.tap()
+                GameRoomLink.saidDone(room)
                 done()
             } label: {
                 SRButtonLabel(title: "Done", fill: true)
