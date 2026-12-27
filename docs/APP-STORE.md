@@ -174,7 +174,12 @@ for when a test failed and the set is short. Look at every picture before upload
 ## 8. The recording Apple asked for
 
 On a real iPhone on the latest iOS, with the build being submitted. Turn on Do Not Disturb, then start Screen
-Recording from Control Centre. Delete the app and install it again first, so that it starts at the first screen.
+Recording from Control Centre.
+
+First get to the first screen. Deleting the app is not enough: iOS keeps the sign-in. In Settings → Connections, tap
+Sync now and let it finish, then **Disconnect this iPhone**, then **Disconnect from the website**. If the first screen
+doesn't appear, delete the app and install it again. The **DEMO** strip must be at the top from step 2 onwards; without
+it you are in a real account. Afterwards sign in again with Google and turn location sharing back on.
 
 1. Open the app. Tap "I have a pairing code", type the review code, Continue.
 2. Home, then Family: the map, then one person.
