@@ -58,6 +58,7 @@ enum GameKind: String, CaseIterable, Identifiable {
     case merge2048 = "merge-2048"
     case minesweeper
     case snake
+    case skyHop = "sky-hop"
 
     var id: String { rawValue }
 
@@ -98,6 +99,7 @@ enum GameKind: String, CaseIterable, Identifiable {
         case .merge2048: return "2048"
         case .minesweeper: return "Minesweeper"
         case .snake: return "Snake"
+        case .skyHop: return "Sky Hop"
         }
     }
 
@@ -137,6 +139,7 @@ enum GameKind: String, CaseIterable, Identifiable {
         case .merge2048: return "Slide the tiles. Matching numbers merge. Reach 2048."
         case .minesweeper: return "Clear the field. The numbers tell you where the mines are."
         case .snake: return "Eat, grow, and don't bite your own tail."
+        case .skyHop: return "Hop from platform to platform. How high can you get?"
         }
     }
 
@@ -207,6 +210,8 @@ enum GameKind: String, CaseIterable, Identifiable {
             return "A field with mines hidden in it. Tap a square to clear it; the number says how many mines touch it. Hold to plant a flag. Clear every safe square to win. Plays offline."
         case .snake:
             return "The old phone classic. Swipe to turn, eat the apples to grow, and don't run into the walls or your own tail. It speeds up as you grow. Plays offline."
+        case .skyHop:
+            return "Your hopper never stops bouncing. Tilt the phone, or press the buttons, to land on the next platform up. Some slide, some crumble and some are springs. Grab boots, balloons and shields, and keep clear of the storm clouds. Everyone gets the same sky each day, or play endless. Plays offline."
         case .carRace:
             return "A top-down race round eight circuits. Tilt to steer, brake into the bends, drift out of them and hold Boost on the straights. Race your own best ghost, pass the phone round for up to four, or race phone to phone nearby. Plays offline."
         }
@@ -247,6 +252,7 @@ enum GameKind: String, CaseIterable, Identifiable {
         case .merge2048: return "square.grid.2x2.fill"
         case .minesweeper: return "flag.fill"
         case .snake: return "arrow.turn.down.right"
+        case .skyHop: return "arrow.up.to.line"
         }
     }
 }
@@ -341,7 +347,7 @@ enum GameDifficulty: String, CaseIterable, Identifiable, Codable {
         case (.carRace, _): return "Pick a track and how many laps."
         // The rest are played on this phone and set their own levels in the game.
         case (.carRacerPlus, _), (.miniGolf, _), (.pinball, _), (.tiltMaze, _), (.orbit, _),
-             (.solitaire, _), (.merge2048, _), (.minesweeper, _), (.snake, _):
+             (.solitaire, _), (.merge2048, _), (.minesweeper, _), (.snake, _), (.skyHop, _):
             return "Played on this phone. Pick a level in the game."
         }
     }
