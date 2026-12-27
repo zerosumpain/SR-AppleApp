@@ -90,9 +90,16 @@ struct FamilyPerson: Codable, Equatable, Identifiable {
         let mode: String
         let speedKmh: Double
         let since: String
+        /// "train" when the site has found their last few minutes lying along
+        /// a railway. Beside `mode`, which stays "vehicle", so an app older
+        /// than it goes on drawing a car.
+        var by: String? = nil
+
+        var onTrain: Bool { by == "train" }
 
         /// "walking", "on the move", "travelling" — said, not asserted.
         var verb: String {
+            if onTrain { return "on the train" }
             switch mode {
             case "walking": return "walking"
             case "vehicle": return "travelling"
@@ -101,6 +108,7 @@ struct FamilyPerson: Codable, Equatable, Identifiable {
         }
 
         var symbol: String {
+            if onTrain { return "tram.fill" }
             switch mode {
             case "walking": return "figure.walk"
             case "vehicle": return "car.fill"

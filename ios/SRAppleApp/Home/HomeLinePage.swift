@@ -79,16 +79,8 @@ struct HomeLinePage: View {
                 HomeLead(sentence: sentence, urgent: urgent, open: openUrgent, dismiss: dismissUrgent)
                     .padding(.horizontal, 24)
                 if hasFamily {
-                    HomeOpenOrbit(store: family, now: now, live: live, open: openFamily)
+                    HomeOpenOrbit(store: family, now: now, live: live, open: openFamily, openPerson: openPerson)
                         .padding(.horizontal, HomeOpenOrbit.margin)
-                    // Who is where, since when, and who is on the way: the
-                    // rings say how far, this says what is happening.
-                    if let view, !view.people.isEmpty {
-                        SRLineRow(mark: nil, alignment: .top) {
-                            HomeFamilyBoard(view: view, forecast: forecast.forecast, openPerson: openPerson)
-                        }
-                        .padding(.top, 10)
-                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -164,12 +156,15 @@ private struct HomeLead: View {
 
 /// The Orbit with no box round it: the house in the middle, everyone else at
 /// their distance and direction (north up, as on the Family tab), each with
-/// their name and where they are beside them. A tap anywhere opens Family.
+/// their name and where they are beside them. A tap on somebody opens their
+/// page (John, 2026-12-27), and a tap anywhere else opens Family.
 private struct HomeOpenOrbit: View {
     @ObservedObject var store: FamilyStore
     let now: Date
     let live: Bool
     let open: () -> Void
+    let openPerson: (String) -> Void
+    @ObservedObject private var places = PlaceNamer.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.srPoster) private var poster
     @ScaledMetric(relativeTo: .body) private var scaledFace: CGFloat = 40
@@ -202,12 +197,18 @@ private struct HomeOpenOrbit: View {
                 .padding(.leading, 90)
                 .padding(.trailing, 24 - Self.margin)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .allowsHitTesting(false)
                 .accessibilityHidden(aside(model) == nil)
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            SRHaptic.tap()
-            open()
+        // Behind the faces, not round them, so a tap is a face's or this and
+        // never argued over.
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    SRHaptic.tap()
+                    open()
+                }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
@@ -249,15 +250,23 @@ private struct HomeOpenOrbit: View {
                     if let label = spot.label {
                         name(person, place: words[person.subject] ?? "", trailing: spot.trailing)
                             .frame(width: label.width, height: label.height, alignment: spot.trailing ? .trailing : .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { show(person) }
                             .position(x: label.midX, y: label.midY)
                     }
                     // The battery only when it is about to matter.
-                    OrbitPlanet(person: person, colour: colours[person.subject] ?? SR.accent, size: spot.size, live: live,
-                                batteryUpTo: 20)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(model?.spoken(person) ?? person.name)
-                        .accessibilityIdentifier("orbit-\(person.subject)")
-                        .position(spot.centre)
+                    Button { show(person) } label: {
+                        OrbitPlanet(person: person, colour: colours[person.subject] ?? SR.accent, size: spot.size, live: live,
+                                    batteryUpTo: 20)
+                            // A finger's worth, however small the face is drawn.
+                            .frame(minWidth: SR.tapTarget, minHeight: SR.tapTarget)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(SRPressStyle())
+                    .accessibilityLabel(model?.spoken(person) ?? person.name)
+                    .accessibilityHint("Opens their page")
+                    .accessibilityIdentifier("orbit-\(person.subject)")
+                    .position(spot.centre)
                 }
             }
         }
@@ -265,11 +274,17 @@ private struct HomeOpenOrbit: View {
         .accessibilityIdentifier("family-orbit")
     }
 
+    private func show(_ person: FamilyOrbitModel.Person) {
+        SRHaptic.tap()
+        openPerson(person.subject)
+    }
+
     private func sun(_ model: FamilyOrbitModel?) -> some View {
         SRHouseMark(symbol: model?.centredOnHome == false ? "location.fill" : "house.fill", size: sunSize)
             // The line starts here, and the page's light is behind it.
             .srLineStart()
             .srLampHere()
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
@@ -283,6 +298,7 @@ private struct HomeOpenOrbit: View {
             .lineLimit(1)
             .fixedSize()
             .position(x: rect.midX, y: rect.midY)
+            .allowsHitTesting(false)
             .accessibilityLabel("The outer ring is \(far) away")
             .accessibilityIdentifier("orbit-scale")
     }
@@ -313,10 +329,18 @@ private struct HomeOpenOrbit: View {
         person.isSelf ? "You" : HomeFacts.first(person.name)
     }
 
-    /// "Out walking", "Home", "2 h ago", "School", "3.4 km".
+    /// "Station Road", "Home", "2 h ago", "School", "3.4 km". The icon on the
+    /// face says how somebody is moving, so the words say where they have got
+    /// to; how, only until the phone has a name for it.
     private func where_(_ person: FamilyOrbitModel.Person) -> String {
         if let moving = person.moving {
-            return moving.mode == "walking" ? "Out walking" : moving.mode == "vehicle" ? "Travelling" : "On the move"
+            if let at = store.view?.people.first(where: { $0.subject == person.subject })?.position,
+               let name = places.name(lat: at.lat, lon: at.lon) {
+                // The street without its town: there is room for one of them.
+                return name.components(separatedBy: ", ").first ?? name
+            }
+            return moving.onTrain ? "On the train" : moving.mode == "walking" ? "Out walking"
+                : moving.mode == "vehicle" ? "Travelling" : "On the move"
         }
         if person.atHome { return "Home" }
         if person.stale, let raw = store.view?.people.first(where: { $0.subject == person.subject })?.lastSeenAt,

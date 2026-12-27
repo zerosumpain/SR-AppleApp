@@ -212,13 +212,16 @@ struct FamilyScreen: View {
         forecast.forecast.map { FamilyNextStops.hasContent($0) } == true || !gifts.gifts.isEmpty
     }
 
-    /// Each person's day as a ridge (how far from home, when), and what this
+    /// Each person's day as a line (how far from home, when), and what this
     /// page may see.
     @ViewBuilder
     private func dayAndNote(_ view: HouseholdView, colours: [String: Color]) -> some View {
-        if let ribbons = FamilyRibbonsModel.make(view: view, watch: view.watch) {
+        if let day = FamilyDayModel.make(view: view, watch: view.watch) {
             SRLineHeading(text: "Everyone’s day, by how far from home")
-            SRLineRow(mark: nil) { FamilyRibbonsView(model: ribbons, colours: colours, ground: SR.paper) }
+            FamilyDayLanes(model: day, colours: colours, faces: FamilyFaces(view: view)) { subject in
+                router.push(FamilyPersonRoute(subject: subject), on: .family)
+            }
+            .padding(.top, 8)
         }
         footer(view)
     }
@@ -229,7 +232,8 @@ struct FamilyScreen: View {
         // out of date in it.
         let from = looking
         return FamilyMapCanvas(people: view.people, interactive: true, showTrails: showTracks, focus: focus,
-                               moved: { looking = $0 }, camera: $camera)
+                               moved: { looking = $0 },
+                               openPerson: { router.push(FamilyPersonRoute(subject: $0), on: .family) }, camera: $camera)
             // Two thirds of what it was: the people and their moves
             // below are the page now, the map is where.
             .frame(height: 260)
@@ -246,7 +250,10 @@ struct FamilyScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("family-map")
             .fullScreenCover(isPresented: $mapExpanded) {
-                FamilyFullMap(people: view.people, focus: focus, from: from, showTracks: $showTracks) {
+                FamilyFullMap(people: view.people, focus: focus, from: from, showTracks: $showTracks, openPerson: { subject in
+                    mapExpanded = false
+                    router.push(FamilyPersonRoute(subject: subject), on: .family)
+                }) {
                     mapExpanded = false
                 }
             }
@@ -352,6 +359,7 @@ struct FamilyFullMap: View {
     /// Where the small map had been moved to by hand, if it had.
     var from: MKCoordinateRegion? = nil
     @Binding var showTracks: Bool
+    let openPerson: (String) -> Void
     let close: () -> Void
     /// Its own: a map cannot follow another's once a finger has moved it.
     @State private var camera: MapCameraPosition = .automatic
@@ -363,7 +371,8 @@ struct FamilyFullMap: View {
 
     var body: some View {
         ZStack {
-            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, opening: from, camera: $camera)
+            FamilyMapCanvas(people: people, interactive: true, showTrails: tracks, focus: focus, opening: from,
+                            openPerson: openPerson, camera: $camera)
                 .ignoresSafeArea()
             // The buttons INSIDE the safe area: laid over a map that ignores
             // it, the top corner sat under the status bar and took no taps.

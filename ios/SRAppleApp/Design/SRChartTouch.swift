@@ -34,6 +34,14 @@ extension View {
     }
 }
 
+extension View {
+    /// The same finger, on something drawn by hand: where it is, and nil once
+    /// it has been gone for a few seconds.
+    func srFinger(_ moved: @escaping (CGPoint?) -> Void) -> some View {
+        overlay { SRFinger(moved: moved) }
+    }
+}
+
 private extension ChartProxy {
     /// What is at `x`. Between two columns there may be nothing: the nearer of
     /// them, then.

@@ -395,29 +395,6 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(model.spoken(sam, heading: 1), model.spoken(sam), "a heading never changes Home's words")
     }
 
-    // MARK: - The Ribbons
-
-    func testRibbonsBreakAtAGapAndKeepTheirDistances() {
-        let home = GeoPoint(lat: 54.776, lon: -1.575)
-        let start = 1_000_000.0
-        let trail: [[Double]] = [
-            [54.776, -1.575, start + 60], [54.786, -1.575, start + 120],
-            // Twenty minutes of nothing: a new segment, never a line across it.
-            [54.796, -1.575, start + 1320], [54.806, -1.575, start + 1380],
-        ]
-        let segments = FamilyRibbonMath.series(trail: trail, home: home, start: start)
-        XCTAssertEqual(segments.count, 2)
-        XCTAssertEqual(segments[0][0].km, 0, accuracy: 0.01)
-        XCTAssertEqual(segments[1][1].km, 3.3, accuracy: 0.1)
-        XCTAssertEqual(segments[1][1].t, 1380)
-    }
-
-    func testRibbonHeightIsSharedAndCapped() {
-        XCTAssertEqual(FamilyRibbonMath.height(km: 0, maxKm: 10), 0)
-        XCTAssertEqual(FamilyRibbonMath.height(km: 10, maxKm: 10), 1, accuracy: 0.0001)
-        XCTAssertEqual(FamilyRibbonMath.height(km: 50, maxKm: 10), 1)
-    }
-
     // MARK: - Colours
 
     func testPeopleKeepTheirColourWhenSomebodyElseLeaves() {
