@@ -535,8 +535,8 @@ enum AzulRules {
     static let minPlayers = 2
     static let maxPlayers = 4
     static let sheetTrailing = "2 to 4"
-    static let sheetNobody = "Nobody else in the family can play yet, and Azul needs two to four. The lobby can wait for somebody to pair a phone."
-    static let sheetPick = "Azul is for two to four: invite at least one. Play in one sitting, or over days a turn at a time. The lobby waits for them to join."
+    static let sheetNobody = "Nobody else in the family can play yet, and Tile Table needs two to four. The lobby can wait for somebody to pair a phone."
+    static let sheetPick = "Tile Table is for two to four: invite at least one. Play in one sitting, or over days a turn at a time. The lobby waits for them to join."
     /// Under the sheet's Table choice.
     static let tableNote = "The TV board is optional: every phone shows the whole table either way. For the TV, open \(GameScreenCode.address("azul")) on it."
 

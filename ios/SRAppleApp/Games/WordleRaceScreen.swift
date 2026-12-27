@@ -24,7 +24,7 @@ struct WordleRaceScreen: View {
 
     var body: some View {
         content
-            .navigationTitle("Wordle Race")
+            .navigationTitle("Word Race")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar(immersive ? .hidden : .visible, for: .navigationBar)
@@ -278,7 +278,7 @@ struct WordlePlaying: View {
 
     private var kicker: String {
         let level = GameDifficulty.label(for: room.difficulty).uppercased()
-        return room.hardMode ? "WORDLE RACE · \(level) · HARD MODE" : "WORDLE RACE · \(level)"
+        return room.hardMode ? "WORD RACE · \(level) · HARD MODE" : "WORD RACE · \(level)"
     }
 
     private var progress: String {
@@ -856,7 +856,7 @@ struct WordleFinished: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SR.sectionGap) {
-                SRPageHeader(kicker: "Wordle Race · final", title: title, strap: strap)
+                SRPageHeader(kicker: "Word Race · final", title: title, strap: strap)
 
                 if let secret = room.secret, !secret.isEmpty {
                     secretCard(secret)

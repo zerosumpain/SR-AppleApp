@@ -453,6 +453,8 @@ final class ChatStore: ObservableObject {
     func send(_ text: String, extra: [ChatAttachment] = [], refs: [TurnRef] = [], pressed: Bool = false) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !sending, !uploading else { return }
+        // Every way in is behind `AIConsentGate`; this is the lock on the door.
+        guard AIConsent.shared.allowed else { message = AIConsent.refusal; return }
         // Only what actually arrived. A failed chip stays behind in the strip
         // with its warning, rather than silently vanishing with the send.
         let attached = pending.compactMap(\.uploaded) + extra

@@ -318,7 +318,7 @@ enum GamesWidgetSamples {
             ],
             serverNow: ms
         )
-        let titles = ["quiz-night": "Quiz Night", "chess": "Chess", "homestead": "Homestead", "wordle-race": "Wordle Race"]
+        let titles = ["quiz-night": "Quiz Night", "chess": "Chess", "homestead": "Homestead", "wordle-race": "Word Race"]
         return GamesWidget.snapshot(feed, titles: titles, now: now)
     }
 }

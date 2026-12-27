@@ -23,7 +23,7 @@ final class AzulRoomTests: XCTestCase {
                      "lines":[[],[],[],[],[]],"wall":[[1,2,3,4,5],[null,null,null,null,null]],"floor":[]}]}
         """#)
         XCTAssertEqual(room.kind, .azul)
-        XCTAssertEqual(room.phase, .unknown, "scoring is Azul's own phase")
+        XCTAssertEqual(room.phase, .unknown, "scoring is Tile Table's own phase")
         XCTAssertEqual(AzulScreenPhase.of(room), .scoring)
         let state = try XCTUnwrap(room.azul)
         XCTAssertEqual(state.table, .tv)
@@ -81,7 +81,7 @@ final class AzulRoomTests: XCTestCase {
 
     func testTheGameIsOnTheShelfUnderTheServersId() {
         XCTAssertEqual(GameKind(rawValue: "azul"), .azul)
-        XCTAssertEqual(GameKind.azul.title, "Azul")
+        XCTAssertEqual(GameKind.azul.title, "Tile Table")
         XCTAssertEqual(GameDifficulty.medium.line(for: .azul), "90 seconds a turn.")
         XCTAssertEqual(GameCategory.of("azul"), .strategy)
         XCTAssertEqual(GamesPagePlan.playersChip("azul", onPhone: false), "2–4")

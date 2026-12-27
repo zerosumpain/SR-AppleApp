@@ -119,7 +119,12 @@ struct FamilyMessagesScreen: View {
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search messages")
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !searching { pinnedBar }
+            if !searching {
+                VStack(spacing: 0) {
+                    FamilyBlockedBar(store: store)
+                    pinnedBar
+                }
+            }
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
@@ -275,7 +280,7 @@ struct FamilyMessagesScreen: View {
                 } label: {
                     Label("Open the thread", systemImage: "bubble.left.and.bubble.right")
                 }
-                FamilyReplyActions(body: line.body, name: line.name, mine: line.mine) {
+                FamilyReplyActions(from: line.from, body: line.body, name: line.name, mine: line.mine, report: { deleting = .report(id: line.id, name: line.name, body: line.body) }) {
                     deleting = FamilyThreadDeleting(id: line.id, title: "Delete your reply?", detail: "“\(line.body)” goes for everyone.")
                 }
             }
@@ -422,7 +427,7 @@ struct FamilyThreadScreen: View {
                 thread(message, faces: faces)
             } else if store.loaded {
                 SREmpty(title: "This thread has gone", icon: "bubble.left.and.exclamationmark.bubble.right",
-                        message: "Its sender deleted it.")
+                        message: "Its sender deleted it, or you reported or blocked them.")
                     .frame(maxHeight: .infinity)
             } else {
                 ProgressView().tint(SR.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -550,7 +555,7 @@ struct FamilyThreadScreen: View {
         FamilyChatBubble(line: line, message: nil, first: first, last: line.endsGroup, faces: faces,
                          names: names, me: me, showQuote: false, selectable: true)
             .contextMenu {
-                FamilyReplyActions(body: line.body, name: line.name, mine: line.mine) {
+                FamilyReplyActions(from: line.from, body: line.body, name: line.name, mine: line.mine, report: { deleting = .report(id: line.id, name: line.name, body: line.body) }) {
                     deleting = FamilyThreadDeleting(id: line.id, title: "Delete your reply?", detail: "“\(line.body)” goes for everyone.")
                 }
             }
@@ -836,16 +841,20 @@ struct FamilyReplyingBar: View {
 
 /// The long press on a reply: Copy, Share, and taking back my own.
 struct FamilyReplyActions: View {
+    let from: String
     let body_: String
     let name: String
     let mine: Bool
     let delete: () -> Void
+    let report: () -> Void
 
-    init(body: String, name: String, mine: Bool, delete: @escaping () -> Void) {
+    init(from: String, body: String, name: String, mine: Bool, report: @escaping () -> Void, delete: @escaping () -> Void) {
+        self.from = from
         body_ = body
         self.name = name
         self.mine = mine
         self.delete = delete
+        self.report = report
     }
 
     var body: some View {
@@ -861,6 +870,9 @@ struct FamilyReplyActions: View {
             Button(role: .destructive, action: delete) {
                 Label("Delete my reply", systemImage: "trash")
             }
+        } else {
+            FamilyBlockMenu(id: from, name: name)
+            FamilyReportButton(action: report)
         }
     }
 }
@@ -963,15 +975,108 @@ struct FamilyMessageAnswers: View {
                 Label("Delete", systemImage: "trash")
             }
             .accessibilityIdentifier("family-message-delete")
+        } else {
+            FamilyBlockMenu(id: message.fromId, name: message.fromName)
+            FamilyReportButton { deleting = .report(id: message.id, name: message.fromName, body: message.body) }
         }
     }
 }
 
-/// A message or reply of mine, waiting on "Delete?".
+/// "Block Sam for…", in the long press on anything Sam wrote.
+struct FamilyBlockMenu: View {
+    let id: String
+    let name: String
+
+    var body: some View {
+        // An older site sends no id, and the site is who does the blocking.
+        if !id.isEmpty, id != name {
+            Menu {
+                ForEach(FamilyMessages.blockLengths, id: \.hours) { length in
+                    Button(length.title) {
+                        Task { await FamilyMessagesStore.shared.block(id, name: name, hours: length.hours) }
+                    }
+                }
+            } label: {
+                Label("Block \(FamilyMessagesStore.first(name)) for…", systemImage: "hand.raised")
+            }
+            .accessibilityIdentifier("family-message-block")
+        }
+    }
+}
+
+/// Who is blocked and until when, over the conversation, with the way to end
+/// it. When the first runs out the list is read again, so what they wrote
+/// meanwhile comes back.
+struct FamilyBlockedBar: View {
+    @ObservedObject var store: FamilyMessagesStore
+
+    var body: some View {
+        let blocked = store.blocked
+        VStack(spacing: 0) {
+            ForEach(blocked) { person in
+                HStack(spacing: 8) {
+                    Image(systemName: "hand.raised.fill").foregroundStyle(SR.inkMuted).accessibilityHidden(true)
+                    Text("\(FamilyMessagesStore.first(person.name)) is blocked until \(Self.when(person.ends))")
+                        .font(SR.Text.secondary())
+                        .foregroundStyle(SR.inkSecondary)
+                    Spacer(minLength: 8)
+                    Button("Unblock") {
+                        Task { await store.block(person.id, name: person.name, hours: 0) }
+                    }
+                    .font(SR.Text.secondary())
+                    .foregroundStyle(SR.accent)
+                    .disabled(store.isBusy("block"))
+                    .accessibilityLabel("Unblock \(person.name)")
+                    .accessibilityIdentifier("family-unblock-\(person.id)")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+        }
+        .background(SR.paper)
+        .task(id: blocked.compactMap(\.ends).min()) {
+            guard let next = blocked.compactMap(\.ends).min() else { return }
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+            if !Task.isCancelled { await store.load() }
+        }
+    }
+
+    /// The time today; the day as well after that.
+    static func when(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let date else { return "later" }
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return calendar.isDate(date, inSameDayAs: now) ? time : "\(date.formatted(.dateTime.weekday(.wide))) \(time)"
+    }
+}
+
+/// Last in the long press on anything somebody else wrote.
+struct FamilyReportButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Label("Report…", systemImage: "exclamationmark.bubble")
+        }
+        .accessibilityIdentifier("family-message-report")
+    }
+}
+
+/// A message or reply of mine waiting on "Delete?", or somebody else's
+/// waiting on "Report?".
 struct FamilyThreadDeleting: Identifiable {
     let id: String
     let title: String
     let detail: String
+    /// The email to John, when this is a report.
+    var report: URL?
+    var isReport = false
+
+    static func report(id: String, name: String, body: String) -> FamilyThreadDeleting {
+        FamilyThreadDeleting(
+            id: id, title: "Report this message?",
+            detail: "It goes from this phone, and an email to John opens for you to send. He looks into every report and can remove somebody's account.",
+            report: FamilyMessages.reportMail(id: id, name: name, body: body), isReport: true
+        )
+    }
 }
 
 extension View {
@@ -984,8 +1089,20 @@ extension View {
             titleVisibility: .visible,
             presenting: target.wrappedValue
         ) { item in
-            Button("Delete", role: .destructive) {
-                Task { if await store.delete(item.id) { deleted(item.id) } }
+            if item.isReport {
+                Button("Report and hide", role: .destructive) {
+                    store.hide(item.id)
+                    deleted(item.id)
+                    let failed = "Hidden. This phone has no email set up: write to \(FamilyMessages.reportAddress) to report it."
+                    guard let mail = item.report else { store.message = failed; return }
+                    UIApplication.shared.open(mail) { sent in
+                        if !sent { Task { @MainActor in store.message = failed } }
+                    }
+                }
+            } else {
+                Button("Delete", role: .destructive) {
+                    Task { if await store.delete(item.id) { deleted(item.id) } }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in

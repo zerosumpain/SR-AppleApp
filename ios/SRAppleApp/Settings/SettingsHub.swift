@@ -35,7 +35,7 @@ struct SettingsScreen: View {
     @State private var path = NavigationPath()
     @AppStorage(SRAppearance.key) private var appearance: SRAppearance = .system
 
-    enum Route: Hashable { case notifications, connections, health, location, hold, bike, captures, log, about, viewAs, deleteAccount }
+    enum Route: Hashable { case notifications, connections, health, location, hold, bike, captures, log, ai, about, viewAs, deleteAccount }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -149,6 +149,9 @@ struct SettingsScreen: View {
                         link(.captures, "Captures", "Shortcut, speaker models, your voice and screenshots", "waveform.badge.mic")
                     }
                     link(.log, "Gate history", "When GPS slept, and why", "list.bullet.rectangle")
+                    if access.current.owner || access.allows(.chat) {
+                        link(.ai, "AI and your data", "Which outside companies jkai uses", "sparkles")
+                    }
                 } header: {
                     SRSectionLabel(text: "What it collects")
                 }
@@ -217,6 +220,7 @@ struct SettingsScreen: View {
                 case .bike: BikeScreen(bike: bikePresence)
                 case .captures: if AccessStore.ownerSite { CaptureSettingsScreen() }
                 case .log: ActivityLogScreen(outbox: outbox)
+                case .ai: AIConsentSettingsScreen()
                 case .about: AboutScreen()
                 case .viewAs:
                     if access.isRealOwner { ViewAsScreen() }

@@ -65,7 +65,7 @@ enum GameKind: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .tapDuel: return "Tap Duel"
-        case .wordleRace: return "Wordle Race"
+        case .wordleRace: return "Word Race"
         case .quizNight: return "Quiz Night"
         case .anagramBlitz: return "Anagram Blitz"
         case .mathsSprint: return "Quick Maths Sprint"
@@ -85,8 +85,8 @@ enum GameKind: String, CaseIterable, Identifiable {
         case .fireworks: return "Fireworks"
         case .manhunt: return "Manhunt"
         case .homestead: return "Homestead"
-        case .azul: return "Azul"
-        case .codenames: return "Codenames"
+        case .azul: return "Tile Table"
+        case .codenames: return "Spy Words"
         case .hometowns: return "Hometowns"
         case .lander: return "Lander"
         case .carRace: return "Car Race"

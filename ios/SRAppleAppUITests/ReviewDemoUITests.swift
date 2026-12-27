@@ -64,6 +64,13 @@ final class ReviewDemoUITests: XCTestCase {
         let thread = byId(app, "thread-demo-thread-training")
         XCTAssertTrue(app.scrollDown(to: thread), "no demo threads")
         thread.tap()
+        // First, what goes to outside AI companies: nothing is sent without a yes.
+        let allow = app.buttons["ai-consent-allow"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 15), "jkai did not ask before using outside AI companies")
+        XCTAssertFalse(byId(app, "chat-composer").exists, "the composer was up before the yes")
+        attach(app, "Review demo — AI and your data")
+        XCTAssertTrue(app.scrollDown(to: allow))
+        allow.tap()
         let composer = byId(app, "chat-composer")
         XCTAssertTrue(composer.waitForExistence(timeout: 15))
         composer.tap()
@@ -140,6 +147,40 @@ final class ReviewDemoUITests: XCTestCase {
         XCTAssertTrue(leave.waitForExistence(timeout: 10))
         leave.tap()
         XCTAssertTrue(app.buttons["welcome-have-code"].waitForExistence(timeout: 15))
+    }
+
+    /// Block somebody from the long press on their message: it goes, the bar
+    /// says so, and Unblock brings it back.
+    @MainActor func testBlockingSomebodyInTheFamilyChatAndUnblocking() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SRDemo"]
+        app.launch()
+        XCTAssertTrue(app.trayButton("Chat").waitForExistence(timeout: 20))
+        app.trayButton("Chat").tap()
+        let side = byId(app, "threads-side-family")
+        XCTAssertTrue(side.waitForExistence(timeout: 15))
+        side.tap()
+        let open = byId(app, "thread-msg-family")
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        open.tap()
+        let theirs = byId(app, "family-message-demo-msg-2")
+        XCTAssertTrue(app.scrollDown(to: theirs) || theirs.waitForExistence(timeout: 5), "no message of Alex's")
+        theirs.press(forDuration: 1.2)
+        let block = app.buttons["Block Alex for…"]
+        XCTAssertTrue(block.waitForExistence(timeout: 10), "no Block in the long press")
+        XCTAssertTrue(app.buttons["Report…"].exists, "no Report in the long press")
+        attach(app, "Family chat — block and report")
+        block.tap()
+        let hour = app.buttons["1 hour"]
+        XCTAssertTrue(hour.waitForExistence(timeout: 10))
+        hour.tap()
+        let unblock = byId(app, "family-unblock-f_alex")
+        XCTAssertTrue(unblock.waitForExistence(timeout: 15), "nothing says Alex is blocked")
+        XCTAssertFalse(theirs.exists, "a blocked person's message stayed")
+        attach(app, "Family chat — Alex blocked")
+        unblock.tap()
+        XCTAssertTrue(theirs.waitForExistence(timeout: 15), "unblocking did not bring the message back")
+        XCTAssertFalse(unblock.exists)
     }
 
     // MARK: - Helpers

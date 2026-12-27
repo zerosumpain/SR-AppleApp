@@ -126,14 +126,26 @@ struct FamilyMessage: Codable, Identifiable, Equatable {
     }
 }
 
+/// Somebody whose family messages this person is not getting for now.
+struct FamilyMessageBlock: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var until: String
+
+    var ends: Date? { parseTimestamp(until) }
+}
+
 struct FamilyMessagesFeed: Codable, Equatable {
     struct Me: Codable, Equatable { var id: String }
     var me: Me?
     var reactions: [String]
     var messages: [FamilyMessage]
+    /// Kept by the site, which also keeps their notifications off this phone.
+    var blocked: [FamilyMessageBlock]
 
-    init(me: Me? = nil, reactions: [String] = FamilyMessages.reactions, messages: [FamilyMessage]) {
+    init(me: Me? = nil, reactions: [String] = FamilyMessages.reactions, messages: [FamilyMessage], blocked: [FamilyMessageBlock] = []) {
         self.me = me
+        self.blocked = blocked
         self.reactions = reactions
         self.messages = messages
     }
@@ -144,6 +156,7 @@ struct FamilyMessagesFeed: Codable, Equatable {
         let sent = (try? c.decodeIfPresent([String].self, forKey: .reactions)) ?? []
         reactions = sent.isEmpty ? FamilyMessages.reactions : sent
         messages = (try? c.decodeIfPresent([FamilyMessage].self, forKey: .messages)) ?? []
+        blocked = (try? c.decodeIfPresent([FamilyMessageBlock].self, forKey: .blocked)) ?? []
     }
 }
 
@@ -154,6 +167,36 @@ enum FamilyMessages {
     static let reactions = ["👍", "👎", "❤️", "😂", "😮", "✅"]
     static let path = "api/native/family/messages"
     static let bodyMax = 500
+    /// Where a report goes: the address on the site's privacy page.
+    static let reportAddress = "john@strangeramblings.com"
+
+    static let blocksPath = "api/native/family/messages/blocks"
+    /// How long a block can last. It always ends by itself.
+    static let blockLengths: [(title: String, hours: Int)] = [("1 hour", 1), ("8 hours", 8), ("1 day", 24), ("1 week", 168)]
+
+    /// Without what this person reported: a message goes with its replies.
+    static func visible(_ messages: [FamilyMessage], hidden: Set<String>) -> [FamilyMessage] {
+        guard !hidden.isEmpty else { return messages }
+        return messages.filter { !hidden.contains($0.id) }.map { message in
+            var kept = message
+            kept.replies.removeAll { hidden.contains($0.id) }
+            return kept
+        }
+    }
+
+    /// The report, as an email this person sends from their own Mail.
+    static func reportMail(id: String, name: String, body: String) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = "mailto"
+        parts.path = reportAddress
+        parts.queryItems = [
+            URLQueryItem(name: "subject", value: "Report a message in SR"),
+            URLQueryItem(name: "body", value: "From: \(name)\nMessage: \(body)\nReference: \(id)\n\nWhat's wrong with it:\n"),
+        ]
+        // A bare "+" reads as a space to some mail apps.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return parts.url
+    }
 
     /// One message or reply: where it is deleted.
     static func itemPath(_ id: String) -> String {
@@ -220,6 +263,43 @@ final class FamilyMessagesStore: ObservableObject {
     /// Threads pinned to the top of msg family, on this phone only.
     @Published private(set) var pinned: Set<String> = Set(UserDefaults.standard.stringArray(forKey: FamilyMessagesStore.pinnedKey) ?? [])
 
+    /// Messages and replies this person reported: gone from this phone.
+    private(set) var hidden: Set<String> = Set(UserDefaults.standard.stringArray(forKey: FamilyMessagesStore.hiddenKey) ?? [])
+
+    /// Take it off this phone at once. The email is the caller's to open.
+    func hide(_ id: String) {
+        hidden.insert(id)
+        UserDefaults.standard.set(Array(hidden).sorted(), forKey: Self.hiddenKey)
+        if let messages = feed?.messages { feed?.messages = FamilyMessages.visible(messages, hidden: hidden) }
+        FamilyMessagesWidgetBridge.save(self)
+    }
+
+    /// Whom this person is blocking, less any that has run out since the list was read.
+    var blocked: [FamilyMessageBlock] { (feed?.blocked ?? []).filter { ($0.ends ?? .distantPast) > Date() } }
+
+    /// No messages or notifications from this person for `hours`; 0 ends it
+    /// now. The site does the blocking, so it holds with the app shut. Their
+    /// Bat phone and the SOS alarm still get through.
+    func block(_ id: String, name: String, hours: Int) async {
+        struct Ask: Encodable { let personId: String; let hours: Int }
+        guard !id.isEmpty, !isBusy("block") else { return }
+        inFlight.insert("block")
+        defer { inFlight.remove("block") }
+        do {
+            let _: EmptyReply = try await SiteClient.shared.send(
+                FamilyMessages.blocksPath, method: "PUT", body: JSONEncoder().encode(Ask(personId: id, hours: hours)))
+            SRHaptic.ok()
+            message = nil
+            await load()
+            let who = Self.first(name)
+            notice = hours == 0 ? "\(who) is unblocked." : "\(who) is blocked. They aren't told, and their Bat phone still gets through."
+        } catch {
+            SRHaptic.bad()
+            message = Self.sentence(for: error)
+        }
+    }
+
+    static let hiddenKey = "familyMessages.hidden"
     static let readKey = "familyMessages.readAt"
     static let pinnedKey = "familyMessages.pinned"
     static let draftsKey = "familyMessages.drafts"
@@ -364,7 +444,8 @@ final class FamilyMessagesStore: ObservableObject {
         loading = true
         defer { loading = false; loaded = true }
         do {
-            let fetched: FamilyMessagesFeed = try await SiteClient.shared.send(FamilyMessages.path)
+            var fetched: FamilyMessagesFeed = try await SiteClient.shared.send(FamilyMessages.path)
+            fetched.messages = FamilyMessages.visible(fetched.messages, hidden: hidden)
             feed = fetched
             FamilyMessagesWidgetBridge.save(self)
             message = nil

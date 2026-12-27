@@ -57,6 +57,8 @@ final class CaptureStore: ObservableObject {
     /// the rest would fail the same way.
     func drain(force: Bool = false) async {
         guard !draining, AccessStore.ownerSite || SRDemo.isOn else { return }
+        // The site has a model read each capture: it waits here for a yes.
+        guard AIConsent.shared.allowed else { return }
         draining = true
         // A capture stopped from the Lock Screen is sent in the seconds iOS
         // gives a backgrounded app; past them it waits for the next open.

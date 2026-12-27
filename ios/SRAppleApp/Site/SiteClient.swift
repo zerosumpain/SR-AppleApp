@@ -509,6 +509,8 @@ final class SiteClient {
             try SiteKeychain.save(nil)
         } catch { return false }
         token = nil
+        // The next person to sign in on this phone answers for themselves.
+        AIConsent.shared.withdraw()
         // A revoked credential must not leave thread titles behind in iPhone
         // search. The index is a file other system processes read.
         ThreadIndex.clear()

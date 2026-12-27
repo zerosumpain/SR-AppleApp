@@ -6,7 +6,7 @@ final class GamesShelfTests: XCTestCase {
     private let games = ["tap-duel", "wordle-race", "chess", "draw-guess", "boggle", "manhunt", "marble-race"]
     private let text = [
         "tap-duel": "Tap Duel wait for green",
-        "wordle-race": "Wordle Race five-letter word",
+        "wordle-race": "Word Race five-letter word",
         "chess": "Chess the classic",
         "draw-guess": "Draw & Guess drawing",
         "boggle": "Boggle letter dice",

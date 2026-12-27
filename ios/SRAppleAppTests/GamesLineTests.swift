@@ -17,9 +17,9 @@ final class GamesLineTests: XCTestCase {
 
     func testSomebodyAsking() {
         XCTAssertEqual(said(invites: [invite("Quiz Night", from: "Sam")]), "Sam has asked you to play Quiz Night.")
-        XCTAssertEqual(said(invites: [invite("Quiz Night", from: "Sam"), invite("Azul", from: "Sam")]), "Sam has asked you to play Quiz Night and Azul.")
-        XCTAssertEqual(said(invites: [invite("Azul", from: "Sam"), invite("Azul", from: "Sam")]), "Sam has asked you to play Azul.")
-        XCTAssertEqual(said(invites: [invite("Quiz Night", from: "Sam"), invite("Azul", from: "Robin")]), "Sam and Robin have asked you to play.")
+        XCTAssertEqual(said(invites: [invite("Quiz Night", from: "Sam"), invite("Tile Table", from: "Sam")]), "Sam has asked you to play Quiz Night and Tile Table.")
+        XCTAssertEqual(said(invites: [invite("Tile Table", from: "Sam"), invite("Tile Table", from: "Sam")]), "Sam has asked you to play Tile Table.")
+        XCTAssertEqual(said(invites: [invite("Quiz Night", from: "Sam"), invite("Tile Table", from: "Robin")]), "Sam and Robin have asked you to play.")
         XCTAssertEqual(said(invites: [invite("A", from: "Sam"), invite("B", from: "Sam"), invite("C", from: "Sam")]), "You have 3 invitations.")
     }
 
@@ -41,7 +41,7 @@ final class GamesLineTests: XCTestCase {
     func testNobodyWaitingOnYou() {
         XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam", waitingFor: ["Robin"])]),
                        "Homestead is on the go, and nobody is waiting on you.")
-        XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam"), .init(game: "Azul", host: "Sam", stage: .lobby)]),
+        XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam"), .init(game: "Tile Table", host: "Sam", stage: .lobby)]),
                        "2 games are on the go, and nobody is waiting on you.")
         XCTAssertEqual(said(), "No games on the go. Pick one and ask somebody in.")
     }
@@ -49,12 +49,12 @@ final class GamesLineTests: XCTestCase {
     /// The site says whose move it is only in a game played over days.
     func testAGameThatDoesNotSayWhoseMoveItIsIsNotSaidToWaitForNobody() {
         XCTAssertEqual(said(rooms: [.init(game: "Chess", host: "Sam", tells: false)]), "Chess is on the go.")
-        XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam"), .init(game: "Azul", host: "Sam", stage: .lobby, tells: false)]),
+        XCTAssertEqual(said(rooms: [.init(game: "Homestead", host: "Sam"), .init(game: "Tile Table", host: "Sam", stage: .lobby, tells: false)]),
                        "2 games are on the go.")
     }
 
     func testAFinishedGameIsNotOnTheGo() {
-        XCTAssertEqual(said(rooms: [.init(game: "Azul", host: "Sam", stage: .finished), .init(game: "Azul", host: "Sam", stage: .closed, mine: true)]),
+        XCTAssertEqual(said(rooms: [.init(game: "Tile Table", host: "Sam", stage: .finished), .init(game: "Tile Table", host: "Sam", stage: .closed, mine: true)]),
                        "No games on the go. Pick one and ask somebody in.")
     }
 

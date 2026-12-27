@@ -2149,12 +2149,12 @@ final class ShowcaseTests: XCTestCase {
             settle(app, on: byId(app, "games-game-wordle-race"))
             soft(!byId(app, "games-game-tap-duel").exists, "the sheet lists every game again")
             soft(byId(app, "games-difficulty-hard").exists, "no difficulty choices")
-            attach(app, "Showcase — Games, new Wordle Race")
+            attach(app, "Showcase — Games, new Word Race")
             let cancel = byId(app, "games-new-cancel")
             if cancel.waitForExistence(timeout: 5) { cancel.tap() }
             settle(app)
         } else {
-            soft(false, "no Wordle Race card")
+            soft(false, "no Word Race card")
         }
 
         let room = byId(app, "games-room-g_demo_wordle")
@@ -2167,9 +2167,9 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "wordle-enter").exists, "no Enter key")
             soft(byId(app, "wordle-delete").exists, "no Delete key")
             soft(byId(app, "wordle-timer").exists, "no time limit on screen")
-            attach(app, "Showcase — Wordle Race, playing")
+            attach(app, "Showcase — Word Race, playing")
         } else {
-            soft(false, "no Wordle Race to resume")
+            soft(false, "no Word Race to resume")
         }
     }
 
@@ -2757,7 +2757,7 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "azul-centre-marker").exists, "no first-player marker in the centre")
             soft(byId(app, "azul-my-board").exists, "no board of my own")
             soft(byId(app, "azul-board-p_sam").exists, "no board for Sam")
-            attach(app, "Showcase — Azul, my turn")
+            attach(app, "Showcase — Tile Table, my turn")
             let red = byId(app, "azul-tile-45")
             if red.exists {
                 red.tap()
@@ -2765,13 +2765,13 @@ final class ShowcaseTests: XCTestCase {
                 soft(byId(app, "azul-choice-line-0").exists, "line 1 is not offered for red")
                 soft(byId(app, "azul-choice-floor").exists, "the floor is not offered")
                 soft(byId(app, "azul-line-0").exists, "line 1 is not lit")
-                attach(app, "Showcase — Azul, red picked")
+                attach(app, "Showcase — Tile Table, red picked")
             } else {
                 soft(false, "no red tile in factory 2")
             }
             back(app)
         } else {
-            soft(false, "no Azul game to resume")
+            soft(false, "no Tile Table game to resume")
         }
 
         let finished = byId(app, "games-room-g_demo_azul_done")
@@ -2780,10 +2780,10 @@ final class ShowcaseTests: XCTestCase {
             settle(app, on: byId(app, "azul-finished"), seconds: 2)
             soft(byId(app, "azul-standings").exists, "no final scores")
             soft(byId(app, "azul-outcome").exists, "no ending sentence")
-            attach(app, "Showcase — Azul, finished")
+            attach(app, "Showcase — Tile Table, finished")
             back(app)
         } else {
-            soft(false, "no finished Azul")
+            soft(false, "no finished Tile Table")
         }
     }
 
@@ -2805,10 +2805,10 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "codenames-pick-red").exists, "no red pick")
             soft(byId(app, "codenames-lobby-blue").exists, "no blue side")
             soft(byId(app, "codenames-anywhere").exists, "nobody listed as anywhere")
-            attach(app, "Showcase — Codenames, lobby")
+            attach(app, "Showcase — Spy Words, lobby")
             back(app)
         } else {
-            soft(false, "no Codenames lobby to open")
+            soft(false, "no Spy Words lobby to open")
         }
 
         let spy = byId(app, "games-room-g_demo_codenames_spy")
@@ -2820,20 +2820,20 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "codenames-teams").exists, "no teams across the top")
             soft(byId(app, "codenames-key-note").exists, "no note that I can see the key")
             soft(byId(app, "codenames-history").exists, "no clue history")
-            attach(app, "Showcase — Codenames, the spymaster's key")
+            attach(app, "Showcase — Spy Words, the spymaster's key")
             let field = byId(app, "codenames-clue-field")
             if scroll(app, to: field) {
                 field.tap()
                 field.typeText("lanterns")
                 settle(app, on: byId(app, "codenames-clue-refusal"), seconds: 1)
                 soft(byId(app, "codenames-clue-refusal").label.contains("on the board"), "a word on the board was not refused")
-                attach(app, "Showcase — Codenames, a clue refused")
+                attach(app, "Showcase — Spy Words, a clue refused")
             } else {
                 soft(false, "no clue field")
             }
             back(app)
         } else {
-            soft(false, "no Codenames game as a spymaster")
+            soft(false, "no Spy Words game as a spymaster")
         }
 
         let guess = byId(app, "games-room-g_demo_codenames_guess")
@@ -2846,13 +2846,13 @@ final class ShowcaseTests: XCTestCase {
             if card.exists {
                 card.tap()
                 settle(app, on: byId(app, "codenames-confirm"), seconds: 1)
-                attach(app, "Showcase — Codenames, a card lifted")
+                attach(app, "Showcase — Spy Words, a card lifted")
             } else {
                 soft(false, "no face-down card to lift")
             }
             back(app)
         } else {
-            soft(false, "no Codenames game to guess in")
+            soft(false, "no Spy Words game to guess in")
         }
 
         let finished = byId(app, "games-room-g_demo_codenames_done")
@@ -2862,10 +2862,10 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "codenames-outcome").exists, "no winner's banner")
             soft(byId(app, "codenames-key").exists, "no key at the end")
             soft(byId(app, "codenames-standings").exists, "no teams at the end")
-            attach(app, "Showcase — Codenames, finished")
+            attach(app, "Showcase — Spy Words, finished")
             back(app)
         } else {
-            soft(false, "no finished Codenames")
+            soft(false, "no finished Spy Words")
         }
     }
 

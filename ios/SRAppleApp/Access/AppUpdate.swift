@@ -55,6 +55,17 @@ final class AppUpdate: ObservableObject {
         Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") != nil && !ownCommit.isEmpty
     }
 
+    /// From the App Store. Apple updates that copy, and it may not install
+    /// builds from anywhere else (guideline 2.5.2), so it never asks, not even
+    /// for one the owner sent. TestFlight's receipt is `sandboxReceipt`.
+    nonisolated static var isAppStore: Bool {
+        isAppStore(adHoc: isAdHoc, commit: ownCommit, receipt: Bundle.main.appStoreReceiptURL?.lastPathComponent)
+    }
+
+    nonisolated static func isAppStore(adHoc: Bool, commit: String, receipt: String?) -> Bool {
+        !adHoc && !commit.isEmpty && receipt != "sandboxReceipt"
+    }
+
     nonisolated static var ownCommit: String { (Bundle.main.infoDictionary?["SRCommit"] as? String) ?? "" }
     static var ownBuild: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
 
@@ -78,7 +89,7 @@ final class AppUpdate: ObservableObject {
     /// On launch and on each return to the foreground, at most hourly; `force`
     /// from Settings. Quiet on every failure: no prompt is the safe answer.
     func check(force: Bool = false) async {
-        guard !Self.ownCommit.isEmpty, !SRDemo.isOn, SiteClient.shared.isPaired else { return }
+        guard !Self.ownCommit.isEmpty, !Self.isAppStore, !SRDemo.isOn, SiteClient.shared.isPaired else { return }
         if !force, let lastChecked, Date().timeIntervalSince(lastChecked) < 3600 { return }
         lastChecked = Date()
         guard let reply: Reply = try? await SiteClient.shared.send("api/native/app-update", asSelf: true) else { return }

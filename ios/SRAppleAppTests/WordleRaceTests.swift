@@ -126,7 +126,7 @@ final class WordleRaceTests: XCTestCase {
     func testTheInviteNotificationNamesWordleRace() {
         let invite = GameInvite(roomId: "g_w", game: "wordle-race", difficulty: "hard", hostName: "Sam",
                                 players: ["Sam", "John"], expiresAt: nil)
-        XCTAssertEqual(invite.notificationTitle, "Sam invited you to Wordle Race")
+        XCTAssertEqual(invite.notificationTitle, "Sam invited you to Word Race")
         XCTAssertEqual(invite.notificationBody, "Hard, with Sam and John. Tap to join.")
         let request = GamesStore.request(for: invite)
         XCTAssertEqual(request.content.userInfo["roomId"] as? String, "g_w")
@@ -139,7 +139,7 @@ final class WordleRaceTests: XCTestCase {
         XCTAssertTrue(GameDifficulty.hard.line(for: .wordleRace).contains("3 minutes"))
         XCTAssertTrue(GameDifficulty.hard.line(for: .wordleRace).contains("Hard mode"))
         XCTAssertEqual(GameDifficulty.easy.line, GameDifficulty.easy.line(for: .tapDuel), "Tap Duel's lines are unchanged")
-        XCTAssertEqual(GameNames.title("wordle-race"), "Wordle Race")
+        XCTAssertEqual(GameNames.title("wordle-race"), "Word Race")
         XCTAssertEqual(GameNames.title("tap-duel"), "Tap Duel")
         XCTAssertEqual(GameNames.title("quiz-night"), "Quiz Night", "a game this app does not know still has a name")
     }

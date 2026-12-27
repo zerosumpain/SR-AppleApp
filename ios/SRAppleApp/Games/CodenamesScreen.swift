@@ -38,7 +38,7 @@ struct CodenamesScreen: View {
 
     var body: some View {
         content
-            .navigationTitle("Codenames")
+            .navigationTitle("Spy Words")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar(immersive ? .hidden : .visible, for: .navigationBar)
@@ -53,7 +53,7 @@ struct CodenamesScreen: View {
             }
             .toolbar { toolbarItems }
             .sheet(isPresented: $showingHowTo) {
-                TableHowToSheet(game: "Codenames", steps: CodenamesHowTo.steps, note: TableHowToNote.live, id: "codenames-how-to")
+                TableHowToSheet(game: "Spy Words", steps: CodenamesHowTo.steps, note: TableHowToNote.live, id: "codenames-how-to")
             }
             .sheet(isPresented: $showingTV) {
                 GameScreenPairingSheet(roomId: roomId, game: GameKind.codenames.rawValue, prefix: "codenames")
@@ -448,7 +448,7 @@ struct CodenamesBanner: View {
     }
 
     private var kicker: String {
-        var bits = ["Codenames", "turn \(max(1, state?.turns ?? 1))"]
+        var bits = ["Spy Words", "turn \(max(1, state?.turns ?? 1))"]
         if let team = state?.myTeam, state?.mode == .teams {
             bits.append(state?.amSpymaster == true ? "\(team.label) spymaster" : "you're \(team.label.lowercased())")
         } else {
@@ -610,7 +610,7 @@ struct CodenamesFinished: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SR.sectionGap) {
-                SRPageHeader(kicker: "Codenames · \(GameDifficulty.label(for: room.difficulty)) · final",
+                SRPageHeader(kicker: "Spy Words · \(GameDifficulty.label(for: room.difficulty)) · final",
                              title: CodenamesRules.endingTitle(state?.result, mode: state?.mode ?? .teams, myTeam: state?.myTeam),
                              strap: GameResults.strap(room))
                     .accessibilityIdentifier("codenames-title")

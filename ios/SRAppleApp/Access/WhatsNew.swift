@@ -34,6 +34,16 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-27-your-say", when: "December 2026", title: "You decide", items: [
+            WhatsNewItem(icon: "sparkles", title: "jkai asks first",
+                         detail: "The next time you open a chat with jkai, it tells you which outside AI companies help it answer, and waits for a yes. Change your mind in Settings, under AI and your data."),
+            WhatsNewItem(icon: "exclamationmark.bubble", title: "Report a message",
+                         detail: "Touch and hold anything in the family chat to report it. It goes from your phone, and an email to John opens for you to send."),
+            WhatsNewItem(icon: "hand.raised", title: "Block someone for a while",
+                         detail: "Touch and hold a family message and choose from an hour to a week. You get none of their messages until then, except the Bat phone."),
+            WhatsNewItem(icon: "gamecontroller", title: "New names for three games",
+                         detail: "Word Race, Tile Table and Spy Words. They play exactly as before."),
+        ]),
         WhatsNewRelease(id: "2026-12-27-family-games", when: "December 2026", title: "Games you can share", items: [
             WhatsNewItem(icon: "calendar", title: "Today's game",
                          detail: "One word and one question about the family, the same for everyone. Play whenever you have two minutes, then see how the others did. It's at the top of Games."),
@@ -148,8 +158,8 @@ enum WhatsNew {
         WhatsNewRelease(id: "2026-11-02-sr-tv", when: "November 2026", title: "Games on the TV", items: [
             WhatsNewItem(icon: "tv", title: "Join the TV",
                          detail: "Scan the QR code on sr. tv with your camera and you're in as yourself, with no name to type. The app waits for the TV to start, then opens the game."),
-            WhatsNewItem(icon: "square.grid.4x3.fill", title: "Boggle is Kelloggle",
-                         detail: "Same letter dice, same words, new name."),
+            WhatsNewItem(icon: "square.grid.4x3.fill", title: "Kelloggle",
+                         detail: "The letter dice game has a new name. Same dice, same words."),
         ]),
         WhatsNewRelease(id: "2026-11-02-photo-sync", when: "November 2026", title: "Your photos, kept in Drive", items: [
             WhatsNewItem(icon: "arrow.triangle.2.circlepath", title: "Photo sync",
@@ -187,15 +197,15 @@ enum WhatsNew {
                          detail: "Analyse a file for a summary, its key facts, dates and amounts, and anything you need to do. Extract entities adds it to the knowledge graph, and attachments saved from important email arrive with a notification that opens them.",
                          ownerOnly: true),
         ]),
-        WhatsNewRelease(id: "2026-11-01-codenames-quiz-tv", when: "November 2026", title: "Codenames, and the quiz on the TV", items: [
-            WhatsNewItem(icon: "rectangle.grid.3x2.fill", title: "Codenames, for two to eight",
+        WhatsNewRelease(id: "2026-11-01-codenames-quiz-tv", when: "November 2026", title: "Spy Words, and the quiz on the TV", items: [
+            WhatsNewItem(icon: "rectangle.grid.3x2.fill", title: "Spy Words, for two to eight",
                          detail: "Twenty-five words on the TV, two teams, and a spymaster each who knows which words are their agents. They give one word and a number, and the team taps the cards they think it means. Keep away from the assassin."),
             WhatsNewItem(icon: "key.fill", title: "The key stays on the spymaster's phone",
                          detail: "The spymaster sees every card in its colour and types the clue there. Everyone else gets plain words until a card is turned. Two or three of you play together against blue instead."),
             WhatsNewItem(icon: "tv", title: "Quiz Night on the TV too",
                          detail: "Open strangeramblings.com/games/quiz-night on the TV and tap the TV at the top of the quiz. The questions go up big, with who has answered and the scores, and everyone still answers on their phone."),
         ]),
-        WhatsNewRelease(id: "2026-10-31-azul", when: "October 2026", title: "Azul", items: [
+        WhatsNewRelease(id: "2026-10-31-azul", when: "October 2026", title: "Tile Table", items: [
             WhatsNewItem(icon: "square.grid.3x3.topleft.filled", title: "A new game for two to four",
                          detail: "Take every tile of one colour, fill your lines and tile your wall. Whatever doesn't fit falls to the floor and costs you. Play in one sitting or a turn a day."),
             WhatsNewItem(icon: "iphone", title: "The whole table on every phone",

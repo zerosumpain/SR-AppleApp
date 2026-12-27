@@ -450,8 +450,8 @@ enum CodenamesRules {
     static let auto = "auto"
 
     static let sheetTrailing = "2 to 8"
-    static let sheetNobody = "Nobody else in the family can play yet, and Codenames needs two to eight. The lobby can wait for somebody to pair a phone."
-    static let sheetPick = "Codenames is for two to eight: invite at least one. Four or more play as two teams, two or three play together against the clock. Best with the grid on the TV."
+    static let sheetNobody = "Nobody else in the family can play yet, and Spy Words needs two to eight. The lobby can wait for somebody to pair a phone."
+    static let sheetPick = "Spy Words is for two to eight: invite at least one. Four or more play as two teams, two or three play together against the clock. Best with the grid on the TV."
 
     /// The lobby's preview of what the table will play.
     static func modeLine(_ mode: CodenamesMode) -> String {
