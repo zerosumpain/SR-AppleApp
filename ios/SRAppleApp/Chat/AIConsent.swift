@@ -109,6 +109,8 @@ struct AIConsentAsk: View {
         }
         .navigationTitle("AI and your data")
         .navigationBarTitleDisplayMode(.inline)
+        // A container, or its id replaces the two buttons' own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai-consent")
     }
 }
