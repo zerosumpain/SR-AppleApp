@@ -24,33 +24,24 @@ struct FamilyMapCanvas: View {
     /// Told where the map comes to rest once somebody has moved it by hand,
     /// and nil while it is still framed for them.
     var moved: (MKCoordinateRegion?) -> Void = { _ in }
+    /// A tap on somebody opens their page, where the map is not already it.
+    var openPerson: ((String) -> Void)? = nil
     @Binding var camera: MapCameraPosition
     /// This map has been framed once. Coming back from a person's page is the
     /// same map; the Orbit and back is a new one.
     @State private var opened = false
     @AppStorage(FamilyMapLook.key) private var look: FamilyMapLook = .satellite
+    @ObservedObject private var tracks = FamilyLiveTracks.shared
 
     var body: some View {
-        Map(position: $camera, interactionModes: interactive ? MapInteractionModes.all : []) {
-            if showTrails {
-                ForEach(people) { person in
-                    if let today = person.today {
-                        ForEach(Array(today.segments().enumerated()), id: \.offset) { _, segment in
-                            MapPolyline(coordinates: segment)
-                                .stroke(FamilyPin.tone(for: person).opacity(selected == nil || selected == person.subject ? 0.85 : 0.25), lineWidth: 3)
-                        }
-                    }
-                }
-            }
-            ForEach(people.filter { $0.position != nil }) { person in
-                if let position = person.position {
-                    Annotation(person.name, coordinate: position.coordinate, anchor: .center) {
-                        FamilyPin(person: person, emphasised: selected == person.subject)
-                            .accessibilityIdentifier("family-pin-\(person.subject)")
-                    }
-                    .annotationTitles(.hidden)
-                }
-            }
+        // While somebody is moving, the map is redrawn ten times a second and
+        // each live person is drawn where their playback has got to
+        // (`FamilyLiveTracks`, `FamilyLiveMotion`): gliding along the road they
+        // took, a few seconds behind real time. Otherwise the clock is paused
+        // and the map draws the pins where the view put them, as before.
+        let live = interactive && tracks.animating
+        TimelineView(.animation(minimumInterval: 0.1, paused: !live)) { context in
+            map(frames: live ? FamilyLiveTracks.shared.frame(now: context.date.timeIntervalSince1970) : [:])
         }
         .mapStyle(look.style)
         // Framed on the people, never the trails, and never closer than
@@ -73,6 +64,58 @@ struct FamilyMapCanvas: View {
         // A place chosen (or "Everyone" again) is a request to look there now,
         // whoever last moved the map.
         .onChange(of: focusKey) { _, _ in frame(force: true) }
+    }
+
+    private func map(frames: [String: LiveFrame]) -> some View {
+        // From the whole family, not `people`: one person's page draws one
+        // person, in the colour they are everywhere else.
+        let faces = FamilyFaces()
+        let colours = Dictionary(people.map { ($0.subject, faces.colour(subject: $0.subject, id: $0.subject)) }, uniquingKeysWith: { a, _ in a })
+        return Map(position: $camera, interactionModes: interactive ? MapInteractionModes.all : []) {
+            if showTrails {
+                ForEach(people) { person in
+                    if let today = person.today {
+                        ForEach(Array(today.segments().enumerated()), id: \.offset) { _, segment in
+                            // Edged in white: a coloured line alone is lost
+                            // on satellite pictures.
+                            MapPolyline(coordinates: segment)
+                                .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 6.5, lineCap: .round, lineJoin: .round))
+                            MapPolyline(coordinates: segment)
+                                .stroke(colours[person.subject] ?? SR.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        }
+                    }
+                }
+            }
+            // The last minute behind each live pin: where they have just been.
+            ForEach(people.filter { frames[$0.subject] != nil }) { person in
+                if let tail = frames[person.subject]?.tail, tail.count > 1 {
+                    MapPolyline(coordinates: tail.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                        .stroke((colours[person.subject] ?? SR.accent).opacity(0.65), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                }
+            }
+            ForEach(people.filter { $0.position != nil }) { person in
+                if let position = person.position {
+                    let live = frames[person.subject]
+                    let at = live.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) } ?? position.coordinate
+                    Annotation(person.name, coordinate: at, anchor: .center) {
+                        let pin = FamilyPin(person: person, colour: colours[person.subject] ?? SR.accent,
+                                            emphasised: selected == person.subject, heading: live?.heading)
+                        if let openPerson {
+                            Button {
+                                SRHaptic.tap()
+                                openPerson(person.subject)
+                            } label: { pin }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Opens their page")
+                                .accessibilityIdentifier("family-pin-\(person.subject)")
+                        } else {
+                            pin.accessibilityIdentifier("family-pin-\(person.subject)")
+                        }
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+        }
     }
 
     private var focusKey: String {
@@ -176,42 +219,62 @@ struct FamilyMapLookButton: View {
     }
 }
 
-/// A person on the map: their initial on a disc, ringed in paper so it holds
-/// against any tile. The disc's colour says where they are; the initial says
-/// who, so the colour never carries the meaning alone.
+/// A person on the map, as they are on the rings: their picture or initials on
+/// their own colour, ringed in white so it holds against any tile, with how
+/// they are travelling on the shoulder. Greyed when nobody has heard from them.
 struct FamilyPin: View {
     let person: FamilyPerson
+    let colour: Color
     var emphasised: Bool = false
+    /// Which way they are heading, degrees from north, while drawn live: a
+    /// small arrow on the pin's edge.
+    var heading: Double? = nil
     @ObservedObject private var photos = FamilyPhotos.shared
 
-    static func tone(for person: FamilyPerson) -> Color {
-        if person.isSelf { return SR.ink }
-        switch person.status {
-        case "home": return SR.accentInk
-        case "out": return SR.accent
-        default: return SR.inkGhost
-        }
-    }
+    private var known: Bool { person.status == "home" || person.status == "out" }
 
     var body: some View {
-        let size: CGFloat = emphasised ? 38 : 30
+        let size: CGFloat = emphasised ? 42 : 36
         Group {
             if let image = photos.image(id: nil, subject: person.subject) {
                 FamilyPhotoCircle(image: image, size: size)
             } else {
                 Text(person.initial)
-                    .font(SR.monoBold(emphasised ? 15 : 13))
+                    .font(SR.monoBold(emphasised ? 16 : 14))
                     // The largest text sizes left "…" in a pin that does not grow.
                     .lineLimit(1)
                     .minimumScaleFactor(0.4)
-                    .foregroundStyle(SR.paper)
+                    .foregroundStyle(.white)
                     .frame(width: size, height: size)
-                    .background(Self.tone(for: person), in: Circle())
+                    .background(colour, in: Circle())
             }
         }
-            .overlay(Circle().stroke(SR.paper, lineWidth: 2.5))
-            .shadow(color: SR.ink.opacity(0.25), radius: 3, y: 1)
-            .accessibilityLabel("\(person.name), \(person.line)")
+        .saturation(known ? 1 : 0.25)
+        .overlay(Circle().stroke(.white, lineWidth: 2.5))
+        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+        .overlay {
+            if let heading {
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundStyle(colour)
+                    .padding(2.5)
+                    .background(Circle().fill(.white))
+                    .offset(y: -(size / 2 + 7))
+                    .rotationEffect(.degrees(heading))
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay {
+            if let moving = person.moving {
+                // The right shoulder, or the left while the arrow is on it.
+                let right = heading.map { !(5...95).contains($0.truncatingRemainder(dividingBy: 360)) } ?? true
+                TravelBadge(symbol: moving.symbol, size: size * 0.5)
+                    .offset(x: size * (right ? 0.4 : -0.4), y: -size * 0.4)
+            }
+        }
+        .contentShape(Circle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(person.name), \(person.line)")
     }
 }
 

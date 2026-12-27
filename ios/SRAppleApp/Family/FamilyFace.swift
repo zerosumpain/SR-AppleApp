@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A person's circle: their initials on their own colour — the colour their
-/// pin, Orbit body and ribbon wear (`SR.PersonHue`), so a line in msg family
+/// pin, Orbit body and day line wear (`SR.PersonHue`), so a line in msg family
 /// and a dot on the map are plainly the same person.
 ///
 /// The colours are dealt over the household's subjects, so they come from the

@@ -38,6 +38,10 @@ TESTS+=(ReadChartsTests.swift ReadDemoTests.swift OutingLineTests.swift Insights
 PURE+=(Health/Reads/RouteLine.swift)
 TESTS+=(RouteLineTests.swift)
 
+# Family tracking: everyone's day, live playback, walking.
+PURE+=(Family/FamilyLiveMotion.swift Family/FamilyDayMath.swift Family/FamilyWalking.swift)
+TESTS+=(FamilyLiveMotionTests.swift FamilyDayMathTests.swift FamilyWalkingTests.swift)
+
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 

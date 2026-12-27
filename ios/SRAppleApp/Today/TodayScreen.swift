@@ -209,6 +209,10 @@ struct TodayScreen: View {
                                  Task { await alerts.markRead(alert.id) }
                              },
                              openFamily: { router.show(.family) },
+                             openPerson: { subject in
+                                 router.show(.family)
+                                 router.push(FamilyPersonRoute(subject: subject), on: .family)
+                             },
                              open: open, tail: tail, openBody: openBody)
             }
             .padding(.bottom, 20)

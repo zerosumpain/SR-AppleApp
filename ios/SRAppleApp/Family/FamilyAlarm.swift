@@ -19,10 +19,11 @@ import UserNotifications
 ///   siren or morse file as its sound (28 s), time-sensitive so it breaks
 ///   through a Focus that allows it. A switched-to-silent phone vibrates but
 ///   stays quiet; only a CRITICAL alert overrides the switch, and that needs
-///   Apple's Critical Alerts entitlement. The site sends critical alerts the
-///   moment `APNS_CRITICAL_ALERTS=1` is set — after Apple grants it and the
-///   entitlement is in the provisioning profile (an entitlement the profile
-///   lacks fails the archive, so it is NOT in `SRAppleApp.entitlements` yet).
+///   Apple's Critical Alerts entitlement. Apple grants it by request; the
+///   first build after it is ticked on the App ID is signed with it
+///   (`scripts/asc-app-links.py`), each phone then asks its owner once
+///   (`AlarmReach`), and the site sends critical alerts when
+///   `APNS_CRITICAL_ALERTS=1` is set.
 /// - **The push is usually redacted:** a phone with notification details off
 ///   (the default) gets "Family alarm" with no name or place, so the app
 ///   fills both in from `GET /api/native/family/alarm` as soon as it rings.
@@ -298,6 +299,86 @@ final class FamilyAlarmStore: ObservableObject {
     }
 }
 
+// MARK: - Whether this phone will ring
+
+/// Whether an alarm can sound on this phone while it is locked and on silent.
+@MainActor
+final class AlarmReach: ObservableObject {
+    static let shared = AlarmReach()
+
+    enum State {
+        /// It rings at full volume, whatever the switch and Focus say.
+        case ready
+        /// Notifications, or Critical Alerts, are off for the app here.
+        case off
+        /// This build is not signed for it: Apple has not granted it.
+        case notGranted
+    }
+
+    @Published private(set) var state: State?
+    private static let askedKey = "family-alarm-critical-asked"
+    private static var granted: Bool { Bundle.main.object(forInfoDictionaryKey: "SRCriticalAlerts") as? String == "YES" }
+
+    func read() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus != .authorized {
+            state = .off
+        } else if !Self.granted {
+            state = .notGranted
+        } else {
+            state = settings.criticalAlertSetting == .enabled ? .ready : .off
+        }
+    }
+
+    /// iOS asks about critical alerts on a sheet of its own. Once, and only of
+    /// somebody who already has notifications from here.
+    func askOnce() async {
+        await read()
+        guard Self.granted, state == .off, FamilyAlarmStore.shared.available, !SRDemo.isOn,
+              !UserDefaults.standard.bool(forKey: Self.askedKey) else { return }
+        let centre = UNUserNotificationCenter.current()
+        guard await centre.notificationSettings().authorizationStatus == .authorized else { return }
+        UserDefaults.standard.set(true, forKey: Self.askedKey)
+        _ = try? await centre.requestAuthorization(options: [.alert, .sound, .badge, .criticalAlert])
+        await read()
+    }
+}
+
+/// The answer, on the alarm sheet, in words.
+private struct AlarmReachNote: View {
+    @ObservedObject private var reach = AlarmReach.shared
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Group {
+            switch reach.state {
+            case .ready:
+                Label("When someone else raises it, this phone rings at full volume, even on silent.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(SR.good)
+            case .notGranted:
+                Label("When someone else raises it, this phone only vibrates if it's locked and on silent.", systemImage: "speaker.slash.fill")
+                    .foregroundStyle(SR.warn)
+            case .off:
+                Button {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                } label: {
+                    Label("This phone may stay quiet when someone else raises it. Tap to allow notifications and Critical Alerts.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(SR.error)
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+            case nil:
+                // Not EmptyView: that never appears, so `.task` would never run.
+                Color.clear.frame(height: 1)
+            }
+        }
+        .font(SR.Text.secondary())
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("family-alarm-reach")
+        .task { await reach.read() }
+    }
+}
+
 // MARK: - The sound
 
 /// The siren on a loop, through the silent switch, with the phone vibrating.
@@ -476,6 +557,7 @@ struct RaiseAlarmSheet: View {
                         }
                         testButton
                     }
+                    AlarmReachNote()
                     if let failure = store.failure {
                         Text(failure)
                             .font(SR.Text.secondary())

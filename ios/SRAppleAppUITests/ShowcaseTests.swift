@@ -25,6 +25,11 @@ final class ShowcaseTests: XCTestCase {
         soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
         settle(app, on: byId(app, "family-orbit"), seconds: 2.5)
         attach(app, "Showcase — Home")
+        byId(app, "orbit-sam").tap()
+        soft(byId(app, "family-pin-sam").waitForExistence(timeout: 8), "Sam's face on Home did not open Sam's page")
+        attach(app, "Showcase — Home, a face tapped")
+        openTab(app, "Home")
+        settle(app)
 
         // Home is long: every tile, a screen at a time.
         for index in 1...5 {
@@ -666,6 +671,17 @@ final class ShowcaseTests: XCTestCase {
         soft(robin.exists && kit.exists && robin.frame.midY - kit.frame.midY > 60, "the map did not come back to the family")
         attach(app, "Showcase — Family, map after a drag")
         app.selectFamilyTop("Orbit")
+        let day = byId(app, "family-day")
+        if scroll(app, to: day) {
+            app.swipeUp()
+            settle(app)
+            attach(app, "Showcase — Family, everyone's day")
+            day.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3)).tap()
+            attach(app, "Showcase — Family, everyone's day under a finger")
+            app.swipeDown(); app.swipeDown()
+        } else {
+            soft(false, "no day chart on Family")
+        }
 
         // A pile opens its people below at a tap — for three seconds — and
         // then Sam's card is a link. No settling in between: it folds.

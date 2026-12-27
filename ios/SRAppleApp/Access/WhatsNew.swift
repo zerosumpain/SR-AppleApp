@@ -34,6 +34,18 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-27-family-live", when: "December 2026", title: "Family, live", items: [
+            WhatsNewItem(icon: "hand.tap", title: "Tap a face",
+                         detail: "On Home, tap someone's circle to open their page. A small icon on the circle shows when they're walking, driving or on a train, and under their name is where they've got to."),
+            WhatsNewItem(icon: "chart.xyaxis.line", title: "Everyone's day, easier to read",
+                         detail: "At the foot of Family, each person now has a line of their own: flat at home, higher the further away they went. Run a finger along it to see where everyone was at that time."),
+            WhatsNewItem(icon: "location.north.line", title: "Watch them move",
+                         detail: "On Family, choose Map. When someone's out and about, their dot glides along the road they're taking, a few seconds behind, with a short trail and an arrow showing which way they're going. Everyone's pin is now the same colour as their circle, and a tap opens their page. If their signal drops, the route they took fills in when it comes back."),
+            WhatsNewItem(icon: "bell.badge", title: "Alerts that arrive on time",
+                         detail: "\"Arrived at school\" now comes straight away, not when your phone next wakes up. Leaving and arriving are both noticed within about half a minute. If someone's battery drops to 15%, the family is told once. Tap an alert to see that person."),
+            WhatsNewItem(icon: "figure.walk.motion", title: "Your walking",
+                         detail: "From your own page on Family: your usual walking pace and whether it's getting quicker, the journeys you make most with how long each takes and how fast you walk it, and how you walk from Apple Health."),
+        ]),
         WhatsNewRelease(id: "2026-12-25-jkai-gets-on-with-it", when: "December 2026", title: "jkai gets on with it", items: [
             WhatsNewItem(icon: "checklist", title: "It shows you its steps",
                          detail: "Ask for something bigger and jkai says how it'll go about it, then ticks each step off as it goes."),

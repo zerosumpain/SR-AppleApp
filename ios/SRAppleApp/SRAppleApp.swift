@@ -449,8 +449,15 @@ import Combine
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
+        // Arrived, left, heading home, low battery, stopped: the person it is
+        // about, on Family (the site names them since 2026-11-09). One that
+        // names nobody — an older push, or a private preview — opens Family.
         if category == "household" {
-            Self.pending.tab = .today
+            if let subject = HouseholdAlerts.subject(userInfo: content.userInfo) {
+                Self.pending.familyPerson = subject
+            } else {
+                Self.pending.tab = .family
+            }
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
@@ -522,6 +529,8 @@ import Combine
     var familyPage: FamilyPage?
     /// The msg family thread that notification was about.
     var familyThread: String?
+    /// The person a household alert was about, to open on Family.
+    var familyPerson: String?
     /// A trip day, from a tapped trip alert.
     var trip: TripLink?
     /// A capture, from a tapped "Capture ready".
@@ -565,6 +574,13 @@ import Combine
             router.openFamilyPage(familyPage, thread: familyThread)
             self.familyPage = nil
             familyThread = nil
+            tab = nil
+        }
+        if let familyPerson {
+            router.show(.family)
+            // Family on the tab bar or in the hub: `push` finds its stack.
+            if AccessStore.shared.allows(.family) { router.push(FamilyPersonRoute(subject: familyPerson), on: .family) }
+            self.familyPerson = nil
             tab = nil
         }
         if let trip {
@@ -658,6 +674,7 @@ import Combine
                                 if companion.paired { Task { await companion.sync(); await companion.continueBackfill() } }
                                 Task { await SiteClient.shared.retryPendingRevocations(); await PushRegistration.shared.sync(); await Presence.shared.sync() }
                                 Task { await RecordingQueue.shared.flush() }
+                                Task { await AlarmReach.shared.askOnce() }
                                 Task { await CaptureStore.shared.drain() }
                             }
                             if phase == .background {
