@@ -36,6 +36,7 @@ struct TripDayScreen: View {
     var group: String? = nil
     @ObservedObject private var store = TripStore.shared
     @ObservedObject private var offPlan = TripOffPlan.shared
+    @ObservedObject private var nextStep = TripNextReminders.shared
     @ObservedObject private var trail = TripTrail.shared
     @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var scenePhase
@@ -128,6 +129,12 @@ struct TripDayScreen: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: toast?.id)
+        // "Directions" pressed on the reminder, with this day on screen or on its way.
+        .onChange(of: nextStep.walk, initial: true) { _, walk in
+            guard let walk, walk.id.hasPrefix("trip:\(tripId):\(date):") else { return }
+            nextStep.walk = nil
+            following = walk
+        }
         .onAppear {
             guard !previewTaken else { return }
             previewTaken = true
@@ -331,9 +338,16 @@ struct TripDayScreen: View {
                 } else if let offPlanToday {
                     TripOffPlanCard(prompt: offPlanToday, part: .head)
                 } else if isToday {
-                    TripHereCard(day: day, progress: progress, nowMin: nowMin, clock: clock)
+                    // Staying on purpose is not running late.
+                    let held = nextStep.held(tripId, date)
+                    TripHereCard(day: held.map { staying(day, $0) } ?? day,
+                                 progress: held == nil ? progress : store.progressToTell(tripId, date, now: now) ?? progress,
+                                 nowMin: nowMin, clock: clock)
                     if let next = nextIndex, next > 0, next < day.stops.count, let leg = day.leg(before: next) {
                         TripLegGlance(leg: leg, from: day.stops[next - 1], to: day.stops[next], bundle: bundle, date: date, following: $following)
+                    }
+                    if let moment = nextStep.moment(tripId, date, now: now) {
+                        TripNextStepCard(tripId: tripId, moment: moment)
                     }
                 } else {
                     dayHeader(day, clock: clock, past: date < clock.localDate(now))
@@ -554,6 +568,13 @@ struct TripDayScreen: View {
     }
 
     // MARK: Pieces
+
+    /// The day with a stay the plan was not moved for, for the header only.
+    private func staying(_ day: PlannedDay, _ stay: TripNextReminders.Stay) -> PlannedDay {
+        var d = day
+        if let i = d.index(of: stay.stopId) { d.stops[i].departMin = stay.until }
+        return d
+    }
 
     @ViewBuilder
     private func notes(_ bundle: TripBundle) -> some View {

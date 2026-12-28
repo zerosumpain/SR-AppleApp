@@ -112,6 +112,9 @@ final class TripStore: ObservableObject {
         var changes: [String: TripChangeRecord]? = nil
         /// v8: the answer this phone voted for, by question id.
         var votes: [String: String]? = nil
+        /// Stops added on this phone, by trip, until the site's own copy of
+        /// the trip has them.
+        var added: [String: [TripWish]]? = nil
     }
 
     @Published private(set) var summaries: [TripSummary] = []
@@ -194,6 +197,11 @@ final class TripStore: ObservableObject {
     /// dropped (`TripProgress.toTell`).
     func progressToTell(_ tripId: String, _ date: String, now: Date = Date()) -> TripProgress? {
         guard let day = day(tripId, date), let clock = clock(tripId) else { return nil }
+        // Staying longer than the plan has them, on purpose: still there.
+        if let held = TripNextReminders.shared.held(tripId, date), let i = day.index(of: held.stopId), let next = day.index(of: held.nextId) {
+            return TripProgress(phase: .at(i), next: next, leaveMin: held.until, behindMin: 0,
+                                doneStopIds: TripNextStep.done(day: day, here: i, marks: marks(tripId)), atStopId: held.stopId)
+        }
         return TripProgress.toTell(day: day, marks: marks(tripId), nowMin: clock.minutes(now), clock: clock)
     }
 
@@ -256,7 +264,8 @@ final class TripStore: ObservableObject {
             switch try await TripsAPI.bundle(id, etag: bundles[id]?.etag) {
             case .unchanged:
                 break
-            case .fresh(let bundle, _):
+            case .fresh(var bundle, _):
+                keepAdded(&bundle)
                 bundles[id] = bundle
                 TripFiles.write(bundle, Self.bundleFile(id))
                 settleLocalDays(id)
@@ -269,6 +278,42 @@ final class TripStore: ObservableObject {
         } catch {
             // Kept: the cached bundle is the day's map and plan.
         }
+    }
+
+    /// The site's copy may be older than a stop added here a moment ago: the
+    /// day on this phone names it, so it is kept until the site has it.
+    private func keepAdded(_ bundle: inout TripBundle) {
+        let id = bundle.trip.id
+        guard let mine = local.added?[id], !mine.isEmpty else { return }
+        let has = Set(bundle.wishes.map(\.id)), today = TripClock(bundle.trip.timeZone).localDate(Date())
+        let waiting = mine.filter { !has.contains($0.id) && ($0.fixedDate ?? today) >= today }
+        bundle.wishes += waiting
+        if waiting.count != mine.count {
+            local.added?[id] = waiting.isEmpty ? nil : waiting
+            persistLocal()
+        }
+    }
+
+    /// A place put into the day on this phone. The site makes the wish under
+    /// the same id, and takes its facts from the research when `placeId`
+    /// names a place there. The day itself follows as `option-applied`.
+    func addStop(_ wish: TripWish, placeId: String?, tripId: String, at: Date = Date()) {
+        var all = local.added ?? [:]
+        all[tripId] = (all[tripId] ?? []).filter { $0.id != wish.id } + [wish]
+        local.added = all
+        persistLocal()
+        edit(tripId) { b in
+            b.wishes.removeAll { $0.id == wish.id }
+            b.wishes.append(wish)
+        }
+        var detail: [String: TripJSON] = ["title": .string(wish.title)]
+        if let s = wish.durationSec { detail["durationSec"] = .number(s) }
+        if let p = wish.place?.location { detail["location"] = .object(["lat": .number(p.lat), "lng": .number(p.lng)]) }
+        if let placeId { detail["placeId"] = .string(placeId) }
+        TripEventQueue.shared.add(
+            TripEvent(clientId: UUID().uuidString.lowercased(), kind: .stopAdded, stopId: nil, wishId: wish.id, at: Self.iso(at), detail: detail),
+            trip: tripId, basePlanVersion: bundles[tripId]?.plan?.version ?? 0
+        )
     }
 
     /// Phone versions of days that are no longer running, and that the
@@ -299,7 +344,9 @@ final class TripStore: ObservableObject {
         TripFiles.remove(Self.bundleFile(id))
         local.days[id] = nil
         local.marks[id] = nil
+        local.added?[id] = nil
         persistLocal()
+        TripNextReminders.shared.forget(id)
         await TripReminders.sync(Array(bundles.values))
         TripArrivals.shared.refresh()
         return nil

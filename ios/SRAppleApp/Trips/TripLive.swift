@@ -34,7 +34,7 @@ final class TripLive {
             return
         }
         let trip = running.bundle.trip
-        let content = ActivityContent(state: state, staleDate: state.arrive.addingTimeInterval(30 * 60))
+        let content = ActivityContent(state: state, staleDate: max(state.arrive, state.leave).addingTimeInterval(30 * 60))
         Task {
             // One activity: the one for this trip is updated, any other ended.
             var current: Activity<TripAttributes>?
