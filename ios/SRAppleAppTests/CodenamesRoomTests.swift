@@ -47,7 +47,7 @@ final class CodenamesRoomTests: XCTestCase {
     func testAnOperativesRoomCarriesNoKey() throws {
         let room = try decode(wire(me: "p_d", key: false))
         XCTAssertEqual(room.kind, .codenames)
-        XCTAssertEqual(room.phase, .unknown, "guess is Codenames' own phase")
+        XCTAssertEqual(room.phase, .unknown, "guess is Spy Words' own phase")
         XCTAssertEqual(CodenamesScreenPhase.of(room), .guess)
         let state = try XCTUnwrap(room.codenames)
         XCTAssertNil(state.key)
@@ -116,7 +116,7 @@ final class CodenamesRoomTests: XCTestCase {
 
     func testTheGameIsOnTheShelfUnderTheServersId() {
         XCTAssertEqual(GameKind(rawValue: "codenames"), .codenames)
-        XCTAssertEqual(GameKind.codenames.title, "Codenames")
+        XCTAssertEqual(GameKind.codenames.title, "Spy Words")
         XCTAssertEqual(GameCategory.of("codenames"), .word)
         XCTAssertEqual(GamesPagePlan.playersChip("codenames", onPhone: false), "2–8")
         XCTAssertFalse(GameKind.codenames.playsOnPhone)

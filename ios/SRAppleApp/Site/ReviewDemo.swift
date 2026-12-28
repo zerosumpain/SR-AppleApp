@@ -70,6 +70,8 @@ final class ReviewDemo: ObservableObject {
     /// Bring every shared piece of state into line with the flag.
     private func settle() {
         SRDemoSession.shared.reset()
+        // Asked in the demo too, and a yes given there is not one for real.
+        AIConsent.shared.withdraw()
         SiteClient.shared.demoChanged()
         AccessStore.shared.demoChanged()
         // Shared stores that outlive `ContentView`: drop whatever they read.

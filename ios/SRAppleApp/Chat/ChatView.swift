@@ -113,9 +113,9 @@ struct ThreadListScreen: View {
         // a second thread onto the same destination without this keeps the
         // first thread's store — the screen would show the wrong transcript.
         // The old code was a sheet, where identity changed for free.
-        .navigationDestination(for: Conversation.self) { ChatScreen(conversation: $0).id($0.id) }
-        .navigationDestination(for: ThreadReference.self) { ChatScreen(conversation: .placeholder(id: $0.id)).id($0.id) }
-        .navigationDestination(for: JkaiQuickStart.self) { ChatScreen(conversation: $0.conversation, opening: $0.prompt).id($0.conversation.id) }
+        .navigationDestination(for: Conversation.self) { thread in AIConsentGate { ChatScreen(conversation: thread).id(thread.id) } }
+        .navigationDestination(for: ThreadReference.self) { thread in AIConsentGate { ChatScreen(conversation: .placeholder(id: thread.id)).id(thread.id) } }
+        .navigationDestination(for: JkaiQuickStart.self) { start in AIConsentGate { ChatScreen(conversation: start.conversation, opening: start.prompt).id(start.conversation.id) } }
         // A question handed in by Siri, a Shortcut or the Home Screen's "Ask
         // jkai". It opens a NEW thread rather than the last one: a dictated
         // question has no context, and dropping it into whatever was last on

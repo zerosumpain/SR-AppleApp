@@ -2,6 +2,15 @@ import XCTest
 @testable import SRAppleApp
 
 final class CompanionTests: XCTestCase {
+    /// A deleted and reinstalled app keeps its token (Keychain) and loses its
+    /// server address (UserDefaults).
+    @MainActor func testAReinstalledPhoneStillKnowsItsServer() {
+        XCTAssertEqual(API.startingServer(saved: nil, token: "kept"), SiteClient.defaultOrigin)
+        let own = URL(string: "https://companion.example.org")!
+        XCTAssertEqual(API.startingServer(saved: own, token: "kept"), own)
+        XCTAssertNil(API.startingServer(saved: nil, token: nil), "a phone never paired must not guess a server")
+    }
+
     func testMovementCadenceAndStationaryReturn() {
         var policy = MovementPolicy()
         let start = Date(timeIntervalSince1970: 100000)

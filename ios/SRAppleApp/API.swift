@@ -33,7 +33,18 @@ enum Keychain {
 @MainActor final class API {
     var baseURL: URL?
     var token: String?
-    init() { baseURL = UserDefaults.standard.url(forKey: "server"); token = Keychain.read() }
+    init() {
+        token = Keychain.read()
+        baseURL = Self.startingServer(saved: UserDefaults.standard.url(forKey: "server"), token: token)
+    }
+    /// Deleting the app clears `UserDefaults` but not the Keychain, so a
+    /// reinstalled phone holds a token with no address to use it at. Without
+    /// one every request fails before it is sent, `disconnect` included: the
+    /// phone reads as connected and can neither sync nor be disconnected.
+    /// Every phone is paired to the site's own address, so use that.
+    static func startingServer(saved: URL?, token: String?) -> URL? {
+        saved ?? (token == nil ? nil : SiteClient.defaultOrigin)
+    }
     static func validateURL(_ text: String) throws -> URL {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/" else {
             throw CompanionError.message("Enter an HTTPS server origin, for example https://strangeramblings.com. Local device tests also need trusted HTTPS.")

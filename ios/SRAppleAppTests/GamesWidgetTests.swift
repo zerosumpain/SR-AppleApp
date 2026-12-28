@@ -10,7 +10,7 @@ final class GamesWidgetTests: XCTestCase {
     /// Tuesday 27 October 2026, 10:00 in London (GMT).
     private let ten = Date(timeIntervalSince1970: 1_793_095_200)
     private var ms: Double { ten.timeIntervalSince1970 * 1000 }
-    private let titles = ["chess": "Chess", "quiz-night": "Quiz Night", "wordle-race": "Wordle Race", "homestead": "Homestead"]
+    private let titles = ["chess": "Chess", "quiz-night": "Quiz Night", "wordle-race": "Word Race", "homestead": "Homestead"]
 
     private typealias Invite = GamesWidgetFeed.Invite
     private typealias Room = GamesWidgetFeed.Room

@@ -54,6 +54,7 @@ enum QuickAnswerRunner {
     static func ask(_ question: String, surface: String, client: SiteClient = .shared) async -> String {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "What would you like to know?" }
+        guard AIConsent.shared.allowed else { return AIConsent.refusal }
         let request = QuickAnswer.request(question: trimmed, surface: surface)
         let outcome = await QuickAnswer.run(
             sleep: { seconds in try? await Task.sleep(for: .seconds(seconds)) },

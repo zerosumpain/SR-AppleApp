@@ -46,6 +46,15 @@ struct ViewedPerson { let email: String }
     var viewingAs: ViewedPerson? = nil
 }
 
+/// The app's own keeps the answer on the phone; here it is a yes until told otherwise.
+@MainActor final class AIConsent {
+    static let shared = AIConsent()
+    static let refusal = "Not without a yes."
+    private(set) var allowed = true
+    func allow() { allowed = true }
+    func withdraw() { allowed = false }
+}
+
 enum VoiceTranscriber { static func transcribe(_ data: Data) async -> String? { nil } }
 enum SRDemo { static let isOn = false }
 enum SRDemoFixtures { static let threadMarks: [String: Set<JkaiRowMark>] = [:] }

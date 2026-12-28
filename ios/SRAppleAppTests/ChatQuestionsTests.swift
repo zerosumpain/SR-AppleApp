@@ -25,6 +25,7 @@ final class ChatQuestionsTests: XCTestCase {
         site.reset()
         credential = SiteClient.shared.pretendPaired("a stand-in's token")
         SiteClient.shared.useLiveTransport([StandInSite.Wire.self])
+        AIConsent.shared.allow()
         store = ChatStore(conversationId: StandInSite.thread)
         shown = []
         watching = [
@@ -379,6 +380,16 @@ final class ChatQuestionsTests: XCTestCase {
         await finished()
         XCTAssertEqual(store.messages.map(\.id), ["question", "answer"])
         XCTAssertEqual(shown, ["a"])
+    }
+
+    /// App Store guideline 5.1.2(i): no yes, no message.
+    func testNothingIsSentWithoutAYesToOutsideAI() async {
+        let before = site.turns
+        AIConsent.shared.withdraw()
+        await store.send("Never mind")
+        XCTAssertEqual(store.message, AIConsent.refusal)
+        XCTAssertTrue(store.messages.isEmpty)
+        XCTAssertEqual(site.turns, before)
     }
 
     /// The same, and a message of one's own has gone meanwhile: the question

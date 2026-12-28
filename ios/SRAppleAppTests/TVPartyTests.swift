@@ -77,7 +77,7 @@ final class TVPartyTests: XCTestCase {
     }
 
     func testThePartyDecodes() throws {
-        let a = try answer(game: "boggle", roomId: nil, notice: "Two more for Codenames.")
+        let a = try answer(game: "boggle", roomId: nil, notice: "Two more for Spy Words.")
         XCTAssertEqual(a.me.id, "p_aaaaaaaaaaaa")
         XCTAssertNil(a.seat, "today's site sends no seat")
         XCTAssertEqual(a.party.code, "BCDF")
@@ -85,7 +85,7 @@ final class TVPartyTests: XCTestCase {
         XCTAssertEqual(a.party.members.map(\.name), ["Sam", "Nan"])
         XCTAssertEqual(a.party.members.last?.kind, "guest")
         XCTAssertEqual(a.party.members.last?.online, false)
-        XCTAssertEqual(a.party.notice, "Two more for Codenames.")
+        XCTAssertEqual(a.party.notice, "Two more for Spy Words.")
         XCTAssertNil(a.party.roomId)
         XCTAssertEqual(a.party.gameTitle, "Kelloggle")
         XCTAssertEqual(a.party.whoIsIn, "Sam and Nan")

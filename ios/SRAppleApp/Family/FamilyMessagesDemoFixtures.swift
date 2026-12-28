@@ -19,6 +19,8 @@ extension SRDemoFixtures {
         case ("POST", 6) where parts[5] == "replies":
             guard let text = FamilyMessagesDemo.body(body) else { return nil }
             return FamilyMessagesDemo.shared.reply(text, to: parts[4], clock: clock)
+        case ("PUT", 5) where parts[4] == "blocks":
+            return FamilyMessagesDemo.shared.block(body, clock: clock)
         case ("DELETE", 5):
             FamilyMessagesDemo.shared.delete(parts[4])
             return #"{"ok":true}"#
@@ -36,12 +38,14 @@ final class FamilyMessagesDemo: @unchecked Sendable {
     private var sent: [FamilyMessage] = []
     private var replies: [String: [FamilyMessageReply]] = [:]
     private var count = 0
+    private var blocked: [FamilyMessageBlock] = []
 
     func reset() {
         lock.lock(); defer { lock.unlock() }
         sent = []
         replies = [:]
         count = 0
+        blocked = []
     }
 
     static func body(_ data: Data?) -> String? {
@@ -92,9 +96,10 @@ final class FamilyMessagesDemo: @unchecked Sendable {
         let messages = (sent + seeded(clock)).map { m -> FamilyMessage in
             var m = m
             m.replies += replies[m.id] ?? []
+            m.replies.removeAll { r in blocked.contains { $0.id == r.fromId } }
             return m
-        }
-        return encode(FamilyMessagesFeed(me: .init(id: "f_sam"), messages: messages))
+        }.filter { m in !blocked.contains { $0.id == m.fromId } }
+        return encode(FamilyMessagesFeed(me: .init(id: "f_sam"), messages: messages, blocked: blocked))
     }
 
     func send(_ text: String, clock: SRDemoFixtures.DemoClock) -> String? {
@@ -113,6 +118,20 @@ final class FamilyMessagesDemo: @unchecked Sendable {
                                        reaction: FamilyMessages.reactions.contains(text), at: clock.iso(minutesAgo: 0))
         replies[id, default: []].append(reply)
         return #"{"pushed":1}"#
+    }
+
+    /// As the site does it: these hours from now, or 0 to end it.
+    func block(_ data: Data?, clock: SRDemoFixtures.DemoClock) -> String? {
+        guard let data, let ask = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = ask["personId"] as? String, let hours = ask["hours"] as? Int else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        blocked.removeAll { $0.id == id }
+        if hours > 0 {
+            let name = seeded(clock).first { $0.fromId == id }?.fromName
+                ?? seeded(clock).flatMap(\.replies).first { $0.fromId == id }?.fromName ?? "Someone"
+            blocked.append(FamilyMessageBlock(id: id, name: name, until: clock.iso(minutesAgo: Double(-hours * 60))))
+        }
+        return #"{"ok":true}"#
     }
 
     /// Take back something sent this session; the seeded lines stay.

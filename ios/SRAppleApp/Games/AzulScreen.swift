@@ -40,7 +40,7 @@ struct AzulScreen: View {
 
     var body: some View {
         content
-            .navigationTitle("Azul")
+            .navigationTitle("Tile Table")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar(immersive ? .hidden : .visible, for: .navigationBar)
@@ -55,7 +55,7 @@ struct AzulScreen: View {
             }
             .toolbar { toolbarItems }
             .sheet(isPresented: $showingHowTo) {
-                TableHowToSheet(game: "Azul", steps: AzulHowTo.steps, note: howToNote, id: "azul-how-to")
+                TableHowToSheet(game: "Tile Table", steps: AzulHowTo.steps, note: howToNote, id: "azul-how-to")
             }
             .sheet(isPresented: $showingTV) {
                 GameScreenPairingSheet(roomId: roomId, game: GameKind.azul.rawValue, prefix: "azul")
@@ -378,7 +378,7 @@ struct AzulBanner: View {
     }
 
     private var kicker: String {
-        var bits = ["Azul", "round \(max(1, state?.round ?? 1))"]
+        var bits = ["Tile Table", "round \(max(1, state?.round ?? 1))"]
         if state?.isAsync == true { bits.append("over days") } else { bits.append(GameDifficulty.label(for: room.difficulty)) }
         return bits.joined(separator: " · ")
     }
@@ -800,7 +800,7 @@ struct AzulFinished: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SR.sectionGap) {
-                SRPageHeader(kicker: "Azul · \(GameDifficulty.label(for: room.difficulty)) · final",
+                SRPageHeader(kicker: "Tile Table · \(GameDifficulty.label(for: room.difficulty)) · final",
                              title: GameResults.title(room, solo: "Game over", none: "Game over"),
                              strap: GameResults.strap(room))
 

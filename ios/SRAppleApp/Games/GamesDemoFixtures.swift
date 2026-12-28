@@ -1270,7 +1270,7 @@ extension SRDemoFixtures {
         var games: [String] = []
         if !shots {
             games.append("""
-            {"game": "boggle", "title": "Boggle", "scored": true, "rows": [
+            {"game": "boggle", "title": "Kelloggle", "scored": true, "rows": [
               {"rank": 1, "playerId": "p_alex", "name": "Alex", "best": \(14 + scale), "bestLabel": "5×5 · 2 minutes · medium", "wins": \(scale), "played": \(2 * scale)},
               {"rank": 2, "playerId": "p_sam", "name": "Sam", "best": \(9 + scale), "bestLabel": "4×4 · 90 seconds · easy", "wins": \(scale), "played": \(2 * scale)}
             ]}
@@ -1285,7 +1285,7 @@ extension SRDemoFixtures {
         """)
         if !shots {
             games.append("""
-            {"game": "wordle-race", "title": "Wordle Race", "scored": false, "rows": [
+            {"game": "wordle-race", "title": "Word Race", "scored": false, "rows": [
               {"rank": 1, "playerId": "p_robin", "name": "Robin", "best": null, "bestLabel": null, "wins": \(scale), "played": \(scale)},
               {"rank": 2, "playerId": "p_alex", "name": "Alex", "best": null, "bestLabel": null, "wins": 0, "played": \(scale)}
             ]}
