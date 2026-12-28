@@ -340,7 +340,9 @@ jobs:
     runs-on: macos-26
     # 45, not 30: on 2026-10-30 the games overhaul's nine new games ran a
     # slow runner past 30 minutes in dsymutil, where a quick one took 20.
-    timeout-minutes: 45
+    # 70, not 45: by 2026-12-27 it took 31 to 44 minutes depending on the
+    # runner, and on 2026-12-28 two runs were cut off at 45.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -359,7 +361,9 @@ jobs:
           # arm64 alone took 13.
           xcodebuild build -project ios/SRAppleApp.xcodeproj -scheme SRAppleApp -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | tee release-build.log
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        # Always: a job that runs out of time counts as cancelled, and that is
+        # the one whose log is wanted.
+        if: ${{ always() }}
         with:
           name: ios-release-build-log
           path: release-build.log

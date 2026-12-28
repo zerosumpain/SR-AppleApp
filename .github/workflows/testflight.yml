@@ -50,8 +50,9 @@ jobs:
     runs-on: macos-26
     environment: testflight
     # Archive, export and upload ran 26-29 minutes before the games overhaul
-    # (2026-10-30) added nine games; 55 leaves a slow runner room to finish.
-    timeout-minutes: 55
+    # (2026-10-30) added nine games, and 47-52 by 2026-12-28; 80 leaves a slow
+    # runner room to finish.
+    timeout-minutes: 80
     # Write, for the ad-hoc copy's draft release only (scripts/publish-adhoc.sh).
     permissions:
       contents: write
