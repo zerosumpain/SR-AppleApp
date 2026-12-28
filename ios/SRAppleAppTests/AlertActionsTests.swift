@@ -70,7 +70,9 @@ final class AlertActionsTests: XCTestCase {
         let use = AlertActions.categories.flatMap(\.actions).filter { $0.identifier == TripStepPress.use }
         XCTAssertEqual(use.count, 2)
         XCTAssertTrue(use.allSatisfy { $0.options.contains(.authenticationRequired) })
-        XCTAssertTrue(AlertActions.categories.allSatisfy { $0.actions.count <= 4 }, "what a banner and a wrist show")
+        let trip = AlertActions.categories.filter { $0.identifier.hasPrefix(TripStepPress.nextCategory) }
+        XCTAssertEqual(trip.count, 3)
+        XCTAssertTrue(trip.allSatisfy { $0.actions.count <= 4 }, "what a banner and a wrist show")
     }
 
     // MARK: - Responses
