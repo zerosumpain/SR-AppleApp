@@ -13,24 +13,18 @@ struct NewsFieldView: View {
     private static let height: CGFloat = 250
     private static let inset: CGFloat = 18
     /// Room for a numbered dot and a hair round it, on the narrowest phone.
-    static let gap = (x: 25.0 / 270, y: 25.0 / Double(height - inset * 2))
+    static let gap = (x: 25.0 / 249, y: 25.0 / Double(height - inset * 2))
 
     private var shown: NewsLine.Dot? { dots.first { $0.id == picked } ?? dots.first { $0.place == 1 } ?? dots.first }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    grid(geo.size)
-                    // The least first, so a numbered one is never under another.
-                    ForEach(dots.reversed()) { dot in
-                        mark(dot).position(at(dot, in: geo.size))
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(SpatialTapGesture().onEnded { tap in pick(tap.location, in: geo.size) })
+            // What the two ways mean is said outside the box, where no dot is.
+            VStack(alignment: .leading, spacing: 4) {
+                axis("More talked about")
+                picture
+                axis("Gaining faster").frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(height: Self.height)
             // The stories themselves are all below, each with its three figures.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(dots.count) stories by how popular they are and how fast they are moving")
@@ -38,8 +32,25 @@ struct NewsFieldView: View {
             key
             if let shown { story(shown) }
         }
-        .padding(.horizontal, SRLine.trailing)
+        // Beside the line, where the words of every other stop are.
+        .padding(.leading, SRLine.words)
+        .padding(.trailing, SRLine.trailing)
         .padding(.top, 8)
+    }
+
+    private var picture: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SR.inkMuted.opacity(0.35), lineWidth: 1)
+                // The least first, so a numbered one is never under another.
+                ForEach(dots.reversed()) { dot in
+                    mark(dot).position(at(dot, in: geo.size))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(SpatialTapGesture().onEnded { tap in pick(tap.location, in: geo.size) })
+        }
+        .frame(height: Self.height)
     }
 
     private func at(_ dot: NewsLine.Dot, in size: CGSize) -> CGPoint {
@@ -56,21 +67,8 @@ struct NewsFieldView: View {
         picked = nearest.id
     }
 
-    private func grid(_ size: CGSize) -> some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SR.inkMuted.opacity(0.35), lineWidth: 1)
-            VStack {
-                HStack { Text("More talked about"); Spacer(minLength: 0) }
-                Spacer(minLength: 0)
-                HStack { Spacer(minLength: 0); Text("Gaining faster") }
-            }
-            .font(SR.Text.label(12))
-            .foregroundStyle(SR.inkMuted)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .padding(8)
-        }
-        .frame(width: size.width, height: size.height)
+    private func axis(_ words: String) -> some View {
+        Text(words).font(SR.Text.label(12)).foregroundStyle(SR.inkMuted)
     }
 
     @ViewBuilder

@@ -75,6 +75,8 @@ enum NewsLine {
         let says: String
         let read: String
         var id: String { story.key }
+        /// The story, then how much was read. A headline that asks keeps its own mark.
+        var about: String { "\(story.title)\(story.title.last.map { "?!.".contains($0) } == true ? "" : ".") \(read)." }
     }
 
     /// What is being said, a stop for each thread that was read. PURE.
