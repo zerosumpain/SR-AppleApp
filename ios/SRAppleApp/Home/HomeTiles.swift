@@ -933,7 +933,8 @@ struct HomeDaydreamTile: View {
             VStack(alignment: .leading) {
                 Spacer(minLength: 0)
                 HomeFigure(value: decide > 0 ? "\(decide)" : "Calm", unit: decide > 0 ? "to decide" : nil,
-                           caption: store.notes.first?.title ?? "What the loop noticed", size: 28, captionLines: 2)
+                           // The title is of something in the count, or of the latest when nothing waits.
+                           caption: (decide > 0 ? store.firstToDecide : store.notes.first)?.title ?? "What the loop noticed", size: 28, captionLines: 2)
             }
         }
         .accessibilityElement(children: .ignore)

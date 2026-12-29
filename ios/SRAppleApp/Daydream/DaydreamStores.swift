@@ -182,9 +182,11 @@ enum DaydreamFilter: String, CaseIterable, Hashable {
 ///
 /// One instance, because the tile and the page must agree on how many are
 /// waiting. Today's own payload seeds it (two notes, no second request), and
-/// the page reads the longer list when it opens. Notes are merged by id, not
-/// replaced: Today's five-minute re-read carries only the latest two, and
-/// must not shrink a list the page already fetched.
+/// the page reads the longer list when it opens. Today's notes are merged by
+/// id: its five-minute re-read carries only the latest two, and must not
+/// shrink a list the page already fetched. The page's own read replaces the
+/// list, because it carries every note waiting for a call: one it leaves out
+/// was filed or hidden somewhere else.
 ///
 /// `detail=1` adds the next step, the sources, where each note is in the
 /// process, and the `pipeline` and `impact` blocks. An older server ignores
@@ -223,7 +225,22 @@ final class DaydreamStore: ObservableObject {
 
     func seed(_ feed: DaydreamFeed?) {
         guard let feed, !feed.notes.isEmpty else { return }
-        notes = Self.merge(notes, feed.notes)
+        let filed = DaydreamShelf.shared.filed
+        notes = Self.merge(notes, feed.notes.filter { !filed.contains($0.id) })
+    }
+
+    /// Filed or hidden here, and the site agreed: gone from the list and from
+    /// its count together, so the two never disagree while the page is open.
+    func drop(_ note: DaydreamNote) {
+        guard let held = notes.first(where: { $0.id == note.id }) else { return }
+        notes.removeAll { $0.id == held.id }
+        pipeline = pipeline?.without(held.bucket)
+    }
+
+    /// What Home names beside "to decide": the newest note that is waiting,
+    /// not the newest note, which may have been answered already.
+    var firstToDecide: DaydreamNote? {
+        notes.first { $0.bucket == .decide && NoticedFeedback.shared.verdict(for: $0) == nil }
     }
 
     /// Silent, like the Health tab's: a failed read keeps what Today seeded.
@@ -233,7 +250,8 @@ final class DaydreamStore: ObservableObject {
         defer { loading = false }
         do {
             let feed: DaydreamFeed = try await client.send("api/native/daydream?detail=1&limit=\(Self.pageLimit)")
-            notes = Self.merge(notes, feed.notes)
+            // An older server sends no counts, and only its newest notes.
+            notes = Self.merge(feed.pipeline == nil ? notes : [], feed.notes)
             pipeline = feed.pipeline
             impact = feed.impact
             DaydreamShelf.shared.count = feed.stale
@@ -256,10 +274,12 @@ final class DaydreamStore: ObservableObject {
         let state = live ?? note.commissionState
         // A ruling given here ("It's wrong") answers the note too.
         let rulings = DaydreamRulings.shared
-        let ruledHere = rulings.ruledHere(note) || DaydreamActions.shared.act(for: note) != note.act
+        let solutions = DaydreamSolutions.shared
+        let ruledHere = rulings.ruledHere(note) || DaydreamActions.shared.act(for: note) != note.act || solutions.pressedHere(note)
         guard verdict != note.feedback || state != note.commissionState || ruledHere else { return note.bucket }
         let acted = DaydreamActions.shared.act(for: note)?.status
         let ruled = rulings.review(for: note)?.byOwner == true || acted == .done || acted == .sent
+            || solutions.solution(for: note)?.state == .done
         let now = DaydreamNote.derivedBucket(feedback: verdict, commissionState: state, ruled: ruled)
         // Answered here: it stays where it is, showing the answer, until the
         // next read moves it — as a rating does while it settles.

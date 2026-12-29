@@ -259,6 +259,9 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
     /// "Take it further" — research, the backlog, a prototype, a watch, a
     /// message, a Home Assistant refresh. `nil` from an older server.
     let follow: DaydreamFollow?
+    /// The one press that does what the note suggests (`DaydreamSolution.swift`).
+    /// `nil` when it has none, and from an older server.
+    let solution: DaydreamSolution?
     /// Older notes on the same subject this one replaced.
     let replaces: [DaydreamReplaced]
     /// Probably past its date, and why. `nil` when it is not, and from an
@@ -281,7 +284,8 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
          summary: String? = nil, next: String? = nil, sources: [String] = [],
          stage: DaydreamStage? = nil, bucket: DaydreamBucket? = nil, checkable: Bool? = nil,
          commissionId: String? = nil, commissionState: String? = nil, review: DaydreamReview? = nil,
-         act: DaydreamAct? = nil, follow: DaydreamFollow? = nil, replaces: [DaydreamReplaced] = [],
+         act: DaydreamAct? = nil, follow: DaydreamFollow? = nil, solution: DaydreamSolution? = nil,
+         replaces: [DaydreamReplaced] = [],
          stale: DaydreamStale? = nil, reason: DaydreamReason? = nil, seenAgain: [String] = [],
          living: Bool = false, detailed: Bool = false) {
         self.id = id
@@ -298,7 +302,8 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
         if let next { self.next = next.isEmpty ? nil : next } else { self.next = split.next }
         self.sources = sources
         let derived = DaydreamNote.derivedBucket(feedback: feedback, commissionState: commissionState,
-                                                 ruled: review?.byOwner == true || act?.status == .done || act?.status == .sent)
+                                                 ruled: review?.byOwner == true || act?.status == .done || act?.status == .sent
+                                                    || solution?.state == .done)
         self.bucket = bucket ?? derived
         self.stage = stage ?? (bucket ?? derived).stage
         self.checkable = checkable
@@ -307,6 +312,7 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
         self.review = review
         self.act = act
         self.follow = follow
+        self.solution = solution
         self.replaces = replaces
         self.stale = stale
         self.reason = reason
@@ -318,7 +324,7 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, outcome, channel, title, body, createdAt, url, feedback
         case summary, next, sources, stage, bucket, checkable, commissionId, commissionState, review, act
-        case follow, replaces, stale, reason, seenAgain, living
+        case follow, solution, replaces, stale, reason, seenAgain, living
     }
 
     /// An id and a title are the note; without either there is nothing to show
@@ -365,6 +371,7 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
             act: c.lenient(DaydreamAct.self, .act),
             // Follow-ups of the wrong shape cost the follow-ups, never the note.
             follow: c.lenient(DaydreamFollow.self, .follow),
+            solution: c.lenient(DaydreamSolution.self, .solution),
             replaces: c.lossy(DaydreamReplaced.self, .replaces),
             // A flag of the wrong shape costs the flag, never the note.
             stale: c.lenient(DaydreamStale.self, .stale),
@@ -427,7 +434,7 @@ struct DaydreamNote: Decodable, Identifiable, Hashable {
             stage: nil, bucket: DaydreamNote.derivedBucket(feedback: verdict, commissionState: commissionState,
                                                            ruled: review?.byOwner == true),
             checkable: checkable, commissionId: commissionId, commissionState: commissionState, review: review,
-            act: act, follow: follow, replaces: replaces, stale: stale, reason: reason, seenAgain: seenAgain,
+            act: act, follow: follow, solution: solution, replaces: replaces, stale: stale, reason: reason, seenAgain: seenAgain,
             living: living, detailed: true
         )
     }
@@ -453,6 +460,15 @@ struct DaydreamPipeline: Decodable, Hashable {
         decide = max(0, c.flexInt(.decide) ?? 0)
         motion = max(0, c.flexInt(.motion) ?? 0)
         done = max(0, c.flexInt(.done) ?? 0)
+    }
+
+    var total: Int { decide + motion + done }
+
+    /// These counts with one note gone from the list it was counted in.
+    func without(_ bucket: DaydreamBucket) -> DaydreamPipeline {
+        var out = self
+        out.add(-1, to: bucket)
+        return out
     }
 
     func count(_ bucket: DaydreamBucket) -> Int {

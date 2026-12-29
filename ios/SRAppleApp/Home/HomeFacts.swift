@@ -70,7 +70,7 @@ enum HomeFacts {
             // is waiting, so it is said once.
             f.failingFlows = f.waiting?.flows == true ? [] : flows.all.filter(FlowStats.isFailing).map(\.title)
             f.toDecide = DaydreamStore.shared.pipeline?.decide ?? 0
-            f.decideTitle = DaydreamStore.shared.notes.first?.title
+            f.decideTitle = DaydreamStore.shared.firstToDecide?.title
         }
         f.newsUnseen = news?.unseen ?? 0
         f.topStory = news?.stories.first?.title

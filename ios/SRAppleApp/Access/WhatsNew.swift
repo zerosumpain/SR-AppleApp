@@ -34,6 +34,14 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-29-daydream", when: "December 2026", title: "Daydream, tidied", items: [
+            WhatsNewItem(icon: "eye.slash", title: "Hide any card",
+                         detail: "Every Daydream card has Hide this card, even one that is finished or pinned. It does not count as a no.", ownerOnly: true),
+            WhatsNewItem(icon: "checklist", title: "Everything waiting is there",
+                         detail: "The number to decide and the cards under it now match, however old the cards are.", ownerOnly: true),
+            WhatsNewItem(icon: "bolt", title: "One press",
+                         detail: "Where a note suggests something jkai can do, or a page to open, that is the first button on its card.", ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-28-news", when: "December 2026", title: "News, rebuilt", items: [
             WhatsNewItem(icon: "newspaper", title: "The news in a sentence",
                          detail: "News opens on what is going on, what to look at first and why, the headlines, and what people are saying about them. It is written three times a day.", ownerOnly: true),

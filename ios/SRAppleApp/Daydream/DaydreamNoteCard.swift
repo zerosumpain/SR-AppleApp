@@ -2,8 +2,8 @@ import SwiftUI
 
 /// One note on the Daydream page, laid out as the decision it asks for:
 /// where it came from and how far along it is, what jkai spotted, the step it
-/// suggests, what it read — then "What do you want to do?" with three choices,
-/// each saying what it leads to.
+/// suggests, what it read — then "What do you want to do?" with the choices,
+/// each saying what it leads to. Every card can be hidden, answered or not.
 ///
 /// Today and the Health tab keep the compact `NoticedNoteRow`; this card is
 /// the page's. The accessibility identifiers of the shared answers
@@ -17,6 +17,7 @@ struct DaydreamNoteCard: View {
     @ObservedObject private var rulings = DaydreamRulings.shared
     @ObservedObject private var actions = DaydreamActions.shared
     @ObservedObject private var shelf = DaydreamShelf.shared
+    @ObservedObject private var solutions = DaydreamSolutions.shared
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var router: Router
     @State private var expanded = false
@@ -53,6 +54,19 @@ struct DaydreamNoteCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("daydream-act-message")
                 }
+                if let solution = solutions.solution(for: note), solution.state == .done {
+                    DaydreamSolutionBanner(solution: solution, busy: solutions.isBusy(note), open: open) {
+                        let note = self.note
+                        Task { await solutions.run(undo: true, for: note) }
+                    }
+                }
+                if let problem = solutions.problem[note.id] {
+                    Text(problem)
+                        .font(SR.Text.secondary(14))
+                        .foregroundStyle(SR.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("daydream-solution-problem")
+                }
                 if let review = rulings.review(for: note) {
                     DaydreamReviewBanner(review: review) { startRuling($0) }
                 }
@@ -70,7 +84,9 @@ struct DaydreamNoteCard: View {
             if AccessStore.shared.allows(.chat) {
                 Button { askJkai() } label: { Label("Ask jkai about this note", systemImage: "sparkle") }
             }
+            Button { hide() } label: { Label("Hide this card", systemImage: "eye.slash") }
         }
+        .accessibilityAction(named: "Hide this card") { hide() }
         .accessibilityAction(named: "Ask jkai about this note") { askJkai() }
         .sheet(item: $ruling) { ruling in
             DaydreamRulingSheet(note: note, ruling: ruling)
@@ -307,12 +323,15 @@ struct DaydreamNoteCard: View {
             if let current, !changing {
                 answered(current)
             } else if let status = actions.act(for: note)?.status, status == .done || status == .sent, !changing {
-                answeredDone
+                answeredDone("Done for you")
+            } else if let solution = solutions.solution(for: note), solution.state == .done, !changing {
+                answeredDone(solution.kind == "open" ? "Opened" : "Done for you")
             } else if let ruled, !changing {
                 answered(ruled)
             } else {
                 choices(current)
             }
+            hideRow
             if feedback.didFail(note) {
                 Text("Not saved. Try again.")
                     .font(SR.Text.mono())
@@ -332,6 +351,13 @@ struct DaydreamNoteCard: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 6)
                 moreMenu
+            }
+            if let solution = solutions.solution(for: note), solution.canPress, !DaydreamNoteCard.turnedDown(current) {
+                choice(
+                    icon: solution.icon, title: solutions.isBusy(note) ? "Working…" : solution.label,
+                    detail: solution.explain, on: false, id: "daydream-solve"
+                ) { solve() }
+                .disabled(solutions.isBusy(note))
             }
             choice(
                 icon: "hand.thumbsup", title: "Worth knowing", detail: "Keep it. More like this.",
@@ -405,6 +431,32 @@ struct DaydreamNoteCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(on ? AccessibilityTraits.isSelected : [])
         .accessibilityIdentifier(id)
+    }
+
+    /// On every card: a plan done for you, or a note answered last week, has
+    /// nothing left to answer and still has to be able to go.
+    private var hideRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                hide()
+            } label: {
+                Label("Hide this card", systemImage: "eye.slash")
+                    .font(SR.Text.bodyMedium(15))
+                    .foregroundStyle(SR.accentInk)
+                    .frame(minHeight: SR.tapTarget, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(shelf.isBusy(note))
+            .accessibilityHint("Takes it off your lists. It does not count as a no.")
+            .accessibilityIdentifier("daydream-hide")
+            if let message = shelf.message[note.id] {
+                Text(message)
+                    .font(SR.Text.mono())
+                    .foregroundStyle(SR.error)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var moreMenu: some View {
@@ -499,9 +551,9 @@ struct DaydreamNoteCard: View {
     }
 
     /// Done for you, standing in for a rating.
-    private var answeredDone: some View {
+    private func answeredDone(_ text: String) -> some View {
         HStack(spacing: 10) {
-            SRGlassChip(text: "Done for you", icon: "checkmark.circle", tone: SR.good)
+            SRGlassChip(text: text, icon: "checkmark.circle", tone: SR.good)
                 .accessibilityIdentifier("daydream-verdict")
             Spacer(minLength: 6)
         }
@@ -534,6 +586,33 @@ struct DaydreamNoteCard: View {
     }
 
     // MARK: - Helpers
+
+    private func hide() {
+        let note = self.note
+        Task {
+            await shelf.hide(note)
+            // Opened from "Waiting on you", the row it answered goes too.
+            if shelf.isFiled(note) { await WaitingStore.shared.load(again: true) }
+        }
+    }
+
+    /// The press the note suggests. "Open" is carried out here, once the site
+    /// has it down as done.
+    private func solve() {
+        SRHaptic.tap()
+        let note = self.note
+        Task {
+            if let done = await solutions.run(for: note), done.kind == "open", let href = done.href { open(href) }
+        }
+    }
+
+    private func open(_ href: String) {
+        let url: URL? = href.hasPrefix("/") ? SiteClient.shared.webURL(href) : URL(string: href)
+        if let url { openURL(url) }
+    }
+
+    /// The site refuses to carry out a note you turned down.
+    static func turnedDown(_ verdict: DaydreamVerdict?) -> Bool { verdict == .notUseful || verdict == .never }
 
     private func startRuling(_ ruling: DaydreamOwnerRuling) {
         SRHaptic.tap()
