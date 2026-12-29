@@ -156,7 +156,7 @@ struct NewsScreen: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.mood).font(SRType.rounded(17, .bold, .headline)).foregroundStyle(SR.ink)
                 Text(thread.says).font(SR.Text.body(16)).foregroundStyle(SR.ink)
-                Text("\(thread.story.title). \(thread.read).").font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary)
+                Text(thread.about).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)

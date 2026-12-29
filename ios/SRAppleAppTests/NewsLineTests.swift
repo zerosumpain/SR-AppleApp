@@ -57,6 +57,9 @@ final class NewsLineTests: XCTestCase {
         XCTAssertEqual(headline.first?.figure, "+42/h")
         XCTAssertEqual(NewsLine.talk(b).map(\.mood), ["Mostly against"], "a mood it has no words for is left out")
         XCTAssertEqual(NewsLine.talk(b).first?.read, "Top 12 of 80 comments read")
+        XCTAssertEqual(NewsLine.talk(b).first?.about, "Title a. Top 12 of 80 comments read.")
+        XCTAssertEqual(NewsLine.talk(brief(stories: [named("a?", nil)], threads: [.init(key: "a?", mood: "split", says: "x", read: 2, of: 3)])).first?.about,
+                       "Title a? Top 2 of 3 comments read.")
     }
 
     func testASourceThatCountsNothingHasNoFigureAndNoBar() {
