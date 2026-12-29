@@ -31,18 +31,48 @@ final class AlertActionsTests: XCTestCase {
         XCTAssertTrue(registered.actions.isEmpty)
     }
 
-    func testOnlyApprovingAConfirmationOpensTheApp() {
+    func testOnlyApprovingAConfirmationAndDirectionsOpenTheApp() {
         // A foreground action from a wrist can only be passed on, not done, so
-        // it is kept for the one thing that needs the phone's own Face ID.
+        // it is kept for what needs the phone itself: its Face ID, or its map.
         let actions = AlertActions.categories.flatMap(\.actions)
         let opening = AlertActions.categories.filter { $0.actions.contains { $0.options.contains(.foreground) } }
-        XCTAssertEqual(opening.map(\.identifier), [AlertActions.confirmCategory])
-        XCTAssertEqual(opening.flatMap(\.actions).filter { $0.options.contains(.foreground) }.map(\.identifier), [AlertActions.approve])
+        XCTAssertEqual(Set(opening.map(\.identifier)), [AlertActions.confirmCategory, TripStepPress.nextCategory, TripStepPress.ideaCategory])
+        XCTAssertEqual(Set(opening.flatMap(\.actions).filter { $0.options.contains(.foreground) }.map(\.identifier)), [AlertActions.approve, TripStepPress.go])
         XCTAssertEqual(
             Set(actions.map(\.identifier)),
             Set([AlertActions.read, AlertActions.clear, AlertActions.approve, AlertActions.reject, AlertActions.reply,
-                 AlertActions.familyReply] + AlertActions.familyReactions.map(\.id))
+                 AlertActions.familyReply, TripStepPress.go, TripStepPress.use]
+                + AlertActions.familyReactions.map(\.id) + TripNextStep.buttons.map(TripStepPress.stay))
         )
+    }
+
+    // MARK: - A trip day's next step
+
+    func testHowLongToStayIsTheButton() throws {
+        let next = try XCTUnwrap(AlertActions.categories.first { $0.identifier == TripStepPress.nextCategory })
+        XCTAssertEqual(next.actions.map(\.title), ["Directions", "Stay 15 min", "Stay 30 min", "Stay 1 hour"])
+        let info: [AnyHashable: Any] = ["category": "trip", "tripId": "t1", "date": "2026-10-27", "stopId": "pantheon"]
+        func outcome(_ action: String, _ info: [AnyHashable: Any]) -> AlertActions.Outcome {
+            AlertActions.outcome(action: action, categoryIdentifier: TripStepPress.nextCategory, userInfo: info)
+        }
+        func press(_ kind: TripStepPress.Kind) -> AlertActions.Outcome {
+            .tripStep(TripStepPress(tripId: "t1", date: "2026-10-27", stopId: "pantheon", kind: kind))
+        }
+        XCTAssertEqual(outcome("sr.trip.stay.30", info), press(.stay(minutes: 30)))
+        XCTAssertEqual(outcome(TripStepPress.go, info), press(.go))
+        XCTAssertEqual(outcome(TripStepPress.use, info), press(.use))
+        XCTAssertEqual(outcome(TripStepPress.use, ["category": "trip"]), .ignore, "names no stop: it must not open the app")
+        XCTAssertEqual(outcome("sr.trip.stay.soon", info), .ignore)
+        XCTAssertEqual(outcome(UNNotificationDefaultActionIdentifier, info), .openTrip(TripLink(tripId: "t1", date: "2026-10-27")))
+    }
+
+    func testAnIdeaChangesThePlanSoItAsksWhoYouAre() {
+        let use = AlertActions.categories.flatMap(\.actions).filter { $0.identifier == TripStepPress.use }
+        XCTAssertEqual(use.count, 2)
+        XCTAssertTrue(use.allSatisfy { $0.options.contains(.authenticationRequired) })
+        let trip = AlertActions.categories.filter { $0.identifier.hasPrefix(TripStepPress.nextCategory) }
+        XCTAssertEqual(trip.count, 3)
+        XCTAssertTrue(trip.allSatisfy { $0.actions.count <= 4 }, "what a banner and a wrist show")
     }
 
     // MARK: - Responses

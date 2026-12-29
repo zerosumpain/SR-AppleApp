@@ -137,7 +137,30 @@ enum AlertActions {
                 intentIdentifiers: [],
                 options: []
             ),
+            tripStep(TripStepPress.nextCategory, [directions] + TripNextStep.buttons.map(stayLonger)),
+            tripStep(TripStepPress.ideaCategory, [useIdea, directions] + TripNextStep.buttons.prefix(2).map(stayLonger)),
+            tripStep(TripStepPress.changedCategory, [useIdea] + TripNextStep.buttons.prefix(2).map(stayLonger)),
         ]
+    }
+
+    // A trip day's next step (`TripNextReminders`). How long to stay is the
+    // button, so putting the reminder off is one press from a lock screen or
+    // a wrist. Directions opens the app: a map is no use behind it.
+    private static func tripStep(_ identifier: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+        UNNotificationCategory(identifier: identifier, actions: actions, intentIdentifiers: [], options: [])
+    }
+
+    private static var directions: UNNotificationAction {
+        UNNotificationAction(identifier: TripStepPress.go, title: "Directions", options: [.foreground])
+    }
+
+    /// It changes the family's plan, so not from a locked phone in another hand.
+    private static var useIdea: UNNotificationAction {
+        UNNotificationAction(identifier: TripStepPress.use, title: "Go with the idea", options: [.authenticationRequired])
+    }
+
+    private static func stayLonger(_ minutes: Double) -> UNNotificationAction {
+        UNNotificationAction(identifier: TripStepPress.stay(minutes), title: minutes == 60 ? "Stay 1 hour" : "Stay \(Int(minutes)) min", options: [])
     }
 
     /// Which of the two a raised alert wears.
@@ -168,6 +191,9 @@ enum AlertActions {
         /// A trip notification tapped: its day, or its planning home at a
         /// question. Never the alerts inbox, which holds no trip alert.
         case openTrip(TripLink)
+        /// Directions, staying longer, or the idea, from a trip day's
+        /// next-step reminder.
+        case tripStep(TripStepPress)
         /// A button pressed on a notification that carries no id. Every alert
         /// this app raises has one, so this is a guard, and it must not open
         /// the app: the button promised to stay in the background.
@@ -191,6 +217,9 @@ enum AlertActions {
             case .open(let link): return .openTrip(link)
             case .ignore: return .ignore
             }
+        }
+        if TripStepPress.isPress(action) {
+            return TripStepPress(action: action, userInfo: userInfo).map(Outcome.tripStep) ?? .ignore
         }
         let category = userInfo["category"] as? String ?? categoryIdentifier
         let id = userInfo["id"] as? String
