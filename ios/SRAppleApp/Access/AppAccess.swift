@@ -244,6 +244,8 @@ enum AccessPolicy {
             case .graph: return graph
             case .note: return note
             case .research: return research
+            // Not in the list above: the screen adds them when the site keeps topics.
+            case .more, .less: return true
             }
         }
     }
