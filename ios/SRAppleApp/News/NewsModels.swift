@@ -17,6 +17,104 @@ struct NewsAlso: Decodable, Identifiable, Hashable {
     var id: String { "\(source):\(discussionUrl)" }
 }
 
+/// What the news desk says this person may do with a story. Optional per
+/// field: absent means the site did not say, and the fallback decides.
+struct NewsCan: Decodable, Equatable {
+    let graph: Bool?
+    let research: Bool?
+    let note: Bool?
+    let ask: Bool?
+}
+
+/// How popular a story is and how fast it is moving, each 0 to 1 against the
+/// others on its own source. Nil where the source counts nothing (GOV.UK, ONS).
+struct NewsPulse: Decodable, Hashable {
+    let popularity: Double?
+    let velocity: Double?
+    /// Votes and comments gained an hour.
+    let perHour: Double?
+    /// From readings the site took, or only the total over its age.
+    let measured: Bool
+    /// "rising", "steady", "cooling". Nil until measured.
+    let trend: String?
+    /// Votes and comments together, oldest first.
+    let line: [Double]
+}
+
+/// A story the top of the page names, which the view underneath may not hold.
+struct NewsBriefStory: Decodable, Hashable {
+    let key: String
+    let source: String
+    let sourceLabel: String
+    let id: String
+    let title: String
+    let url: String
+    let discussionUrl: String
+    let domain: String
+    let author: String?
+    let publishedAt: String
+    let score: Int
+    let commentCount: Int
+    let pulse: NewsPulse?
+    let relevance: Double?
+    let read: Bool?
+    let favourite: Bool?
+    let vote: Int?
+
+    /// As a row, so it opens like one.
+    var story: NewsStory {
+        NewsStory(key: key, source: source, sourceLabel: sourceLabel, storyId: id, title: title, url: url, discussionUrl: discussionUrl,
+                  domain: domain, author: author, publishedAt: publishedAt, score: score, commentCount: commentCount, heat: 0, rank: 0,
+                  read: read ?? false, kept: false, favourite: favourite, alsoOn: [], correlation: nil, pulse: pulse, relevance: relevance, vote: vote)
+    }
+}
+
+/// The top of the page, as the site wrote it.
+struct NewsBrief: Decodable, Hashable {
+    struct Headline: Decodable, Hashable { let key: String; let line: String }
+    struct Talk: Decodable, Hashable {
+        let key: String
+        /// "agree", "split", "against", "aside".
+        let mood: String
+        let says: String
+        /// Comments read, of how many.
+        let read: Int
+        let of: Int
+    }
+    struct First: Decodable, Hashable { let key: String; let why: String }
+
+    /// When it was written. Nil: it has not been, and the headlines are titles.
+    let at: String?
+    let lede: String
+    let headlines: [Headline]
+    let threads: [Talk]
+    let overall: String
+    let first: [First]
+    let stories: [NewsBriefStory]
+}
+
+/// A topic left out, and how many stories it is keeping off this view.
+struct NewsLeftOut: Decodable, Hashable { let word: String; let stories: Int }
+
+/// The reader's own topics (`/api/native/news/topics`).
+struct NewsTopics: Decodable, Equatable {
+    struct Topic: Decodable, Equatable, Identifiable {
+        let word: String
+        let stories: Int
+        var id: String { word }
+    }
+    struct Mark: Decodable, Equatable, Identifiable {
+        let key: String
+        let title: String
+        let way: Int
+        var id: String { key }
+    }
+    let follow: [Topic]
+    let mute: [Topic]
+    let marks: [Mark]
+    let suggestions: [String]
+}
+
 /// Why a row surfaced, and what the knowledge base already holds on it.
 struct NewsCorrelation: Decodable, Hashable {
     let score: Double
@@ -53,6 +151,12 @@ struct NewsStory: Decodable, Identifiable, Hashable {
     var favourite: Bool? = nil
     let alsoOn: [NewsAlso]
     let correlation: NewsCorrelation?
+    /// These three are absent from a site older than 2026-12-28.
+    var pulse: NewsPulse? = nil
+    /// How much it is about this reader, 0 to 1.
+    var relevance: Double? = nil
+    /// Marked more like this (1), less (-1), or neither.
+    var vote: Int? = nil
 
     /// `Identifiable` on the COMPOSITE key, never on `storyId`.
     ///
@@ -66,7 +170,7 @@ struct NewsStory: Decodable, Identifiable, Hashable {
         case key, source, sourceLabel
         case storyId = "id"
         case title, url, discussionUrl, domain, author, publishedAt
-        case score, commentCount, heat, rank, read, kept, favourite, alsoOn, correlation
+        case score, commentCount, heat, rank, read, kept, favourite, alsoOn, correlation, pulse, relevance, vote
     }
 }
 
@@ -99,6 +203,9 @@ struct NewsFeed: Decodable {
     /// member access; `AccessPolicy.newsActions` falls back to the person's
     /// own flags.
     let can: NewsCan?
+    /// Absent from a site older than 2026-12-28.
+    var brief: NewsBrief? = nil
+    var leftOut: [NewsLeftOut]? = nil
 }
 
 /// One story, opened.
@@ -155,9 +262,9 @@ enum NewsView: String, CaseIterable, Identifiable {
     }
 }
 
-/// The four things a row can do, all four the same verbs the web desk has.
+/// The things a row can do, the same verbs the web desk has.
 enum NewsAction: String {
-    case favourite, graph, note, research
+    case favourite, graph, note, research, more, less
 
     var label: String {
         switch self {
@@ -165,6 +272,17 @@ enum NewsAction: String {
         case .graph: return "Keep in graph"
         case .note: return "Link in note"
         case .research: return "Commission research"
+        case .more: return "More like this"
+        case .less: return "Less like this"
+        }
+    }
+
+    /// What a tap on it does now: each of these three is taken off the way it was put on. PURE.
+    func label(saved: Bool, vote: Int) -> String {
+        switch self {
+        case .favourite where saved: return "Remove from saved"
+        case .more where vote == 1, .less where vote == -1: return "Take the mark off"
+        default: return label
         }
     }
 
@@ -174,6 +292,8 @@ enum NewsAction: String {
         case .graph: return "point.3.connected.trianglepath.dotted"
         case .note: return "note.text"
         case .research: return "magnifyingglass"
+        case .more: return "hand.thumbsup"
+        case .less: return "hand.thumbsdown"
         }
     }
 }

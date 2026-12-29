@@ -364,6 +364,15 @@ import Combine
         case .tripAnswer(let answer):
             await TripQuestionAlerts.answer(answer)
             return
+        case .tripStep(let press):
+            guard press.kind == .go else {
+                await TripNextReminders.shared.handle(press)
+                return
+            }
+            Self.pending.trip = TripLink(tripId: press.tripId, date: press.date)
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            TripNextReminders.shared.go(tripId: press.tripId, date: press.date)
+            return
         case .openTrip(let link):
             // "Off the plan?" / "A booking is at risk", raised on this phone
             // by `TripOffPlan`: its day, where the ways to carry on are. A

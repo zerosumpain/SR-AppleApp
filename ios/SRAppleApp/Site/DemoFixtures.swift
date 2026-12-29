@@ -310,7 +310,9 @@ enum SRDemoFixtures {
         case ("GET", "api/native/news"):
             return newsFeed(view: query["view"] ?? "top", sort: query["sort"] ?? "time", clock: clock)
         case ("POST", "api/native/news/actions"):
-            return #"{"ok":true,"favourite":true}"#
+            return newsAct(body)
+        case ("GET", "api/native/news/topics"), ("POST", "api/native/news/topics"):
+            return newsTopics(body)
         case ("GET", "api/native/notifications"):
             return alertFeed(clock)
         case ("GET", "api/native/connections"):
@@ -1273,7 +1275,81 @@ enum SRDemoFixtures {
          "title": \(s(story.title)), "url": \(s(story.url)), "discussionUrl": \(s(story.discussionUrl)), "domain": \(s(story.domain)),
          "author": \(s(story.author)), "publishedAt": \(s(clock.iso(minutesAgo: story.minutesAgo))),
          "score": \(story.score), "commentCount": \(story.comments), "heat": \(n(story.heat)), "rank": \(rank),
-         "read": \(b(story.read)), "kept": \(b(story.kept)), "alsoOn": \(alsoJSON(story)), "correlation": \(correlation)}
+         "read": \(b(story.read)), "kept": \(b(story.kept)), "alsoOn": \(alsoJSON(story)), "correlation": \(correlation), \(newsFigures(story))}
+        """
+    }
+
+    /// How popular, how quick and how much about the reader. The BBC and the FT
+    /// count nothing, so a story of theirs has only the last.
+    static func newsFigures(_ story: DemoStory) -> String {
+        let relevance = story.correlationWhy == nil ? "null" : n(min(0.95, 0.4 + Double(story.correlationNotes) * 0.09))
+        let total = Double(story.score + story.comments)
+        guard total > 0 else { return "\"pulse\": null, \"relevance\": \(relevance), \"vote\": 0" }
+        let hours = max(1, story.minutesAgo / 60), rate = (total / hours).rounded()
+        let line = [0.12, 0.3, 0.42, 0.66, 0.84, 1].map { n((total * $0).rounded()) }.joined(separator: ", ")
+        let trend = story.minutesAgo < 60 ? "rising" : story.minutesAgo < 400 ? "steady" : "cooling"
+        return """
+        "pulse": {"popularity": \(n(min(1, total / 700))), "velocity": \(n(min(1, rate / 400))), "perHour": \(n(rate)), "measured": true, "trend": "\(trend)", "line": [\(line)]},
+        "relevance": \(relevance), "vote": 0
+        """
+    }
+
+    /// The top of the page. Its stories come with it, as the site sends them.
+    static func newsBrief(_ clock: DemoClock) -> String {
+        func line(_ key: String, _ words: String) -> String { "{\"key\": \(s(key)), \"line\": \(s(words))}" }
+        func why(_ key: String, _ words: String) -> String { "{\"key\": \(s(key)), \"why\": \(s(words))}" }
+        func thread(_ key: String, _ mood: String, _ says: String, _ of: Int) -> String {
+            "{\"key\": \(s(key)), \"mood\": \(s(mood)), \"says\": \(s(says)), \"read\": 12, \"of\": \(of)}"
+        }
+        let named = ["hn:41200001", "bbc:c0demo0001", "ft:demo-ft-7731", "hn:41200017", "hn:41199950"]
+        let stories = demoStories.filter { named.contains($0.key) }.enumerated().map { storyJSON($0.element, rank: $0.offset + 1, clock: clock) }
+        return """
+        {"at": \(s(clock.iso(minutesAgo: 48))),
+         "lede": "Independent audits of AI models may become law, and a tiny vector search for SQLite has everyone talking.",
+         "headlines": \(list([
+             line("bbc:c0demo0001", "The regulator asks whether AI models should be audited by outsiders."),
+             line("hn:41200001", "A 40-line SQLite extension does vector search."),
+             line("ft:demo-ft-7731", "Chipmakers are racing for room to package their most advanced chips."),
+             line("hn:41200017", "Postgres 18 reads faster from disk, measured on real work."),
+         ])),
+         "threads": \(list([
+             thread("hn:41200001", "split", "Impressed by the size of it. Half doubt it holds up past a million rows.", 138),
+             thread("hn:41200017", "agree", "People running it say the gains are real, mostly on slow disks.", 91),
+             thread("hn:41199950", "aside", "Less about servers than about what the electricity costs.", 402),
+         ])),
+         "overall": "Curious more than sceptical today, with the argument saved for SQLite.",
+         "first": \(list([
+             why("hn:41200001", "You kept three notes on vector indexes this month."),
+             why("bbc:c0demo0001", "It bears on your notes on model assurance."),
+             why("hn:41200017", "Postgres is the thing you write about most."),
+         ])),
+         "stories": \(list(stories))}
+        """
+    }
+
+    private static func field(_ name: String, in body: Data?) -> String? {
+        body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?[name] as? String
+    }
+
+    /// Saving, and marking one more or less like this: nothing is kept.
+    static func newsAct(_ body: Data?) -> String {
+        let vote = field("action", in: body) == "less" ? -1 : 1
+        return "{\"ok\": true, \"favourite\": true, \"vote\": \(vote), \"topics\": [\"SQLite\", \"Vector search\"]}"
+    }
+
+    /// The reader's topics, with the change just asked for made to them.
+    static func newsTopics(_ body: Data?) -> String {
+        var follow = ["Postgres", "Model assurance"], mute = ["Football"]
+        if let op = field("op", in: body), let word = field("word", in: body) {
+            follow.removeAll { $0 == word }
+            mute.removeAll { $0 == word }
+            if op == "follow" { follow.insert(word, at: 0) }
+            if op == "mute" { mute.insert(word, at: 0) }
+        }
+        func topics(_ words: [String]) -> String { list(words.map { "{\"word\": \(s($0)), \"stories\": 1}" }) }
+        return """
+        {"follow": \(topics(follow)), "mute": \(topics(mute)), "suggestions": ["SQLite"],
+         "marks": [{"key": "hn:41200001", "title": "Show HN: A 40-line SQLite extension for vector search", "way": 1}]}
         """
     }
 
@@ -1300,7 +1376,9 @@ enum SRDemoFixtures {
             {"source": "bbc", "label": "BBC", "count": 2, "ok": true, "error": null},
             {"source": "ft", "label": "Financial Times", "count": 2, "ok": true, "error": null}
           ],
-          "stories": \(list(objects))
+          "stories": \(list(objects)),
+          "brief": \(newsBrief(clock)),
+          "leftOut": [{"word": "Football", "stories": 2}]
         }
         """
     }

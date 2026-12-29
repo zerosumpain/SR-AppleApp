@@ -1316,14 +1316,25 @@ final class ShowcaseTests: XCTestCase {
     @MainActor func testShowcaseNewsList() {
         let app = launch()
         openTab(app, "News")
-        settle(app, on: newsRow(app, "hn:41200001"))
+        settle(app, on: byId(app, "news-sentence"))
         attach(app, "Showcase — News")
+        soft(byId(app, "news-first-hn:41200001").exists, "nothing to look at first")
+        // Down the line: the headlines, what is said, the picture, the stories.
+        for part in ["news-overall", "news-field-story", "news-row-hn:41200001"] {
+            for _ in 0..<8 where !byId(app, part).isHittable { app.swipeUp() }
+            soft(byId(app, part).exists, "News has no \(part)")
+            attach(app, "Showcase — News, \(part)")
+        }
+        app.buttons["news-topics"].tap()
+        settle(app, on: byId(app, "news-topic-word"))
+        attach(app, "Showcase — News, your topics")
     }
 
     @MainActor func testShowcaseNewsStory() {
         let app = launch()
         openTab(app, "News")
-        let row = newsRow(app, "hn:41200001")
+        // At the top of the page; the rows are drawn once they are scrolled to.
+        let row = byId(app, "news-first-hn:41200001")
         if row.waitForExistence(timeout: 15) {
             row.tap()
         } else {

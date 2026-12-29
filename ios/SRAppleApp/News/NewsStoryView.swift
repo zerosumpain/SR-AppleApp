@@ -9,131 +9,146 @@ import UIKit
 struct NewsStoryScreen: View {
     let story: NewsStory
     @StateObject private var store = StoryStore()
-    @Environment(\.dismiss) private var dismiss
+    @StateObject private var topics = NewsTopicsStore()
     @State private var acting = false
     @ObservedObject private var access = AccessStore.shared
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-            SRSection {
-                SectionHead(
-                    kicker: "A / \(story.sourceLabel) · \(shortAgo(story.publishedAt)) ago",
-                    title: titleLines,
-                    strap: story.domain
-                )
-                meta
-            }
-
-            if let correlation = story.correlation {
-                SRSection(tinted: true) {
-                    SRLabel(text: "Why this surfaced")
-                        .padding(.bottom, 12)
-                    CorrelationNote(correlation: correlation)
+            VStack(alignment: .leading, spacing: 22) {
+                head
+                doors
+                if let marked = store.marked { NewsOffer(marked: marked, topics: topics) { store.marked = nil }.padding(.horizontal, -SRLine.trailing) }
+                if let why = story.correlation?.why, !why.isEmpty {
+                    part("Why it is here") { Text(why).font(SR.Text.body(16)).foregroundStyle(SR.ink) }
                 }
-            }
-
-            SRSection(isLast: store.article?.mode == "external") {
                 articleBody(for: store.article)
+                if !story.alsoOn.isEmpty { part("Also on") { others } }
             }
-
-            if !story.alsoOn.isEmpty {
-                SRSection(tinted: true, isLast: true) {
-                    SRLabel(text: "Also carried by")
-                        .padding(.bottom, 12)
-                    ForEach(story.alsoOn) { also in
-                        Link(destination: URL(string: also.discussionUrl) ?? SiteClient.defaultOrigin) {
-                            HStack {
-                                Text(also.sourceLabel)
-                                    .font(SR.bodyMedium(15))
-                                    .foregroundStyle(SR.accentInk)
-                                Spacer()
-                                Text("\(also.score)▲ \(also.commentCount)◇")
-                                    .font(SR.mono(12))
-                                    .foregroundStyle(SR.inkMuted)
-                            }
-                            .padding(.vertical, 9)
-                        }
-                    }
-                }
-            }
-            }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SRLine.trailing)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+            .srPoster(0)
+            .srPosterWall()
         }
-        .srPaper()
+        .srGround(.wire, page: .news)
         .navigationTitle(story.sourceLabel)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: URL(string: story.url.isEmpty ? story.discussionUrl : story.url) ?? SiteClient.defaultOrigin) {
+                ShareLink(item: NewsLink.url(story.url.isEmpty ? story.discussionUrl : story.url)) {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .accessibilityLabel("Share this story")
             }
         }
         .task { await store.load(source: story.source, id: story.storyId) }
+        .task(id: store.said) {
+            guard store.said != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { withAnimation { store.said = nil } }
+        }
+        .overlay(alignment: .bottom) { if let said = store.said ?? topics.wrong { SRBanner(text: said) } }
     }
 
-    /// Fold the headline at a sensible measure rather than letting the phone
-    /// decide. `SectionHead` takes lines because the break is a decision.
-    private var titleLines: [String] {
-        let words = story.title.split(separator: " ")
-        guard words.count > 4 else { return [story.title] }
-        var lines: [String] = []
-        var current = ""
-        for word in words {
-            if current.count + word.count + 1 > 22 && !current.isEmpty {
-                lines.append(current)
-                current = String(word)
-            } else {
-                current = current.isEmpty ? String(word) : "\(current) \(word)"
+    // MARK: The top
+
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SRLead(sentence: LineSentence(runs: [.init(story.title, .strong)]), identifier: "news-story-title")
+            Text(footerLines.joined(separator: ", ")).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary)
+            if let counted { Text(counted).font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary) }
+            NewsMeters(meters: NewsLine.meters(story)).padding(.top, 2)
+        }
+    }
+
+    /// "412 points, 138 comments, +42/h, speeding up".
+    private var counted: String? {
+        let parts = [
+            story.score > 0 ? "\(story.score) \(story.score == 1 ? "point" : "points")" : nil,
+            story.commentCount > 0 ? "\(story.commentCount) \(story.commentCount == 1 ? "comment" : "comments")" : nil,
+            NewsLine.perHour(story.pulse), NewsLine.trendSaid(story.pulse),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    private var doors: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Side by side, or one under the other at the largest sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { ways }
+                VStack(alignment: .leading, spacing: 10) { ways }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 10) {
+                ForEach(actions, id: \.rawValue) { action in
+                    let on = isOn(action)
+                    Button {
+                        SRHaptic.tap()
+                        Task { await act(action) }
+                    } label: {
+                        Image(systemName: on ? "\(action.icon).fill" : action.icon)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(on ? SR.ink : SR.inkSecondary)
+                            .frame(width: 48, height: 48)
+                            .srGlass(.paper, in: Circle(), interactive: true)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(acting)
+                    .accessibilityLabel(action.label(saved: store.isSaved, vote: vote))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("news-act-\(action.rawValue)")
+                }
             }
         }
-        if !current.isEmpty { lines.append(current) }
-        // Three lines of Inter Display at 30pt is most of a phone screen.
-        return Array(lines.prefix(3))
     }
 
-    private var meta: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                if story.score > 0 {
-                    Figure(value: "\(story.score)", label: "Points")
-                }
-                if story.commentCount > 0 {
-                    Figure(value: "\(story.commentCount)", label: "Comments")
-                }
-                Figure(value: String(format: "%.2f", story.heat), label: "Heat")
-            }
+    @ViewBuilder
+    private var ways: some View {
+        Button { open(store.article?.finalUrl ?? story.url) } label: { SRAnswer(title: "Open article", ink: SR.paper, fill: SR.ink) }
+            .buttonStyle(.plain)
+        Button { open(story.discussionUrl) } label: { SRAnswer(title: "Discussion") }
+            .buttonStyle(.plain)
+    }
 
-            HStack(spacing: 10) {
-                SRButton(title: "Open article", filled: true) {
-                    open(store.article?.finalUrl ?? story.url)
-                }
-                SRButton(title: "Discussion") {
-                    open(story.discussionUrl)
-                }
-            }
+    /// A site that marks stories says so on each one.
+    private var actions: [NewsAction] {
+        AccessPolicy.newsActions(can: store.article?.can, access: access.current) + (story.vote == nil ? [] : [.more, .less])
+    }
 
-            SRGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
-                    ForEach(AccessPolicy.newsActions(can: store.article?.can, access: access.current), id: \.rawValue) { action in
-                        Button {
-                            SRHaptic.tap()
-                            Task { await act(action) }
-                        } label: {
-                            Image(systemName: action.icon)
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(SR.inkSecondary)
-                                .frame(width: 48, height: 48)
-                                .srGlass(.paper, in: Circle(), interactive: true)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(acting)
-                        .accessibilityLabel(action.label)
-                    }
+    private var vote: Int { store.voteOverride ?? story.vote ?? 0 }
+
+    private func isOn(_ action: NewsAction) -> Bool {
+        switch action {
+        case .favourite: return store.isSaved
+        case .more: return vote == 1
+        case .less: return vote == -1
+        default: return false
+        }
+    }
+
+    // MARK: The rest
+
+    private func part<Content: View>(_ name: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(SR.Text.label(13)).foregroundStyle(SR.inkMuted).accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var others: some View {
+        ForEach(story.alsoOn) { also in
+            Link(destination: NewsLink.url(also.discussionUrl)) {
+                HStack {
+                    Text(also.sourceLabel).font(SR.Text.title(17)).foregroundStyle(SR.ink)
+                    Spacer(minLength: 13)
+                    Text("\(also.score) points, \(also.commentCount) comments").font(SR.Text.secondary(14)).foregroundStyle(SR.inkSecondary)
                 }
+                .frame(minHeight: SR.tapTarget)
+                .contentShape(Rectangle())
             }
         }
     }
@@ -143,7 +158,7 @@ struct NewsStoryScreen: View {
         if store.loading {
             HStack(spacing: 10) {
                 ProgressView().tint(SR.accent)
-                Text("Fetching the article…").font(SR.body(14)).foregroundStyle(SR.inkMuted)
+                Text("Fetching the article\u{2026}").font(SR.Text.secondary(14)).foregroundStyle(SR.inkMuted)
             }
         } else if let article {
             VStack(alignment: .leading, spacing: 16) {
@@ -176,7 +191,7 @@ struct NewsStoryScreen: View {
 
                 if article.truncated {
                     Text("This is the opening of the article. Open it in full to keep reading.")
-                        .font(SR.mono(12))
+                        .font(SR.Text.secondary(14))
                         .foregroundStyle(SR.inkMuted)
                 }
             }
@@ -189,7 +204,8 @@ struct NewsStoryScreen: View {
     }
 
     private var footerLines: [String] {
-        var lines = [story.domain]
+        var lines = [story.sourceLabel]
+        if story.domain != story.sourceLabel { lines.append(story.domain) }
         if let author = story.author, !author.isEmpty { lines.append("by \(author)") }
         if let published = isoDate(story.publishedAt) {
             lines.append(published.formatted(date: .abbreviated, time: .shortened))
@@ -198,34 +214,12 @@ struct NewsStoryScreen: View {
     }
 
     private func open(_ raw: String) {
-        guard let url = URL(string: raw), url.scheme == "https" || url.scheme == "http" else { return }
-        UIApplication.shared.open(url)
+        UIApplication.shared.open(NewsLink.url(raw))
     }
 
     private func act(_ action: NewsAction) async {
         acting = true
         defer { acting = false }
         await store.act(action, on: story)
-    }
-}
-
-/// A figure with a frame. A number on its own is a number with no frame, which
-/// is the failure /health names for a header figure — so every one of these
-/// carries the label that says what it measures.
-struct Figure: View {
-    let value: String
-    let label: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value)
-                .font(SR.display(22))
-                .foregroundStyle(SR.ink)
-            Text(label.uppercased())
-                .font(SR.mono(12))
-                .tracking(1)
-                .foregroundStyle(SR.inkMuted)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

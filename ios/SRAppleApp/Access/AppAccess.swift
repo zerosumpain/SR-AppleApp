@@ -244,18 +244,11 @@ enum AccessPolicy {
             case .graph: return graph
             case .note: return note
             case .research: return research
+            // Not in the list above: the screen adds them when the site keeps topics.
+            case .more, .less: return true
             }
         }
     }
-}
-
-/// What the news desk says this person may do with a story. Optional per
-/// field: absent means the site did not say, and the fallback decides.
-struct NewsCan: Decodable, Equatable {
-    let graph: Bool?
-    let research: Bool?
-    let note: Bool?
-    let ask: Bool?
 }
 
 /// The Home Screen quick actions, by the type string iOS hands back.

@@ -135,3 +135,26 @@ does not run between simulators reliably, so all of this is device-only.
   the complication, and Ask only if they have chat.
 - Revoke the phone's pairing on the website. The Watch keeps its last numbers
   (it holds no credential) but nothing it asks for succeeds.
+
+## A trip day: what is next, and staying longer
+
+None of this can be proved in a simulator: it is geofences, a phone in a pocket
+and notifications on time. On a day of a running trip, with location set to
+Always:
+
+1. Reach a stop on the plan. Within about five minutes the Day screen says you
+   are at it, even if you were already there when the app started watching.
+2. Leave the phone locked. Five minutes before leaving time (ten for a timed
+   slot) it says "Next: …" with when to leave and how. On the Watch too.
+3. Press "Stay 30 min". Nothing more is said. The Lock Screen card counts down
+   to the new time, and the later stops have moved if they all still fit.
+4. When the time is up it offers the plan's next step and, if one fits, an idea
+   close by. "Go with the idea" puts it in the day; the site shows it after.
+5. Ask for longer than a booking allows: it stays only as long as it can, and
+   says which booking.
+6. "Directions" on a walk opens the walk in the app; anything else opens Maps.
+7. In flight mode, 2 to 5 still work: the places were fetched when the day began.
+
+The idea needs SR-Main to keep the id the phone gives a new stop
+(`applyEvents`, `stop-added`). Against an older site the idea still joins the
+day, and the site also keeps a second copy of the place, not on any day.

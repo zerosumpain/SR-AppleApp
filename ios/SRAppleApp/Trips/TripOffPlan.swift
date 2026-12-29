@@ -115,6 +115,7 @@ final class TripOffPlan: NSObject, ObservableObject, CLLocationManagerDelegate {
             manager.startMonitoringSignificantLocationChanges()
             manager.startMonitoringVisits()
             startKeepingUp()
+            if let trip = runningDay(now: now)?.tripId { Task { await TripNextReminders.shared.refreshPlaces(trip) } }
         } else if !watching && armed {
             armed = false
             manager.stopMonitoringSignificantLocationChanges()
@@ -123,6 +124,8 @@ final class TripOffPlan: NSObject, ObservableObject, CLLocationManagerDelegate {
             fixes = []
             visitSince = nil
         }
+        // Also when a pause was made in an earlier run of the app.
+        if !watching { TripNextReminders.shared.stop() }
         check(now: now)
     }
 
@@ -141,7 +144,13 @@ final class TripOffPlan: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
         keepUpTimer?.invalidate()
         keepUpTimer = Timer.scheduledTimer(withTimeInterval: TripKeepUp.everySec, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.keepUp() }
+            Task { @MainActor in
+                // A phone lying still sends nothing: ask, or a morning at the
+                // hotel stops counting as being there.
+                if let self, self.fixes.last.map({ Date().timeIntervalSince($0.timestamp) > 15 * 60 }) ?? true { self.manager.requestLocation() }
+                self?.keepUp()
+                self?.check()
+            }
         }
     }
 
@@ -159,7 +168,9 @@ final class TripOffPlan: NSObject, ObservableObject, CLLocationManagerDelegate {
     func keepUp(now: Date = Date()) {
         guard started, !SRDemo.isOn, let r = runningDay(now: now), !isPaused(r.tripId, r.date) else { return }
         let store = TripStore.shared
-        guard let bundle = store.bundles[r.tripId], bundle.can.canEdit != false else { return }
+        guard let bundle = store.bundles[r.tripId], bundle.can.canEdit != false,
+              // Staying longer on purpose is not running late.
+              TripNextReminders.shared.held(r.tripId, r.date) == nil else { return }
         lastKeepUp = now
         guard let fix = fixes.last, now.timeIntervalSince(fix.timestamp) < 15 * 60 else {
             // Nothing recent to go on: one fix, and the look runs again on it.
@@ -278,7 +289,14 @@ final class TripOffPlan: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func check(now: Date = Date()) {
-        guard started, !SRDemo.isOn, let r = runningDay(now: now), !isPaused(r.tripId, r.date) else { return }
+        guard started, !SRDemo.isOn, let running = runningDay(now: now), !isPaused(running.tripId, running.date) else { return }
+        // At a stop, and what is next: for anyone on the trip, whoever may
+        // change it. It can move the day, so the day is read after it.
+        TripNextReminders.shared.look(
+            tripId: running.tripId, date: running.date,
+            fixes: fixes.map { ($0.timestamp, TripLatLng(lat: $0.coordinate.latitude, lng: $0.coordinate.longitude)) }, now: now
+        )
+        guard let r = runningDay(now: now), TripNextReminders.shared.held(r.tripId, r.date) == nil else { return }
         let store = TripStore.shared
         // v5: its options change the plan, which only the creator and the
         // parents may; anyone else is not prompted.
