@@ -9,9 +9,10 @@ import Foundation
 // `scripts/home-check.sh`). The views are in `SRGround.swift` and `SRLine.swift`.
 
 /// Where a colour is going: one of the app's main pages, or `wire`, the pages
-/// pushed over them that are about something that happened (News, Flows).
+/// pushed over them that are about something that happened (Flows, Wildmind).
+/// News is pushed too, and long enough to be a main page (John, 2026-12-28).
 enum SRPage: String, CaseIterable {
-    case home, family, health, chat, games, more, wire
+    case home, family, health, chat, games, more, news, wire
 
     /// The feature whose hue lights it, where the look has no light of its own.
     var hue: SRHueKey? {
@@ -21,7 +22,7 @@ enum SRPage: String, CaseIterable {
         case .chat: return .chat
         case .games: return .games
         // Not News's own: that is a sage in Lavender, and no light at all.
-        case .wire: return .trips
+        case .wire, .news: return .trips
         case .more: return nil
         }
     }

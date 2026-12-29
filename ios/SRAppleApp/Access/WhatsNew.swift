@@ -34,6 +34,14 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-28-news", when: "December 2026", title: "News, rebuilt", items: [
+            WhatsNewItem(icon: "newspaper", title: "The news in a sentence",
+                         detail: "News opens on what is going on, what to look at first and why, the headlines, and what people are saying about them. It is written three times a day.", ownerOnly: true),
+            WhatsNewItem(icon: "chart.dots.scatter", title: "What is moving",
+                         detail: "Every story as a dot: higher is more talked about, further right is gaining faster, and a filled one is about something of yours. Tap one to see what it is.", ownerOnly: true),
+            WhatsNewItem(icon: "slider.horizontal.3", title: "Your topics",
+                         detail: "Follow a word or a name and its stories come near the top. Leave one out and they are gone. Touch and hold a story for more or less like it.", ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-27-your-say", when: "December 2026", title: "You decide", items: [
             WhatsNewItem(icon: "sparkles", title: "jkai asks first",
                          detail: "The next time you open a chat with jkai, it tells you which outside AI companies help it answer, and waits for a yes. Change your mind in Settings, under AI and your data."),

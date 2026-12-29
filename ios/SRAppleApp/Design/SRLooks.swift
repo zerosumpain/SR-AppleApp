@@ -302,6 +302,12 @@ extension SRPoster {
     static let apricot = SRPoster(ground: 0xEBB587, dark: false, mark: 0x582900, onMark: 0xEDE4D4,
         two: 0x075B67, three: 0x1A1008, line: 0x582900)
 
+    /// Newsprint, by day, and the ink of a press by night: News opens on them.
+    static let newsprint = SRPoster(ground: 0xCBC6B9, dark: false, mark: 0x943C00, onMark: 0xF4EEE4,
+        two: 0x03414A, three: 0x1A1008, line: 0x943C00)
+    static let press = SRPoster(ground: 0x232C31, dark: true, mark: 0xE98639, onMark: 0x1A1008,
+        two: 0x7DB8C2, three: 0xEDE4D4, line: 0xE98639)
+
     /// Each main page's sections, top to bottom, light and dark. A different
     /// first colour a page, so the page says where you are before a word does.
     /// Games has one to a shelf (`GamesScreen.section`), each chosen against
@@ -314,5 +320,7 @@ extension SRPoster {
         .games: SRPair([.mustard, .cream, .orange, .pale, .cream, .apricot, .petrol, .leaf, .deep, .cream],
                        [.rust, .ink, .brick, .petrol, .ink, .rust, .deep, .orange, .olive, .ink]),
         .more: SRPair([.apricot, .cream], [.deep, .ink]),
+        // The top, the headlines, what is being said, what is moving, the wires.
+        .news: SRPair([.newsprint, .cream, .orange, .petrol, .cream], [.press, .ink, .brick, .petrol, .ink]),
     ]
 }

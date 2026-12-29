@@ -91,7 +91,7 @@ final class ReviewDemoUITests: XCTestCase {
 
         // News, Games, Steps and Tasks, through More.
         XCTAssertTrue(app.openTab("News"))
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "news-row-")).firstMatch
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "news-first-")).firstMatch
             .waitForExistence(timeout: 15), "no demo stories")
         attach(app, "Review demo — News")
         back(app)

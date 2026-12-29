@@ -45,6 +45,10 @@ TESTS+=(DailyGameTests.swift)
 PURE+=(Family/FamilyLiveMotion.swift Family/FamilyDayMath.swift Family/FamilyWalking.swift)
 TESTS+=(FamilyLiveMotionTests.swift FamilyDayMathTests.swift FamilyWalkingTests.swift)
 
+# News: the desk's wire shape, and its page as a line.
+PURE+=(News/NewsModels.swift News/NewsLine.swift)
+TESTS+=(NewsLineTests.swift)
+
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 
