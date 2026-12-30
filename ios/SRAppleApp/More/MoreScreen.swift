@@ -318,7 +318,7 @@ struct MoreScreen: View {
 
     /// What sits in More, as doors.
     enum Item: Hashable {
-        case waiting, trips, news, report, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
+        case waiting, trips, news, research, report, drive, daydream, wildmind, captures, keynote, steps, tasks, backlog, messages, landgrab, offline, settings
         case place(Router.Tab)
 
         /// The door's identifier (`more-<id>`, which the UI tests find it
@@ -340,6 +340,8 @@ struct MoreScreen: View {
         if AccessStore.ownerSite { all.append(.waiting) }
         if showsTrips { all.append(.trips) }
         if showsNews { all.append(.news) }
+        // Research: the owner, and anyone given it on the site.
+        if access.research { all.append(.research) }
         // The morning report is on Home until it has been read; here always.
         if AccessStore.ownerSite { all.append(.report) }
         // Drive: their own files and the family's shared folder, for the
@@ -396,6 +398,9 @@ struct MoreScreen: View {
         case .news:
             return HubEntry(id: item.id, icon: "newspaper.fill", title: "News", status: nil,
                             hint: "The wire, ranked by what is moving") { router.pushFromHub(Router.Tab.news) }
+        case .research:
+            return HubEntry(id: item.id, icon: "doc.text.magnifyingglass", title: "Research", status: nil,
+                            hint: "Ask a question, and read what was found") { router.pushFromHub(ResearchHomeRef()) }
         case .report:
             return HubEntry(id: item.id, icon: "sun.horizon.fill", title: "Report", status: nil,
                             hint: "The morning report: the day's written briefing") { router.pushFromHub(MorningReportRef()) }

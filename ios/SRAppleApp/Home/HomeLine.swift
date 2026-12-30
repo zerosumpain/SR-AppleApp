@@ -165,7 +165,7 @@ enum HomeLine {
         let single: [HomeStop?] = [
             report ? HomeStop(id: "report", source: nil, title: "Morning report", detail: "Your day, written up",
                               trailing: "Read", when: .now, weight: 90) : nil,
-            watch(f), waiting(f), trip(f), tasks(f), mentions(f), games(f), flows(f), daydream(f),
+            watch(f), waiting(f), trip(f), tasks(f), mentions(f), games(f), flows(f), daydream(f), research(f),
         ]
         let all = single.compactMap { $0 }.filter { $0.source.map(shows) ?? true } + diary + moves
         // A stable order for equals, so a redraw never swaps two stops.
@@ -316,6 +316,13 @@ enum HomeLine {
         let title = recent.count == 1 ? "\(newest.from) mentioned you" : "\(recent.count) mentions of you"
         return HomeStop(id: "mentions", source: .mentions, title: title, detail: "In msg family",
                         trailing: ago(f.now.timeIntervalSince(newest.at)), when: .now, weight: 66)
+    }
+
+    /// Only when a run has something new since it was last read.
+    private static func research(_ f: HomeBriefing.Facts) -> HomeStop? {
+        guard let new = f.research else { return nil }
+        return HomeStop(id: "research", source: .research, title: new.title, detail: new.detail.isEmpty ? nil : new.detail,
+                        when: .now, weight: 52)
     }
 
     /// Your move, else an invitation.

@@ -33,7 +33,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${CHAT_CHECK_IMAGE:-swift:6.0-jammy}"
 BASE="${CHAT_CHECK_TMP:-${TMPDIR:-/tmp}}"
 APP="$ROOT/ios/SRAppleApp"
-REAL=(Chat/DeskModels.swift Chat/PanelReducer.swift Chat/TurnStream.swift Chat/ChatLink.swift Chat/Approval.swift Chat/GateAck.swift Chat/GateFrames.swift Site/PresenceStatement.swift Keys/KeyAsk.swift Chat/SpokenText.swift Chat/JkaiEvents.swift Chat/ChatMap.swift Chat/QuickAnswer.swift Chat/ChatModels.swift Chat/ChatStore.swift Chat/JkaiLive.swift)
+REAL=(Chat/DeskModels.swift Chat/PanelReducer.swift Chat/TurnStream.swift Chat/ChatLink.swift Chat/Approval.swift Chat/GateAck.swift Chat/GateFrames.swift Site/PresenceStatement.swift Keys/KeyAsk.swift Chat/SpokenText.swift Chat/JkaiEvents.swift Chat/ChatMap.swift Chat/QuickAnswer.swift Research/ResearchModels.swift Chat/ChatModels.swift Chat/ChatStore.swift Chat/JkaiLive.swift)
 TESTS=(ChatQuestionsTests.swift TurnStreamTests.swift ApprovalTests.swift)
 
 command -v docker >/dev/null || { echo "chat-store-check: docker is not installed" >&2; exit 2; }

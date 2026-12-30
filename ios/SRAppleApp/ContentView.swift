@@ -170,6 +170,22 @@ final class Router: ObservableObject {
         tab = .today
     }
 
+    /// Research, a page in the hub: the board, or one run above it (a tapped
+    /// "Research finished", `sr://research/<id>`). Somebody without it lands on
+    /// Today.
+    func openResearch(_ link: ResearchLink = ResearchLink()) {
+        guard AccessStore.shared.research else { show(.today); return }
+        // A link closes whatever modal was up: the alert it was read in.
+        sheet = nil
+        var path = NavigationPath()
+        path.append(HubRef())
+        path.append(ResearchHomeRef())
+        if let id = link.runId { path.append(ResearchRunRef(id: id)) }
+        today = path
+        hubHost = .today
+        tab = .today
+    }
+
     /// Captures, a page in the hub — the owner's alone. `id`: one capture
     /// above the list (a tapped "Capture ready", the Live Activity's link).
     func openCaptures(_ link: CaptureLink = CaptureLink(captureId: nil)) {
@@ -768,6 +784,7 @@ struct ContentView: View {
             FamilyBacklogStore.shared.reset()
             FamilyForecastStore.shared.reset()
             LandgrabStore.shared.reset()
+            ResearchNewStore.shared.reset()
         }
         .onChange(of: access.offer) { _, _ in
             Task { await reconcileSite() }
@@ -819,6 +836,11 @@ struct ContentView: View {
             // sr://captures[/<id>] — the capture's Live Activity, or a link.
             if let capture = CaptureLink.from(url: url) {
                 router.openCaptures(capture)
+                return
+            }
+            // sr://research[/<id>] — a notice about a run, or a link.
+            if url.scheme?.lowercased() == "sr", let research = ResearchLink.from(url: url) {
+                router.openResearch(research)
                 return
             }
             // sr://chat[/<id>] — one jkai thread, from a Shortcut or a link.
@@ -954,7 +976,9 @@ struct ContentView: View {
     private func syncFamilyWidgets() {
         guard access.viewingAs == nil else { return }
         FamilyWidgetBridge.sync(allowed: AccessPolicy.shelvesCredential(access.current, sitePaired: site.paired),
-                                drive: AccessPolicy.drive(access.current, sitePaired: site.paired))
+                                drive: AccessPolicy.drive(access.current, sitePaired: site.paired),
+                                research: AccessPolicy.research(access.current, sitePaired: site.paired),
+                                family: AccessPolicy.familyBoards(access.current, sitePaired: site.paired))
     }
 
     /// The step board or the task list, on whichever stack holds it.
@@ -1170,6 +1194,14 @@ private extension View {
             .navigationDestination(for: SiteSearchRef.self) { _ in DriveConnectionsScreen(tab: .constant(.connections), search: true) }
             .navigationDestination(for: Thing.self) { DriveThingScreen(thing: $0).id($0.ref) }
             .navigationDestination(for: TravelToolRef.self) { $0.screen }
+            // Research: the board, a run, its findings and sources, one
+            // source, what it is tied to, and things made, Studio and checks.
+            .navigationDestination(for: ResearchHomeRef.self) { _ in ResearchScreen() }
+            .navigationDestination(for: ResearchRunRef.self) { ResearchRunScreen(ref: $0).id($0.id) }
+            .navigationDestination(for: ResearchListRef.self) { ResearchListScreen(ref: $0).id($0) }
+            .navigationDestination(for: ResearchSourceRef.self) { ResearchSourceScreen(ref: $0).id($0) }
+            .navigationDestination(for: ResearchConnectionsRef.self) { ResearchConnectionsScreen(ref: $0).id($0) }
+            .navigationDestination(for: ResearchPage.self) { ResearchPageView(page: $0) }
             .navigationDestination(for: NewsStory.self) { NewsStoryScreen(story: $0) }
             .navigationDestination(for: FlowRef.self) { FlowDetailScreen(ref: $0).id($0.slug) }
             .navigationDestination(for: FlowRunRef.self) { FlowRunScreen(ref: $0).id($0.runId) }

@@ -145,6 +145,8 @@ targets:
       - path: SRAppleApp/Family/FamilyBacklogShared.swift
       # v8: "Add to a trip" — the trips list read thinly, and the turn sent.
       - path: SRAppleApp/Trips/TripShareShared.swift
+      # Research from the share sheet: the board read thinly, and what is sent.
+      - path: SRAppleApp/Research/ResearchShareShared.swift
       - path: SRAppleApp/Family/FamilyBoardModels.swift
       - path: SRAppleApp/Family/FamilyWidgetShared.swift
       - path: SRAppleApp/Design/SRColourMath.swift

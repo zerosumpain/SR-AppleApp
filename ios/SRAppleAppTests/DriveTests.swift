@@ -41,6 +41,8 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(AccessPolicy.shelvesCredential(AppAccess(family: true), sitePaired: true))
         XCTAssertFalse(AccessPolicy.shelvesCredential(AppAccess(games: true), sitePaired: true))
         XCTAssertFalse(AccessPolicy.shelvesCredential(AppAccess(drive: true), sitePaired: false))
+        // Research too: a link can be shared into it.
+        XCTAssertTrue(AccessPolicy.shelvesCredential(AppAccess(research: true), sitePaired: true))
     }
 
     // MARK: - The site's answer

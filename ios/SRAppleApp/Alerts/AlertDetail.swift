@@ -13,10 +13,11 @@ import SwiftUI
 struct AlertDetailScreen: View {
     let alert: SiteAlert
 
-    /// The alert's link as a place in this app, when it is one: `sr://…`, or a
-    /// jkai thread (`/jkai?c=<id>`), which is answered in the app's own Chat.
+    /// The alert's link as a place in this app, when it is one: `sr://…`, a
+    /// research run (`/research/<id>`), or a jkai thread (`/jkai?c=<id>`), which is answered in the app's own Chat.
     static func appLink(_ path: String) -> URL? {
         if let thread = ChatLink.conversationId(link: path) { return ChatLink.appURL(thread) }
+        if path.hasPrefix("/research"), let research = ResearchLink.from(path: path) { return research.url }
         guard path.lowercased().hasPrefix("sr://"), let url = URL(string: path) else { return nil }
         return url
     }

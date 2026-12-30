@@ -6,7 +6,7 @@ struct HomeInsight: Equatable, Identifiable {
     /// Where the line came from, and so where a tap on it goes.
     enum Source: String, CaseIterable {
         case watch, diary, trip, moves, mentions, weather, tasks, readiness, sleep, vitals, rings, turn, steps, lead,
-             flows, games, messages, rewards, daydream, news, waiting, calm
+             flows, games, messages, rewards, daydream, news, waiting, research, calm
     }
 
     enum Tone: Equatable { case good, warn, bad, plain }
@@ -80,11 +80,21 @@ enum HomeBriefing {
         /// The weather where a trip is, on its day — today while it runs,
         /// tomorrow on the eve of it.
         var tripWeather: TripWeather?
+        /// Something new in this person's research.
+        var research: Research?
 
         init(now: Date, zone: TimeZone = .current) {
             self.now = now
             self.zone = zone
         }
+    }
+
+    struct Research: Equatable {
+        let title: String
+        /// The run's question and what is new in it.
+        let detail: String
+        /// The one run it is about; nil for several.
+        var runId: String? = nil
     }
 
     struct Readiness: Equatable {

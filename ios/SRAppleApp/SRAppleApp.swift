@@ -422,6 +422,13 @@ import Combine
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
+        // "Research finished", or something new in a run (`url: /research/<id>`,
+        // or `/research` for the day's digest of several): the run, or the board.
+        if category == "research", let link = ResearchLink.from(userInfo: content.userInfo) {
+            Self.pending.research = link
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
         // "Saved invoice.pdf" (`url: sr://drive?space=…&folder=…&file=…`):
         // the folder it was filed in, and the file's Info above it. The url
         // is all a phone hiding notification details is sent.
@@ -548,6 +555,8 @@ import Combine
     var trip: TripLink?
     /// A capture, from a tapped "Capture ready".
     var capture: CaptureLink?
+    /// A research run, from a tapped research notice.
+    var research: ResearchLink?
     /// A jkai thread, from a tapped chat push.
     var chatThread: String?
     /// The question that push was about.
@@ -609,6 +618,11 @@ import Combine
         if let capture {
             router.openCaptures(capture)
             self.capture = nil
+            tab = nil
+        }
+        if let research {
+            router.openResearch(research)
+            self.research = nil
             tab = nil
         }
         if let approve {

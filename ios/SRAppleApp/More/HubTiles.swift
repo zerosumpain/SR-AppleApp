@@ -20,6 +20,8 @@ enum HubArt {
         // Drive's blue: files, kept; it is the "Ask jkai" hue, which no door
         // here wears.
         case "drive": return .chat
+        // Research in the colour of the family's ideas: things to look into.
+        case "research": return .backlog
         case "daydream": return .daydream
         case "wildmind": return .wildmind
         // Captures in the red of a recording light.
@@ -50,6 +52,7 @@ enum HubArt {
         case "news": return .lines
         case "report": return .hills
         case "drive": return .blocks
+        case "research": return .nodes
         case "daydream": return .sparkles
         case "wildmind": return .hills
         case "captures": return .waveform

@@ -471,6 +471,7 @@ struct TodayScreen: View {
         case .daydream: router.openDaydream()
         case .news: router.show(.news)
         case .waiting: router.openWaiting()
+        case .research: router.openResearch(ResearchLink(runId: ResearchNewStore.shared.new.flatMap { ResearchWords.homeLine($0)?.runId }))
         case .calm: break
         }
     }

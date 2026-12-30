@@ -34,6 +34,16 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-30-research", when: "December 2026", title: "Research on your phone", items: [
+            WhatsNewItem(icon: "doc.text.magnifyingglass", title: "Ask, and read what was found",
+                         detail: "Research is under More. Every answer shows its sources, how sure it is, and what is still disputed. Check a claim there too.", ownerOnly: true),
+            WhatsNewItem(icon: "square.and.arrow.up", title: "Share a link to it",
+                         detail: "From any app, choose Share and then SR. Start new research with the link, or add it to a recent run.", ownerOnly: true),
+            WhatsNewItem(icon: "headphones", title: "Made from your research",
+                         detail: "Reports, pages, charts and drafts. An audio edition reads itself to you, chapter by chapter, while its screen is open.", ownerOnly: true),
+            WhatsNewItem(icon: "exclamationmark.circle", title: "When sources disagree",
+                         detail: "If something jkai tells you is disputed, a line under the reply says so and shows the page.", ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-28-news", when: "December 2026", title: "News, rebuilt", items: [
             WhatsNewItem(icon: "newspaper", title: "The news in a sentence",
                          detail: "News opens on what is going on, what to look at first and why, the headlines, and what people are saying about them. It is written three times a day.", ownerOnly: true),

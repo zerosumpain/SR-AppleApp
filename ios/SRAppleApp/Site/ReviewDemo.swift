@@ -79,6 +79,7 @@ final class ReviewDemo: ObservableObject {
         FamilyTasksStore.shared.reset()
         FamilyBacklogStore.shared.reset()
         LandgrabStore.shared.reset()
+        ResearchNewStore.shared.reset()
         UIApplication.shared.shortcutItems = AccessPolicy.quickActions(for: AccessStore.shared.current).map { $0.item }
         active = Self.isActive
     }

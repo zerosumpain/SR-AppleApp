@@ -19,6 +19,7 @@ enum HomeFacts {
         await boards.join {
             // Beside the others: it asks everything on the site that can stop.
             async let waiting: Void = WaitingStore.shared.load()
+            async let research: Void = ResearchNewStore.shared.load(allowed: AccessStore.shared.research)
             if AccessStore.ownerSite { await FlowAttentionStore.shared.load() }
             if AccessStore.shared.familyBoards {
                 await FamilyStepsStore.shared.load()
@@ -28,6 +29,7 @@ enum HomeFacts {
                 await FamilyForecastStore.shared.load()
             }
             await waiting
+            await research
             read = Date()
         }
     }
@@ -64,6 +66,9 @@ enum HomeFacts {
         if let desk = FamilyForecastStore.shared.forecast { add(desk, household: household, to: &f) }
         f.trip = trip(now: now)
         f.tripWeather = tripWeather(now: now)
+        if AccessStore.shared.research, let line = ResearchWords.homeLine(ResearchNewStore.shared.new) {
+            f.research = .init(title: line.title, detail: line.detail, runId: line.runId)
+        }
         if owner {
             f.waiting = WaitingStore.shared.summary
             // One that failed, or that jkai has a question about, is among what

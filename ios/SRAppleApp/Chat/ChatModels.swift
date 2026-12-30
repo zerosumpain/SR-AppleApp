@@ -194,10 +194,13 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     var checklist: TurnChecklist?
     /// What it offered to do next, in the words a tap sends.
     var moves: [String]?
+    /// What sources say about words in this reply. Written after the reply, so
+    /// it arrives the next time the thread is read.
+    var factCheck: ResearchFactCheck?
 
     private enum CodingKeys: String, CodingKey {
         case id, role, content, createdAt, source, toolSteps, attachments, artifacts, sources, panel
-        case checklist = "steps", moves = "next"
+        case checklist = "steps", moves = "next", factCheck
     }
 
     var isUser: Bool { role == "user" }

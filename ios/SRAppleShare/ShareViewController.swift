@@ -13,6 +13,9 @@ import UniformTypeIdentifiers
 // planning conversation (TripShareShared.swift, ShareTrips.swift), which the
 // planner turns into a suggestion or a question on the trip.
 //
+// Or into Research (ShareResearch.swift), for whoever has it: a new run with
+// the link or the words, or added to a recent one.
+//
 // Or — photos, videos and files — into Drive ("Save to Drive"): My files or
 // the family's Shared folder, and a folder in it, for whoever the app has
 // shelved as having Drive (DriveShared.swift). Each file is read to disk and
@@ -49,6 +52,7 @@ final class ShareViewController: UIViewController {
             if model.files.isEmpty {
                 await model.loadPeople()
                 await model.loadTrips()
+                await model.loadResearch()
             } else {
                 await model.loadDriveLimit()
             }
@@ -78,6 +82,9 @@ final class ShareModel: ObservableObject {
     enum Destination: Hashable {
         case backlog
         case trip(String)
+        /// Research: a new run, or one to add to.
+        case research
+        case researchRun(String)
         /// Drive: a space and a folder in it ("" for its top).
         case drive(DriveSpace, String)
     }
@@ -89,6 +96,32 @@ final class ShareModel: ObservableObject {
         let name: String
         let bytes: Int
         let type: String
+    }
+
+    /// Research, once the site has answered for somebody who has it.
+    @Published var research: ResearchShareBoard?
+    @Published var question = ""
+    @Published var way = "brief"
+
+    var toResearch: Bool {
+        switch destination {
+        case .research, .researchRun: return true
+        default: return false
+        }
+    }
+
+    /// The family backlog, unless the app has shelved that this is somebody
+    /// with Research and no family. A list that did not load says nothing.
+    var hasBacklog: Bool { research == nil || me != nil || FamilyShelf.load(Bool.self, .familyAllowed) != false }
+
+    /// Whether there is enough to send.
+    var canSend: Bool {
+        guard phase == .ready else { return false }
+        switch destination {
+        case .research: return ResearchShare.start(question: question, way: way, url: url) != nil
+        case .researchRun: return ResearchShare.add(url: url, question: question) != nil
+        default: return true
+        }
     }
 
     /// Photos, videos and files: these go to Drive, nothing else takes them.
@@ -231,6 +264,47 @@ final class ShareModel: ObservableObject {
         trips = TripShare.targets(all, now: Date())
     }
 
+    /// Research, for whoever the app has shelved as having it. None (no
+    /// signal, an older site) leaves the sheet as it was.
+    func loadResearch() async {
+        guard signedIn, let board = await ResearchSharePost.board(), !ResearchShare.ways(board).isEmpty else { return }
+        research = board
+        question = ResearchShare.question(url: url, text: text)
+        if !ResearchShare.ways(board).contains(where: { $0.id == way }) { way = ResearchShare.ways(board)[0].id }
+        if !hasBacklog && destination == .backlog { destination = .research }
+    }
+
+    private func sendToResearch() async {
+        let outcome: ResearchSharePost.Outcome
+        var done = "Research has started. It is in SR, under More."
+        phase = .sending
+        if case .researchRun(let id) = destination {
+            guard let path = ResearchShare.addPath(id), let body = ResearchShare.add(url: url, question: question) else {
+                phase = .failed("There's nothing here to add.")
+                return
+            }
+            done = "Added to that run."
+            outcome = await ResearchSharePost.send(path, body)
+        } else {
+            guard let body = ResearchShare.start(question: question, way: way, url: url) else {
+                phase = .ready
+                return
+            }
+            outcome = await ResearchSharePost.send(ResearchShare.boardPath, body)
+        }
+        switch outcome {
+        case .sent(let message):
+            phase = .finished(message ?? done)
+            self.done(after: 1.6)
+        case .unreachable:
+            phase = .failed("Couldn't reach the site, so it may not have gone. Look in Research before trying again.")
+        case .notSignedIn:
+            phase = .failed("SR isn't signed in on this phone. Open SR to sort it out.")
+        case .refused(let reason):
+            phase = .failed(reason)
+        }
+    }
+
     var headline: String {
         if !files.isEmpty {
             let photos = files.filter { $0.type.hasPrefix("image/") }.count
@@ -256,11 +330,15 @@ final class ShareModel: ObservableObject {
     func send() async {
         guard phase == .ready else { return }
         guard signedIn else {
-            phase = .failed("Open SR on this phone first. Sharing works once the Family pages are there for you.")
+            phase = .failed("Open SR on this phone first. Sharing works once it is connected.")
             return
         }
         if !files.isEmpty {
             await sendToDrive()
+            return
+        }
+        if toResearch {
+            await sendToResearch()
             return
         }
         if let trip {
@@ -378,6 +456,7 @@ struct ShareSheet: View {
 
     private var title: String {
         if !model.files.isEmpty { return "Save to Drive" }
+        if model.toResearch { return "Research" }
         return model.trip == nil ? "Family backlog" : "Add to a trip"
     }
 
@@ -415,37 +494,17 @@ struct ShareSheet: View {
                 } else if !model.files.isEmpty {
                     driveSections
                 } else {
-                    // v8: a trip coming up is somewhere else this can go.
-                    if !model.trips.isEmpty {
+                    // v8: a trip coming up is somewhere else this can go, and
+                    // so is Research.
+                    if !model.trips.isEmpty || model.research != nil {
                         Section {
-                            Picker("Add to", selection: $model.destination) {
-                                Text("Family backlog").tag(ShareModel.Destination.backlog)
-                                ForEach(model.trips) { trip in
-                                    Text(TripShare.label(trip)).tag(ShareModel.Destination.trip(trip.id))
-                                }
-                            }
-                        } header: {
-                            Text("Add to a trip")
+                            destinationPicker
                         }
                     }
-                    Section {
-                        TextField(model.trip == nil ? "Note (optional)" : "Anything to tell the planner (optional)",
-                                  text: $model.note, axis: .vertical)
-                            .lineLimit(1...4)
-                        if model.trip == nil {
-                            Picker("For", selection: $model.forId) {
-                                Text("Everyone").tag(String?.none)
-                                ForEach(model.people) { person in
-                                    Text(person.id == model.me?.id ? "\(person.name) (you)" : person.name).tag(Optional(person.id))
-                                }
-                            }
-                        }
-                    } footer: {
-                        if let trip = model.trip {
-                            Text("The planner reads it and comes back on \(trip.title) with a suggestion or a question.")
-                        } else {
-                            Text("Everyone in the family sees the backlog.")
-                        }
+                    if model.toResearch {
+                        researchSections
+                    } else {
+                        backlogSection
                     }
                 }
             }
@@ -466,8 +525,10 @@ struct ShareSheet: View {
                     case .failed, .finished:
                         Button("Close") { model.finish() }
                     default:
-                        Button(model.files.isEmpty ? "Add" : "Save") { Task { await model.send() } }
-                            .disabled(model.phase != .ready)
+                        Button(!model.files.isEmpty ? "Save" : model.destination == .research ? "Start" : "Add") {
+                            Task { await model.send() }
+                        }
+                        .disabled(!model.canSend)
                     }
                 }
             }
@@ -483,6 +544,76 @@ struct ShareSheet: View {
             }
         }
         .tint(Color(red: 0xC4 / 255, green: 0x57 / 255, blue: 0x0A / 255))
+    }
+
+    private var destinationPicker: some View {
+        Picker("Add to", selection: $model.destination) {
+            if model.hasBacklog {
+                Text("Family backlog").tag(ShareModel.Destination.backlog)
+            }
+            ForEach(model.trips) { trip in
+                Text(TripShare.label(trip)).tag(ShareModel.Destination.trip(trip.id))
+            }
+            if let board = model.research {
+                Text("New research").tag(ShareModel.Destination.research)
+                ForEach(ResearchShare.targets(board)) { run in
+                    Text("Research: \(ResearchShare.label(run))").tag(ShareModel.Destination.researchRun(run.id))
+                }
+            }
+        }
+    }
+
+    private var backlogSection: some View {
+        Section {
+            TextField(model.trip == nil ? "Note (optional)" : "Anything to tell the planner (optional)",
+                      text: $model.note, axis: .vertical)
+                .lineLimit(1...4)
+            if model.trip == nil {
+                Picker("For", selection: $model.forId) {
+                    Text("Everyone").tag(String?.none)
+                    ForEach(model.people) { person in
+                        Text(person.id == model.me?.id ? "\(person.name) (you)" : person.name).tag(Optional(person.id))
+                    }
+                }
+            }
+        } footer: {
+            if let trip = model.trip {
+                Text("The planner reads it and comes back on \(trip.title) with a suggestion or a question.")
+            } else {
+                Text("Everyone in the family sees the backlog.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var researchSections: some View {
+        if model.destination == .research, let board = model.research {
+            Section {
+                TextField("What do you want to find out?", text: $model.question, axis: .vertical)
+                    .lineLimit(2...6)
+                Picker("How", selection: $model.way) {
+                    ForEach(ResearchShare.ways(board)) { way in
+                        Text(way.label ?? way.id).tag(way.id)
+                    }
+                }
+            } footer: {
+                if model.way == "standing" {
+                    Text("It looks again every day until you stop it.")
+                } else if let gets = ResearchShare.ways(board).first(where: { $0.id == model.way })?.gets {
+                    Text(gets)
+                }
+            }
+        } else if model.url == nil {
+            Section {
+                TextField("A question for the next round", text: $model.question, axis: .vertical)
+                    .lineLimit(2...6)
+            }
+        } else {
+            Section {
+                Text("The link is added for it to read.")
+                    .foregroundStyle(FamilyWidgetInk.muted)
+            }
+        }
     }
 
     /// Where in Drive: My files or Shared, and a folder.

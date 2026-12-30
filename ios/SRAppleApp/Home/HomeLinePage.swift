@@ -48,6 +48,7 @@ struct HomeLinePage: View {
     @ObservedObject private var daydream = DaydreamStore.shared
     @ObservedObject private var waiting = WaitingStore.shared
     @ObservedObject private var messages = FamilyMessagesStore.shared
+    @ObservedObject private var research = ResearchNewStore.shared
     @EnvironmentObject private var games: GamesStore
     /// The day the morning report was last opened: it leaves the line then.
     @AppStorage(HomeLine.reportKey) private var reportRead = ""

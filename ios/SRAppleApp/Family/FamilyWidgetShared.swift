@@ -93,6 +93,13 @@ enum FamilyShelf {
         /// The credential is shelved for Drive alone too, so a Drive-only
         /// member can share into it.
         case driveAllowed
+        /// Whether this phone's person has Research (a JSON `true`), so the
+        /// share extension offers it only to them (ShareResearch.swift).
+        case researchAllowed
+        /// Whether they have the family boards (a JSON `true` or `false`), so
+        /// the share extension leaves the backlog out only for somebody who has
+        /// none. Not there until the app has next been opened.
+        case familyAllowed
         /// The reader's palette, as the widgets and Live Activities paint it
         /// (`SRWidgetPalette`). Not a secret, and not the family's: kept when
         /// everything else is cleared.
@@ -190,7 +197,8 @@ enum FamilyWidgetFetch {
         // A 403 for somebody shelved for Drive alone is a board they were
         // never given, not a credential gone: the share extension still needs
         // it. A 401 always clears.
-        if http.statusCode == 401 || (http.statusCode == 403 && FamilyShelf.load(Bool.self, .driveAllowed) != true) {
+        if http.statusCode == 401 || (http.statusCode == 403 && FamilyShelf.load(Bool.self, .driveAllowed) != true
+            && FamilyShelf.load(Bool.self, .researchAllowed) != true) {
             FamilyShelf.clearAll()
             return nil
         }

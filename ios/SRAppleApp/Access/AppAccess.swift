@@ -193,7 +193,7 @@ enum AccessPolicy {
 
     /// The lanes a member's site credential is for.
     private static func needsSite(_ access: AppAccess) -> Bool {
-        access.chat || access.news || access.games || access.drive
+        access.chat || access.news || access.games || access.drive || access.research
     }
 
     /// Whether Drive is in the hub: the owner, or `drive:self`, and the site
@@ -202,11 +202,18 @@ enum AccessPolicy {
         (access.owner || access.drive) && sitePaired
     }
 
+    /// Whether Research is in the hub: the owner, or `research`, and the site
+    /// credential its runs live behind (`/api/native/research`).
+    static func research(_ access: AppAccess, sitePaired: Bool) -> Bool {
+        (access.owner || access.research) && sitePaired
+    }
+
     /// Whether the shared Keychain shelf holds the site credential: for the
-    /// family widgets' boards, or for "Save to Drive" in the share extension —
-    /// so a Drive-only member can share into Drive too.
+    /// family widgets' boards, or for "Save to Drive" and Research in the share
+    /// extension — so somebody with only one of those can share into it too.
     static func shelvesCredential(_ access: AppAccess, sitePaired: Bool) -> Bool {
         familyBoards(access, sitePaired: sitePaired) || drive(access, sitePaired: sitePaired)
+            || research(access, sitePaired: sitePaired)
     }
 
     /// How often a member phone re-asks for a pairing code.
@@ -411,6 +418,14 @@ final class AccessStore: ObservableObject {
     var familyBoards: Bool { AccessPolicy.familyBoards(current, sitePaired: SiteClient.shared.isPaired) }
     /// Drive in the hub — see `AccessPolicy.drive`.
     var drive: Bool { AccessPolicy.drive(current, sitePaired: SiteClient.shared.isPaired) }
+    /// Research in the hub — see `AccessPolicy.research`. Not in the App Review
+    /// demo of a shipped build, which has no research to answer with.
+    var research: Bool {
+        #if !DEBUG
+        if SRDemo.isOn { return false }
+        #endif
+        return AccessPolicy.research(current, sitePaired: SiteClient.shared.isPaired)
+    }
 
     /// The owner's site lane: the site is paired AND this is the owner. Every
     /// store that reads an owner-only endpoint (today, alerts, connections,

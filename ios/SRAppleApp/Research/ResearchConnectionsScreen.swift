@@ -1,0 +1,158 @@
+import SwiftUI
+
+/// What a run is tied to: Drive's graph, and a list with the reason for each.
+struct ResearchConnectionsScreen: View {
+    @StateObject private var store: ResearchConnectionsStore
+    @EnvironmentObject private var router: Router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var drawn = true
+
+    init(ref: ResearchConnectionsRef) {
+        _store = StateObject(wrappedValue: ResearchConnectionsStore(id: ref.runId))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The graph's names are a fixed size, so large text starts on the list.
+            if store.graph != nil {
+                Picker("Show", selection: $drawn) {
+                    Text("Graph").tag(true)
+                    Text("List").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, SR.gutter)
+                .padding(.vertical, 8)
+            }
+            if drawn, let graph = store.graph {
+                ThingGraphView(graph: graph, picked: [], opening: store.opening, added: store.added, top: 0, bottom: 0,
+                               frameToken: 0, covered: false, away: false) { node in
+                    Task { await store.press(node.id) }
+                }
+                about
+            } else {
+                list
+            }
+        }
+        .srGround(.quiet)
+        .navigationTitle("Connections")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if typeSize.isAccessibilitySize { drawn = false } }
+        .task { await store.load() }
+        .overlay(alignment: .bottom) {
+            if let message = store.said {
+                SRBanner(text: message)
+                    .onTapGesture { store.hush() }
+            }
+        }
+    }
+
+    /// The one pressed, under the graph.
+    @ViewBuilder
+    private var about: some View {
+        if let about = store.current {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(about.label).font(SR.Text.title()).foregroundStyle(SR.ink).lineLimit(3)
+                if let thing = about.thing, thing.ref != "research:\(store.id)" {
+                    SRButton(title: "Open it") { open(thing) }
+                } else if let summary = about.name?.summary, !summary.isEmpty {
+                    Text(summary).font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary).lineLimit(4)
+                }
+            }
+            .researchCard()
+            .padding(SR.gutter)
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SR.cardGap) {
+                if let list = store.list {
+                    rows(list)
+                } else if store.said == nil {
+                    ProgressView().tint(SR.accent).frame(maxWidth: .infinity, minHeight: 160)
+                }
+                goesWith
+            }
+            .padding(SR.gutter)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ list: ResearchConnections) -> some View {
+        if list.runs.isEmpty && list.things.isEmpty && list.dismissed.isEmpty && (store.current?.with.isEmpty ?? true) {
+            ResearchNote(text: "Nothing is tied to this yet.")
+        }
+        if !list.runs.isEmpty {
+            SRSectionLabel(text: "Other research")
+            ForEach(Array(list.runs.enumerated()), id: \.offset) { _, run in
+                VStack(alignment: .leading, spacing: 8) {
+                    ResearchDoor(title: run.title, detail: run.reason, icon: "doc.text.magnifyingglass", value: ResearchRunRef(id: run.runId))
+                    aside(run.linkId, run.title)
+                }
+                .researchCard()
+            }
+        }
+        if !list.things.isEmpty {
+            SRSectionLabel(text: "Elsewhere")
+            ForEach(Array(list.things.enumerated()), id: \.offset) { _, thing in
+                VStack(alignment: .leading, spacing: 8) {
+                    Link(destination: SiteClient.shared.webURL(thing.path)) {
+                        SRRow(title: thing.title, subtitle: thing.reason, icon: "arrow.up.right.square")
+                    }
+                    aside(thing.linkId, thing.title)
+                }
+                .researchCard()
+            }
+        }
+        if !list.dismissed.isEmpty {
+            SRSectionLabel(text: "Put aside")
+            ForEach(Array(list.dismissed.enumerated()), id: \.offset) { _, one in
+                VStack(alignment: .leading, spacing: 8) {
+                    SRRow(title: one.title, subtitle: one.reason)
+                    if let link = one.linkId {
+                        SRButton(title: "Restore") { Task { await store.setDismissed(link, false) } }
+                    }
+                }
+                .researchCard()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func aside(_ link: String?, _ title: String) -> some View {
+        if let link {
+            SRButton(title: "Put aside") { Task { await store.setDismissed(link, true) } }
+                .accessibilityLabel("Put aside \(title)")
+        }
+    }
+
+    /// What Drive's search says goes with it.
+    @ViewBuilder
+    private var goesWith: some View {
+        if let with = store.current?.with, !with.isEmpty {
+            SRSectionLabel(text: "Goes with")
+            ForEach(with) { thing in
+                Button {
+                    SRHaptic.tap()
+                    open(thing)
+                } label: {
+                    ThingWords(thing: thing)
+                        .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
+                        .researchCard()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func open(_ thing: Thing) {
+        if thing.kind == "research", let link = ResearchLink.from(path: "/research/" + thing.ref.dropFirst("research:".count)),
+           let id = link.runId {
+            router.pushFromHere(ResearchRunRef(id: id))
+        } else {
+            router.openThing(thing)
+        }
+    }
+}

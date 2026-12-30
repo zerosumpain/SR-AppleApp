@@ -108,6 +108,10 @@ struct ChatBubble: View {
                 ForEach(Array((message.artifacts ?? []).enumerated()), id: \.offset) { _, artifact in
                     ArtifactCard(artifact: artifact)
                 }
+
+                ForEach(Array((message.factCheck?.found ?? []).prefix(2).enumerated()), id: \.offset) { _, found in
+                    ChatFactLine(found: found)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -523,5 +527,42 @@ struct CodeBlock: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(SR.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// "Sources disagree about this", under a reply: the words it is about, what a
+/// page says, and the page. All of it is web text, shown as it is.
+private struct ChatFactLine: View {
+    let found: ResearchFactCheck.Found
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(found.line.isEmpty ? "Sources disagree about this" : found.line, systemImage: "exclamationmark.circle")
+                .font(SR.Text.bodyMedium())
+                .foregroundStyle(SR.warn)
+            if !found.said.isEmpty { words("You were told: \(found.said)") }
+            if !found.quote.isEmpty { words("“\(found.quote)”") }
+            if let url = found.url.flatMap(URL.init(string:)), ResearchCitations.mayLeave(url) {
+                Link(destination: url) {
+                    Text(verbatim: [found.title.isEmpty ? url.absoluteString : found.title, ResearchWords.day(dated)]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(SR.Text.secondary())
+                        .foregroundStyle(SR.accentInk)
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: SR.tapTarget, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The site sends a day alone ("2026-05-01").
+    private var dated: String? { found.date.map { $0.count == 10 ? $0 + "T12:00:00Z" : $0 } }
+
+    private func words(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(SR.Text.secondary())
+            .foregroundStyle(SR.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

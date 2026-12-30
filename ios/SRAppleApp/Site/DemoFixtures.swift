@@ -418,6 +418,12 @@ enum SRDemoFixtures {
         if joined == "api/native/wildmind" || joined.hasPrefix("api/native/wildmind/") {
             return wildmindRoute(method: method, parts: parts, query: query, body: body, now: clock.now)
         }
+        #if DEBUG
+        // Research — `Research/ResearchDemoFixtures.swift`.
+        if joined == "api/native/research" || joined.hasPrefix("api/native/research/") {
+            return researchRoute(method: method, parts: parts, query: query)
+        }
+        #endif
         // Drive's search over everything — `Drive/DriveThingsDemoFixtures.swift`.
         if method == "GET", joined == "api/jkai/intel/things" {
             return thingsRoute(query: query)

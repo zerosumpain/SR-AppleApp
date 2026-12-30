@@ -1,0 +1,129 @@
+import Foundation
+
+#if DEBUG
+// Research in the demo (`SRDemo.isOn`): invented runs about an invented town,
+// answered in the shape SR-Main answers in. Nothing here is kept or sent.
+
+extension SRDemoFixtures {
+    static func researchRoute(method: String, parts: [String], query: [String: String]) -> String? {
+        // api, native, research, then what is under it.
+        let under = Array(parts.dropFirst(3))
+        switch under.count {
+        case 0:
+            if method == "POST" { return #"{"id":"demo-trains","run":null}"# }
+            let asked = query["q"] ?? query["status"] ?? query["cursor"]
+            return asked == nil ? researchBoard : #"{"runs":[\#(researchTrains)],"nextCursor":null}"#
+        case 1:
+            if under[0] == "studio" { return researchStudio }
+            if under[0] == "checks" { return method == "GET" ? #"{"items":[],"total":0,"next":null}"# : nil }
+            if under[0] == "things" { return #"{"items":[\#(researchThing)],"total":1,"next":null}"# }
+            if under[0] == "new" { return #"{"runs":1,"latest":{"id":"demo-trains","topic":"How often do trains run from Exampleton?","line":"A new timetable from May"}}"# }
+            if under[0].hasPrefix("demo-") {
+                if method != "GET" { return #"{"ok":true,"topic":"","everyHours":null,"endsAt":null}"# }
+                if query["since"] == "demo" { return #"{"changed":false,"version":"demo"}"# }
+                return under[0] == "demo-pay" ? researchWorking : researchRun
+            }
+            return nil
+        default:
+            if under[0] == "things" {
+                if method != "GET" { return #"{"thing":\#(researchThing)}"# }
+                return #"{"thing":\#(researchThing),"content":{"type":"markdown","markdown":"Trains run every ten minutes on weekdays [1].\n\n## Sources\n1. [The timetable](https://example.test/timetable) (1 May 2026)","unsupported":[]}}"#
+            }
+            guard under[0].hasPrefix("demo-") else { return nil }
+            return researchPart(method: method, part: under[1], rest: under.dropFirst(2).first, query: query)
+        }
+    }
+
+    private static func researchPart(method: String, part: String, rest: String?, query: [String: String]) -> String? {
+        switch part {
+        case "things": return method == "GET" ? #"{"things":[\#(researchThing)]}"# : #"{"thing":\#(researchThing)}"#
+        case "seen": return #"{"ok":true,"marked":true}"#
+        case "control": return #"{"ok":true,"status":"paused","note":"Paused."}"#
+        case "add": return #"{"ok":true,"as":"links","added":1,"already":0,"rejected":0,"started":false,"message":"1 added to read."}"#
+        case "follow-up": return #"{"ok":true,"runId":"demo-trains","newRun":false,"message":"Added to this run."}"#
+        case "findings" where query["id"] != nil: return #"{"finding":\#(researchFinding)}"#
+        case "findings": return method == "GET" ? #"{"items":[\#(researchFinding)],"total":1,"next":null}"# : #"{"ok":true,"dismissed":true}"#
+        case "sources":
+            guard rest != nil else { return #"{"items":[\#(researchSourceRow)],"total":1,"next":null}"# }
+            return method == "GET" ? researchSource : #"{"ok":true,"folder":"Research/Trains"}"#
+        case "connections":
+            if method != "GET" { return #"{"ok":true}"# }
+            return #"{"runs":[{"runId":"demo-buses","linkId":"demo-link","title":"Buses in Exampleton","reason":"Both read the timetable."}],"things":[],"dismissed":[]}"#
+        case "graph": return researchGraph
+        default: return nil
+        }
+    }
+
+    private static let researchThing = #"""
+    {"id":"demo-report","runId":"demo-trains","runIds":["demo-trains"],"kind":"report-md","kindLabel":"Report (text)","title":"Trains from Exampleton","status":"ready","statusWords":"Ready","error":null,"stale":null,"unsupported":[],"shared":false,"createdAt":"2026-12-28T10:00:00.000Z","updatedAt":"2026-12-28T10:00:00.000Z","preview":{"type":"markdown","text":"Every ten minutes."},"costUsd":null,"can":{"remake":true,"delete":true,"share":false,"drive":true}}
+    """#
+
+    private static let researchStudio = #"""
+    {"canDraft":true,"forms":[{"id":"briefing","label":"Briefing"},{"id":"letter","label":"Letter"}],"lengths":[{"words":500,"label":"Middling, about 500 words"}],"runs":[{"id":"demo-trains","topic":"How often do trains run from Exampleton?","findings":1}],"findings":{"items":[{"id":"demo-fact","text":"Trains run every ten minutes on weekdays.","standing":"agreed","standingLabel":"Several sources agree","date":null,"runId":"demo-trains","runTopic":"Trains from Exampleton","number":1,"source":{"title":"The timetable","url":"https://example.test/timetable"}}],"total":1,"next":null},"drafts":[]}
+    """#
+
+    private static let researchTrains = #"""
+    {"id":"demo-trains","topic":"How often do trains run from Exampleton?","way":"Keeps looking, knowledge","status":"complete","live":false,"sentence":"3 sources, 2 findings","summary":"Every ten minutes on weekdays, half as often at weekends.","createdAt":"2026-12-28T09:30:00.000Z","completedAt":"2026-12-28T09:42:00.000Z","newCount":1,"sources":3,"findings":2,"canAdd":true}
+    """#
+
+    private static let researchPay = #"""
+    {"id":"demo-pay","topic":"What does a signaller earn?","way":"Look into it, knowledge","status":"working","live":true,"sentence":"Working: 2 sources","summary":"","createdAt":"2026-12-29T08:00:00.000Z","completedAt":null,"newCount":0,"sources":2,"findings":0,"canAdd":true}
+    """#
+
+    private static var researchBoard: String {
+        #"""
+        {"owner":true,"can":{"add":true,"watch":true,"make":true,"draft":true},
+         "ways":[{"id":"instant","label":"Quick answer","gets":"A short answer from what the model already knows.","long":false,"takes":"Under 30 seconds"},
+                 {"id":"scan","label":"Scan","gets":"One round of searching, written up with its sources.","long":false,"takes":"Under 2 minutes"},
+                 {"id":"brief","label":"Brief","gets":"A fuller cited write-up, while you wait.","long":false,"takes":"Under 2 minutes"},
+                 {"id":"once","label":"Look into it","gets":"Reads widely, tests what it finds and says what is still open.","long":true,"takes":"No fixed time"},
+                 {"id":"standing","label":"Keep looking","gets":"Does the same, then comes back to see what has changed.","long":true,"takes":"Until the date you give, or until you stop it"}],
+         "kinds":[{"id":"knowledge","label":"Knowledge","blurb":"Understand a subject: what is agreed, what is not, and what is still open."},
+                  {"id":"decision","label":"Decision","blurb":"Choose between options against criteria set first."}],
+         "grounding":[{"id":"off","label":"No search"},{"id":"free","label":"Search, free"}],
+         "lead":{"run":\#(researchTrains),"headline":"A new timetable from May","body":"Weekend trains go from hourly to every half hour.","material":true,"at":"2026-12-29T07:00:00.000Z"},
+         "live":[\#(researchPay)],"recent":[\#(researchTrains)],"total":2,"runs":[\#(researchPay),\#(researchTrains)],"nextCursor":null}
+        """#
+    }
+
+    private static let researchRun = #"""
+    {"changed":true,"version":"demo","run":{"id":"demo-trains","topic":"How often do trains run from Exampleton?","way":"Keeps looking, knowledge","mode":"standing","engine":"steps","status":"resting","live":false,"sentence":"3 sources, 2 findings","now":null,"error":null,"goals":[],"createdAt":"2026-12-28T09:30:00.000Z","completedAt":null,"elapsedMs":720000,"round":2,"nextRoundAt":null,"endsAt":null,"everyHours":24,"parent":null,
+     "can":{"pause":true,"resume":false,"stop":true,"add":true,"followUp":true,"watch":true,"make":true,"dismiss":true,"delete":true},
+     "counts":{"sources":3,"newSources":0,"findings":2,"counterFindings":0,"updates":1},
+     "report":{"summary":"Every ten minutes on weekdays.","answer":"Trains run **every ten minutes** on weekdays [1]. At weekends they are half as often [1, 2].","sections":[{"key":"detail","title":"The detail","markdown":"- The first train leaves at 05:40 [1].\n- The last one is just before midnight [2]."}],
+       "tables":[{"title":"How often","columns":["Day","Gap"],"rows":[["Weekday","10 minutes"],["Weekend","20 minutes"]]}],
+       "disputes":[{"headline":"Sources give two times for the last train","factIds":["demo-fact"]}],"openQuestions":["What happens on bank holidays?"],"wouldChange":["A new timetable."],"cited":{"sentences":2,"cited":2}},
+     "standings":[{"id":"agreed","label":"Several sources agree","n":1},{"id":"disputed","label":"Disputed","n":1}],
+     "refs":[{"number":1,"sourceId":"demo-source","title":"The timetable","publisher":"Example Gazette","url":"https://example.test/timetable"},
+             {"number":2,"sourceId":"demo-source","title":"Weekend services","publisher":"Exampleton Council","url":"https://example.test/weekends"}],
+     "updates":[{"id":"demo-update","kind":"finding","headline":"A new timetable from May","body":"Weekend trains go from hourly to every half hour.","material":true,"at":"2026-12-29T07:00:00.000Z","factIds":[],"sourceIds":[],"isNew":true}],
+     "things":[],"watches":[{"id":"demo-watch","sourceId":"demo-source","title":"The timetable","url":"https://example.test/timetable","status":"on","everyHours":24,"important":true,"lastCheckedAt":"2026-12-29T07:00:00.000Z","lastChangedAt":null,"error":null}],
+     "ran":{"rounds":2,"documents":3,"steps":[{"kind":"read","status":"done","note":"Read The timetable","at":"2026-12-28T09:33:00.000Z"}],"searches":[{"query":"weekend timetable","status":"done","reason":null}],
+            "used":{"paidSearches":2,"paidToday":0,"modelCalls":14,"modelToday":0},"limits":{"paidPerRun":10,"paidPerDay":10,"modelCallsPerRun":160,"modelCallsPerDay":160,"maxDocuments":40,"maxRounds":3}}}}
+    """#
+
+    private static let researchWorking = #"""
+    {"changed":true,"version":"demo","run":{"id":"demo-pay","topic":"What does a signaller earn?","way":"Look into it, knowledge","mode":"once","engine":"steps","status":"working","live":true,"sentence":"Working: 2 sources","now":"Reading a page","error":null,"goals":[],"createdAt":"2026-12-29T08:00:00.000Z","round":1,
+     "can":{"pause":true,"resume":false,"stop":true,"add":true,"followUp":true,"watch":true,"make":true,"dismiss":true,"delete":true},
+     "counts":{"sources":2,"newSources":0,"findings":0,"counterFindings":0,"updates":0},"report":null,"standings":[],"refs":[],"updates":[],"things":[],"watches":[],"ran":null}}
+    """#
+
+    private static let researchFinding = #"""
+    {"id":"demo-fact","text":"Trains run every ten minutes on weekdays.","standing":"agreed","standingLabel":"Several sources agree","dismissed":false,"isCounter":false,"round":1,"eventDate":"2026-05-01T00:00:00.000Z","backing":[1,2],"against":[],"quotes":[{"sourceId":"demo-source","number":1,"stance":"supports","quote":"Trains run every ten minutes"}]}
+    """#
+
+    private static let researchSourceRow = #"""
+    {"id":"demo-source","number":1,"title":"The timetable","publisher":"Example Gazette","url":"https://example.test/timetable","isFile":false,"kind":"page","addedBy":"search","readState":"used","publishedAt":null,"fetchedAt":"2026-12-28T09:33:00.000Z","isNew":false,"findings":2,"watched":true,"hasText":true,"driveFileId":null}
+    """#
+
+    private static let researchSource = #"""
+    {"source":{"id":"demo-source","number":1,"title":"The timetable","publisher":"Example Gazette","author":null,"url":"https://example.test/timetable","isFile":false,"publishedAt":null,"fetchedAt":"2026-12-28T09:33:00.000Z","snippet":"Every ten minutes.","quotes":[{"factId":"demo-fact","finding":"Trains run every ten minutes on weekdays.","stance":"supports","quote":"Trains run every ten minutes"}],"hasText":true,"text":"Trains run every ten minutes on weekdays.\n\nAt weekends they run every twenty.","textCut":false,"watched":true,"can":{"watch":true,"keep":true}}}
+    """#
+
+    private static let researchGraph = #"""
+    {"name":null,"thing":{"ref":"research:demo-trains","kind":"research","title":"Trains from Exampleton","says":"Every ten minutes on weekdays.","day":"2026-12-28","until":null,"href":"/research/demo-trains","names":[]},
+     "ties":[{"id":"demo-rail","label":"Example Rail","group":"organisation","how":"in it"},{"id":"demo-town","label":"Exampleton","group":"place","how":"in it"}],
+     "with":[{"ref":"research:demo-buses","kind":"research","title":"Buses in Exampleton","says":"","day":"2026-12-20","until":null,"href":"/research/demo-buses","names":[],"why":"Both read the timetable."}]}
+    """#
+}
+#endif

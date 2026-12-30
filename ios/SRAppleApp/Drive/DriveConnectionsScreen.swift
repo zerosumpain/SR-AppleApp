@@ -920,7 +920,7 @@ private struct ThingDot: View {
 /// stays put; the view moves only as far as it takes to show what was added.
 /// It fills the page: `top` and `bottom` are what lies over its edges, and what
 /// is brought into sight is brought between them.
-private struct ThingGraphView: View {
+struct ThingGraphView: View {
     let graph: ThingGraph
     let picked: Set<String>
     let opening: String?

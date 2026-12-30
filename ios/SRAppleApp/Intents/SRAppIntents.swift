@@ -22,6 +22,21 @@ struct AccessRefusal: Error, CustomLocalizedStringResourceConvertible {
     static let unavailable = AccessRefusal(localizedStringResource: "That isn't available on this iPhone.")
 }
 
+/// "Open research": the app, on Research.
+struct OpenResearchIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open research"
+    static var description = IntentDescription("Open your research, to ask something or read what was found.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard AccessStore.shared.research else { throw AccessRefusal.unavailable }
+        AppDelegate.pending.research = ResearchLink()
+        NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+        return .result()
+    }
+}
+
 /// "How am I doing?"
 struct HealthTodayIntent: AppIntent {
     static var title: LocalizedStringResource = "Health today"
@@ -171,6 +186,15 @@ struct SRShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Drive",
             systemImageName: "externaldrive"
+        )
+        AppShortcut(
+            intent: OpenResearchIntent(),
+            phrases: [
+                "Open research in \(.applicationName)",
+                "Open my \(.applicationName) research",
+            ],
+            shortTitle: "Open research",
+            systemImageName: "doc.text.magnifyingglass"
         )
     }
 }

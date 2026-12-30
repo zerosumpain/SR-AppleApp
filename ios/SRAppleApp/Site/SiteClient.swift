@@ -528,6 +528,7 @@ final class SiteClient {
         FamilyTasksStore.shared.reset()
         FamilyBacklogStore.shared.reset()
         LandgrabStore.shared.reset()
+        ResearchNewStore.shared.reset()
         CaptureStore.shared.reset()
         MorningReportStore.shared.reset()
         ReadShelf.shared.clear()

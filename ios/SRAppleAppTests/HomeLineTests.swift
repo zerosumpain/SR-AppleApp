@@ -169,6 +169,15 @@ final class HomeLineTests: XCTestCase {
         XCTAssertEqual(quiet[0].tone, .plain)
     }
 
+    func testResearchIsAStopOnlyWhenSomethingIsNew() {
+        var f = facts()
+        XCTAssertFalse(HomeLine.stops(f).contains { $0.id == "research" })
+        f.research = .init(title: "Something new in your research", detail: "Trains: a new timetable", runId: "R1")
+        let stop = HomeLine.stops(f).first { $0.id == "research" }
+        XCTAssertEqual(stop?.title, "Something new in your research")
+        XCTAssertEqual(stop?.source, .research)
+    }
+
     func testAQuietDayHasNoStops() {
         var f = facts()
         f.tasks = .init(toDo: 3, overdue: 0, awaiting: 0, parent: true, owedPence: 500, overdueTitle: nil, nextTitle: "Wash the car", nextDue: nil)
