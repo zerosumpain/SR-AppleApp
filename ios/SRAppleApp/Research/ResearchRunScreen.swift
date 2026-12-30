@@ -150,7 +150,8 @@ struct ResearchRunScreen: View {
             if let next = run.nextRoundAt, run.status == "resting" {
                 ResearchNote(text: "Looks again \(ResearchWords.dayName(next).inASentence).")
             }
-            if let error = run.error, !error.isEmpty { ResearchNote(text: error, tone: SR.error) }
+            // A run that read its pages and found no answer says so here too: that is no fault.
+            if let error = run.error, !error.isEmpty { ResearchNote(text: error, tone: run.status == "failed" ? SR.error : SR.inkSecondary) }
             ForEach(run.goals, id: \.self) { ResearchNote(text: "Goal: \($0)") }
             if let parent = run.parent {
                 NavigationLink(value: ResearchRunRef(id: parent.id)) {
