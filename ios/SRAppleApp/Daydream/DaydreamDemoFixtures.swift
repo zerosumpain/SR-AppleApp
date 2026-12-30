@@ -37,6 +37,8 @@ extension SRDemoFixtures {
         var act: String? = nil
         /// "Take it further", as the detailed wire sends it (raw JSON).
         var follow: String? = nil
+        /// The one press, as the detailed wire sends it (raw JSON).
+        var solution: String? = nil
         /// Past its date, as the detailed wire sends it (raw JSON).
         var stale: String? = nil
         /// The living week plan, pinned above the list.
@@ -147,6 +149,7 @@ extension SRDemoFixtures {
             next: "Put the Saturday afternoon in the diary.",
             sources: ["Web search · “open studios weekend”"],
             stage: "spotted",
+            solution: #"{"kind": "track", "label": "Track it for a week", "explain": "Counts it each day and tells you how it went.", "state": "ready", "href": null, "at": null, "message": null, "undoable": false, "auto": false}"#,
             stale: #"{"until": "", "basis": "date", "why": "The date it is about, last Saturday, has passed."}"#
         ),
     ]
@@ -163,7 +166,7 @@ extension SRDemoFixtures {
     static func detailedNoteJSON(_ note: DemoNote, clock: DemoClock) -> String {
         let summary = SRDemoFixtures.summary(of: note.body)
         return """
-        {"id": \(s(note.id)), "outcome": \(s(note.outcome)), "channel": \(s(note.channel)), "title": \(s(note.title)), "body": \(s(note.body)), "createdAt": \(s(clock.iso(minutesAgo: note.minutesAgo))), "url": \(s("/jkai/daydreams?note=\(note.id)")), "feedback": \(s(note.feedback)), "summary": \(s(summary)), "next": \(s(note.next)), "sources": \(list(note.sources.map { s($0) })), "stage": \(s(note.stage)), "bucket": \(s(note.bucket)), "checkable": \(note.checkable ? "true" : "false"), "commissionId": \(s(note.commissionId)), "commissionState": \(s(note.commissionState)), "review": \(note.review ?? "null"), "act": \(note.act ?? "null"), "follow": \(note.follow ?? "null"), "stale": \(note.stale ?? "null"), "reason": null, "seenAgain": \(list(note.seenAgain.map { s($0) })), "living": \(note.living ? "true" : "false")}
+        {"id": \(s(note.id)), "outcome": \(s(note.outcome)), "channel": \(s(note.channel)), "title": \(s(note.title)), "body": \(s(note.body)), "createdAt": \(s(clock.iso(minutesAgo: note.minutesAgo))), "url": \(s("/jkai/daydreams?note=\(note.id)")), "feedback": \(s(note.feedback)), "summary": \(s(summary)), "next": \(s(note.next)), "sources": \(list(note.sources.map { s($0) })), "stage": \(s(note.stage)), "bucket": \(s(note.bucket)), "checkable": \(note.checkable ? "true" : "false"), "commissionId": \(s(note.commissionId)), "commissionState": \(s(note.commissionState)), "review": \(note.review ?? "null"), "act": \(note.act ?? "null"), "follow": \(note.follow ?? "null"), "solution": \(note.solution ?? "null"), "stale": \(note.stale ?? "null"), "reason": null, "seenAgain": \(list(note.seenAgain.map { s($0) })), "living": \(note.living ? "true" : "false")}
         """
     }
 
@@ -186,6 +189,13 @@ extension SRDemoFixtures {
         let request = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         if request["op"] as? String == "keep" { return #"{"ok": true, "until": "2026-12-31"}"# }
         return #"{"ok": true, "filed": 1}"#
+    }
+
+    /// `POST api/native/daydream/solve` — SYNTHETIC: the demo tracks nothing.
+    static func daydreamSolve(_ body: Data?) -> String {
+        let request = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if request["op"] as? String == "undo" { return #"{"ok": true, "message": "Stopped."}"# }
+        return #"{"ok": true, "message": "Tracking for a week. The result comes to you when it ends.", "href": "/jkai/daydreams/impact"}"#
     }
 
     /// `POST api/native/daydream/follow` — SYNTHETIC: the demo starts no run,

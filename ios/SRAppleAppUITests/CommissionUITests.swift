@@ -128,6 +128,25 @@ final class CommissionUITests: XCTestCase {
         attach(app, "Daydream — done for you")
     }
 
+    /// Every card can go, the pinned plan included, with no yes or no given.
+    @MainActor func testOwnerHidesThePinnedPlan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SRDemo", "-SRFreshInstall"]
+        app.launch()
+        openDaydream(app)
+        let gotIt = app.buttons["daydream-how-it-works-done"]
+        if gotIt.waitForExistence(timeout: 3) { gotIt.tap() }
+
+        let plan = app.descendants(matching: .any)["daydream-note-demo-note-sleep-walk"].firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 15))
+        let hide = plan.buttons["daydream-hide"]
+        XCTAssertTrue(scroll(app, to: hide))
+        attach(app, "Daydream — hide this card")
+        hide.tap()
+        XCTAssertTrue(plan.waitForNonExistence(timeout: 10), "a hidden card leaves the list")
+        attach(app, "Daydream — hidden")
+    }
+
     // MARK: - Helpers
 
     @MainActor private func openDaydream(_ app: XCUIApplication) {

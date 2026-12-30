@@ -269,6 +269,8 @@ enum SRDemoFixtures {
             return daydreamAct(body)
         case ("POST", "api/native/daydream/shelf"):
             return daydreamShelf(body)
+        case ("POST", "api/native/daydream/solve"):
+            return daydreamSolve(body)
         case ("POST", "api/native/daydream/follow"):
             return daydreamFollow(body)
         case ("GET", "api/native/health/summary"):

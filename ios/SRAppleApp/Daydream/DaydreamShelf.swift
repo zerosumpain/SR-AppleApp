@@ -19,9 +19,12 @@ import SwiftUI
 //   POST api/native/daydream/shelf  { "id", "op": "file" }      → { "ok", "filed" }
 //                                   { "all": true, "op": "file" } → { "ok", "filed" }
 //                                   { "id", "op": "keep" }      → { "ok", "until" }
+//                                   { "id", "op": "hide" }      → { "ok" }   any note at all
 //
 // Filing is not a verdict: the kind's weight does not move. "Still relevant"
-// keeps the note off the flag for a fortnight.
+// keeps the note off the flag for a fortnight. Hiding is for any card, whatever
+// became of it: a plan done for you has no answer left to give, and still
+// needs a way off the page. A rating you gave stays given.
 
 /// Why a note is probably past its date.
 struct DaydreamStale: Decodable, Hashable {
@@ -59,6 +62,7 @@ struct DaydreamShelfRequest: Encodable, Equatable {
 
     static func file(_ id: String) -> Self { Self(id: id, all: nil, op: "file") }
     static func keep(_ id: String) -> Self { Self(id: id, all: nil, op: "keep") }
+    static func hide(_ id: String) -> Self { Self(id: id, all: nil, op: "hide") }
     static let fileAll = Self(id: nil, all: true, op: "file")
 }
 
@@ -120,12 +124,28 @@ final class DaydreamShelf: ObservableObject {
 
     func file(_ note: DaydreamNote) async {
         guard !busy.contains(note.id) else { return }
-        if await send(.file(note.id), key: note.id) != nil {
-            SRHaptic.ok()
-            withAnimation(.easeOut(duration: 0.3)) {
-                _ = filed.insert(note.id)
-                if note.stale != nil { _ = moved.insert(note.id) }
-            }
+        guard let reply = await send(.file(note.id), key: note.id) else { return }
+        // "Filed none" is the site no longer flagging it. Saying it went would
+        // only have it come back on the next read.
+        guard reply.filed != 0 else {
+            message[note.id] = "The site did not file it. Hide it instead."
+            return
+        }
+        leave(note)
+    }
+
+    /// Off every list, whatever became of it. Not a verdict.
+    func hide(_ note: DaydreamNote) async {
+        guard !busy.contains(note.id) else { return }
+        if await send(.hide(note.id), key: note.id) != nil { leave(note) }
+    }
+
+    private func leave(_ note: DaydreamNote) {
+        SRHaptic.ok()
+        withAnimation(.easeOut(duration: 0.3)) {
+            _ = filed.insert(note.id)
+            if note.stale != nil { _ = moved.insert(note.id) }
+            DaydreamStore.shared.drop(note)
         }
     }
 
@@ -163,7 +183,7 @@ final class DaydreamShelf: ObservableObject {
         do {
             let body = try JSONEncoder().encode(request)
             let data = try await client.post("api/native/daydream/shelf", body: body)
-            let reply = (try? JSONDecoder().decode(Reply.self, from: data)) ?? Reply(ok: true, error: nil)
+            let reply = (try? JSONDecoder().decode(Reply.self, from: data)) ?? Reply(ok: true, error: nil, filed: nil)
             if reply.ok == false { throw SiteError.message(reply.error ?? "The site did not keep that.") }
             return reply
         } catch {
@@ -172,7 +192,7 @@ final class DaydreamShelf: ObservableObject {
         }
     }
 
-    private struct Reply: Decodable { let ok: Bool?; let error: String? }
+    private struct Reply: Decodable { let ok: Bool?; let error: String?; let filed: Int? }
 }
 
 // MARK: - Views
@@ -216,11 +236,6 @@ struct DaydreamStaleBanner: View {
                 .accessibilityIdentifier("daydream-still-relevant")
             }
             .disabled(shelf.isBusy(note))
-            if let message = shelf.message[note.id] {
-                Text(message)
-                    .font(SR.Text.mono())
-                    .foregroundStyle(SR.error)
-            }
         }
         .padding(.vertical, 10)
         .padding(.leading, 14)

@@ -38,7 +38,7 @@ struct DaydreamScreen: View {
                 }
 
                 DaydreamPipelineStrip(
-                    spotted: store.notes.count,
+                    spotted: store.pipeline?.total ?? store.notes.count,
                     counts: store.counts(feedback: feedback, commissions: commissions),
                     selected: filter
                 ) { chosen in
@@ -65,6 +65,7 @@ struct DaydreamScreen: View {
                 }
 
                 list
+                olderLine
 
                 if let impact = store.impact {
                     DaydreamImpactCard(impact: impact)
@@ -167,6 +168,20 @@ struct DaydreamScreen: View {
         }
     }
 
+    /// Everything waiting for a call is here, however old; finished notes stop
+    /// at the newest forty, and the strip counts them all. Say so.
+    @ViewBuilder
+    private var olderLine: some View {
+        if filter == .done || filter == .all, let total = store.pipeline?.total, total > store.notes.count {
+            Text("The \(total - store.notes.count) oldest finished notes are only on the website.")
+                .font(SR.Text.secondary(13))
+                .foregroundStyle(SR.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .accessibilityIdentifier("daydream-older")
+        }
+    }
+
     @ViewBuilder
     private var empty: some View {
         switch filter {
@@ -201,11 +216,14 @@ struct DaydreamScreen: View {
         return store.notes.first { $0.living && !shelf.isFiled($0) && !feedback.isFiledNotNow($0) }
     }
 
+    /// "Not now" files a note on the site; it leaves here once the page is left.
+    private var showing: [DaydreamNote] {
+        store.notes.filter { !shelf.isFiled($0) && !feedback.isFiledNotNow($0) }
+    }
+
     private var visibleNotes: [DaydreamNote] {
-        // "Not now" files a note on the site; it leaves here once the page is left.
-        let held = store.notes.filter { !shelf.isFiled($0) && !feedback.isFiledNotNow($0) }
-        guard let bucket = filter.bucket else { return held }
-        return held.filter { store.bucket(for: $0, feedback: feedback, commissions: commissions) == bucket }
+        guard let bucket = filter.bucket else { return showing }
+        return showing.filter { store.bucket(for: $0, feedback: feedback, commissions: commissions) == bucket }
     }
 
     /// Double-checks whose note is not among the forty the phone holds.
@@ -213,7 +231,10 @@ struct DaydreamScreen: View {
     private var orphans: [DaydreamCommission] {
         let ids = Set(store.notes.map(\.id))
         let named = Set(store.notes.compactMap(\.commissionId))
-        return commissions.commissions.filter { !ids.contains($0.thoughtId) && !named.contains($0.id) }
+        // Hiding a note hides its double-check with it.
+        return commissions.commissions.filter {
+            !ids.contains($0.thoughtId) && !named.contains($0.id) && !shelf.filed.contains($0.thoughtId)
+        }
     }
 
     private var visibleOrphans: [DaydreamCommission] {
@@ -233,9 +254,9 @@ struct DaydreamScreen: View {
     private func count(_ option: DaydreamFilter) -> Int {
         let notes: Int
         if let bucket = option.bucket {
-            notes = store.notes.filter { store.bucket(for: $0, feedback: feedback, commissions: commissions) == bucket }.count
+            notes = showing.filter { store.bucket(for: $0, feedback: feedback, commissions: commissions) == bucket }.count
         } else {
-            notes = store.notes.count
+            notes = showing.count
         }
         let others = option.bucket.map { bucket in orphans.filter { Self.bucket(of: $0) == bucket }.count } ?? orphans.count
         return notes + others
