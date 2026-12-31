@@ -44,6 +44,18 @@ enum WhatsNew {
             WhatsNewItem(icon: "dumbbell.fill", title: "Weights, if you want them",
                          detail: "Ask for a routine for your gym or for dumbbells at home. Write down what you lift and it works out the next weight.", ownerOnly: true),
         ]),
+        WhatsNewRelease(id: "2026-12-31-hometowns", when: "December 2026", title: "Hometowns, made simpler", items: [
+            WhatsNewItem(icon: "wand.and.stars", title: "Find a spot",
+                         detail: "Not sure where a school or some shops should go? Tap Find a spot and the map shows you a good place. Nothing is built until you say so."),
+            WhatsNewItem(icon: "flag.checkered", title: "Goals",
+                         detail: "Exactly what your town needs to become a village, a town or a city, ticked off as you go."),
+            WhatsNewItem(icon: "forward.fill", title: "Next month",
+                         detail: "Playing a county on your own? Jump ahead a month, up to six times a day."),
+            WhatsNewItem(icon: "hand.point.up.left.fill", title: "A shorter menu on the map",
+                         detail: "Touch and hold anything to help it grow or clear it away. The map now opens on your town, and there are fewer buttons around it."),
+            WhatsNewItem(icon: "building.columns", title: "Policies",
+                         detail: "From a village up, Town Hall has ideas to switch on, such as a farmers' market or free buses on Fridays."),
+        ]),
         WhatsNewRelease(id: "2026-12-28-news", when: "December 2026", title: "News, rebuilt", items: [
             WhatsNewItem(icon: "newspaper", title: "The news in a sentence",
                          detail: "News opens on what is going on, what to look at first and why, the headlines, and what people are saying about them. It is written three times a day.", ownerOnly: true),

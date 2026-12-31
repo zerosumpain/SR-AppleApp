@@ -36,6 +36,7 @@ struct TownHallSheet: View {
                             .controlSize(.large)
                             .accessibilityIdentifier("hometowns-budget-save")
                         }
+                        HometownsPolicySection(store: store, town: town)
                         ordersSection(town)
                     }
                 }
@@ -57,6 +58,7 @@ struct TownHallSheet: View {
             }
         }
         .presentationDetents([.large])
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hometowns-townhall")
     }
 
@@ -354,5 +356,64 @@ struct TownHallSheet: View {
         var data: HometownsData = [:]
         for (i, a) in order.args.enumerated() { data["a\(i)"] = .number(a) }
         return store.say("order.\(order.kind)", data)
+    }
+}
+
+/// The town's policies: a sentence and a switch each. A Village opens the
+/// first; each one brought in takes one of the mayor's ideas (Initiatives),
+/// and the server says why if it cannot be.
+struct HometownsPolicySection: View {
+    @ObservedObject var store: HometownsStore
+    let town: HometownsTown
+
+    var body: some View {
+        let cards = HometownsPolicies.open(tier: town.tier).filter { store.copy.has("policyName.\($0)") }
+        let slots = store.wire?.me?.affordances.slots ?? 0
+        if !cards.isEmpty, slots > 0 {
+            VStack(alignment: .leading, spacing: SR.cardGap) {
+                SRSectionLabel(text: store.level == .kid ? "Town ideas" : "Policies", trailing: "\(town.policies.count) of \(slots)")
+                Text(note(slots))
+                    .font(SR.Text.secondary())
+                    .foregroundStyle(SR.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 0) {
+                    ForEach(Array(cards.enumerated()), id: \.element) { index, card in
+                        if index > 0 { Divider().overlay(SR.divider) }
+                        row(card, slots: slots)
+                    }
+                }
+                .padding(.horizontal, SR.cardPadding)
+                .padding(.vertical, 4)
+                .srGlassCard(.paper)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hometowns-policies")
+        }
+    }
+
+    private func note(_ slots: Int) -> String {
+        if town.policies.count >= slots { return "Turn one off to try another." }
+        if town.initiatives < 1 { return "You can start another one tomorrow." }
+        return "You can start \(min(town.initiatives, slots - town.policies.count)) now."
+    }
+
+    private func row(_ card: String, slots: Int) -> some View {
+        let on = town.policies.contains(card)
+        let open = on || (town.policies.count < slots && town.initiatives > 0)
+        return Toggle(isOn: Binding(get: { on }, set: { store.policy(card, on: $0) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.say("policyName.\(card)"))
+                    .font(SR.Text.title())
+                    .foregroundStyle(open ? SR.ink : SR.inkMuted)
+                Text(store.say("policy.\(card)"))
+                    .font(SR.Text.secondary())
+                    .foregroundStyle(SR.inkMuted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(SR.accent)
+        .disabled(!open)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("hometowns-policy-\(card)")
     }
 }

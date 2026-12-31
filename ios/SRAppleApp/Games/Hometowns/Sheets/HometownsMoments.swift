@@ -223,11 +223,11 @@ struct HometownsHowToPlaySheet: View {
                  line: kid ? "Your first weeks go as fast as you like: tap Next week. After that, people move in while you're away."
                      : "The Founding Fortnight runs as fast as you tap Next week. After that the town grows on the county clock, even with the app shut."),
             Step(id: 4, icon: "face.smiling", colour: HometownsZoneStyle.colour("homes"), title: "Keep people happy",
-                 line: kid ? "The bars at the top show what your town wants. The animal helpers give you tips."
-                     : "The Wants bar shows demand. Advisors suggest one thing at a time; People shows every face's needs and what they say."),
+                 line: kid ? "Tap a bar at the top to find a spot for what your town wants. Goals shows how to grow."
+                     : "Tap a bar in the Wants bar to find a spot for it. Goals lists what the next tier takes."),
             Step(id: 6, icon: "hand.point.up.left.fill", colour: HometownsZoneStyle.colour("offices"), title: kid ? "Look closer" : "Inspect a building",
-                 line: kid ? "Press and hold a house or a shop to see who lives there and what would make it grow."
-                     : "Press and hold any building for its card: who is there, what they want and what would make it grow."),
+                 line: kid ? "Press and hold a house or a shop to help it grow or clear it away."
+                     : "Press and hold any building to help it grow, clear it away, or see the details."),
             Step(id: 7, icon: "sun.max.fill", colour: Color(hex: 0xE0A030), title: "Regional Day",
                  line: kid ? "Once a day the whole county settles up and the morning news comes out."
                      : "Once a day the county settles up: the Morning Bulletin, the money and the season's standings."),

@@ -20,11 +20,12 @@ struct HometownsBuildSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: SR.sectionGap) {
                     wallet
+                    ForEach(HometownsCatalogue.trays, id: \.self) { tray in
+                        trayView(tray, trayItems.filter { $0.tray == tray && $0.locked == nil })
+                    }
+                    later
                     today
                     HometownsDeputyUndoList(store: store)
-                    ForEach(HometownsCatalogue.trays, id: \.self) { tray in
-                        trayView(tray)
-                    }
                     // The store holds it: the page stays top-down after the sheet closes, and so does the switch.
                     Toggle(isOn: Binding(get: { store.topDown }, set: { store.setTopDown($0) })) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -52,6 +53,7 @@ struct HometownsBuildSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hometowns-build")
     }
 
@@ -89,8 +91,7 @@ struct HometownsBuildSheet: View {
 
     /// One tray as a grid of tiles: two across on a phone, one at the largest text sizes.
     @ViewBuilder
-    private func trayView(_ tray: String) -> some View {
-        let items = trayItems.filter { $0.tray == tray }
+    private func trayView(_ tray: String, _ items: [HometownsBuildItem]) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: SR.cardGap) {
                 HStack(spacing: 8) {
@@ -100,12 +101,34 @@ struct HometownsBuildSheet: View {
                         .frame(width: 26, height: 26)
                         .background(Circle().fill(trayColour(tray)))
                         .accessibilityHidden(true)
-                    SRSectionLabel(text: store.say("tray.\(tray)"), trailing: "\(items.filter { $0.locked == nil }.count) of \(items.count)")
+                    SRSectionLabel(text: store.say("tray.\(tray)"))
                 }
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(items) { item in row(item) }
                 }
             }
+        }
+    }
+
+    /// What opens as the town grows, folded away: only what can be built now is on show.
+    @ViewBuilder
+    private var later: some View {
+        let locked = trayItems.filter { $0.locked != nil }
+        if !locked.isEmpty {
+            DisclosureGroup {
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(locked) { item in row(item) }
+                }
+                .padding(.top, 10)
+            } label: {
+                Text("Coming later (\(locked.count))")
+                    .font(SR.Text.title())
+                    .foregroundStyle(SR.ink)
+                    .frame(minHeight: SR.tapTarget)
+            }
+            .tint(SR.accent)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hometowns-build-later")
         }
     }
 
@@ -153,13 +176,9 @@ struct HometownsBuildSheet: View {
     private var today: some View {
         let canUndo = Set(store.wire?.me?.affordances.canUndo ?? [])
         let plans = (store.town?.undo ?? []).filter { canUndo.contains($0.planId) }
-        VStack(alignment: .leading, spacing: SR.cardGap) {
-            SRSectionLabel(text: store.say("undo.title"))
-            if plans.isEmpty {
-                Text(store.say("undo.empty"))
-                    .font(SR.Text.secondary())
-                    .foregroundStyle(SR.inkMuted)
-            } else {
+        if !plans.isEmpty {
+            VStack(alignment: .leading, spacing: SR.cardGap) {
+                SRSectionLabel(text: store.say("undo.title"))
                 VStack(spacing: 0) {
                     ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                         if index > 0 { Divider().overlay(SR.divider) }
@@ -190,8 +209,9 @@ struct HometownsBuildSheet: View {
                 .padding(.vertical, 4)
                 .srGlassCard(.paper)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hometowns-today")
         }
-        .accessibilityIdentifier("hometowns-today")
     }
 
     /// A tile: the thing's symbol on its colour, its name, its price (amber
@@ -321,6 +341,7 @@ struct HometownsDeputyUndoList: View {
                 .padding(.vertical, 4)
                 .srGlassCard(.paper)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("hometowns-deputy-today")
         }
     }
