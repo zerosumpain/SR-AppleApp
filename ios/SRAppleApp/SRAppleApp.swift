@@ -509,6 +509,13 @@ import Combine
             NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
             return
         }
+        // The day's health message is the coach's, and opens it.
+        if category == "health", let href = response.notification.request.content.userInfo["url"] as? String,
+           ChatLine.page(href: href) == .coach {
+            Self.pending.healthPage = .coach
+            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
+            return
+        }
         switch category {
         case "health": Self.pending.tab = .health
         case "chat": Self.pending.tab = .chat
@@ -538,6 +545,8 @@ import Combine
     var gameKind: String?
     /// Today's game, from "Sam has done today's word".
     var dailyGame = false
+    /// A page of Health's, from the coach's message.
+    var healthPage: HealthRoute?
     /// The step board or the task list, from a tapped family notification.
     var familyPage: FamilyPage?
     /// The msg family thread that notification was about.
@@ -586,6 +595,11 @@ import Combine
         if dailyGame {
             router.openDailyGame()
             dailyGame = false
+            tab = nil
+        }
+        if let healthPage {
+            router.openHealth(healthPage)
+            self.healthPage = nil
             tab = nil
         }
         if let familyPage {

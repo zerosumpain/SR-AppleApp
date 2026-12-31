@@ -68,12 +68,24 @@ enum FamilyNowWidgetBridge {
 /// Where the glance widgets' links land (`GlanceLink`). Somebody without the
 /// tab lands on Today, as every other way in does (`Router.show`).
 extension Router {
+    /// One of the owner's pages behind Health. Somebody it isn't for gets the
+    /// tab, or Today.
+    func openHealth(_ route: HealthRoute) {
+        show(.health)
+        guard AccessStore.shared.allows(.health), AccessStore.ownerSite else { return }
+        push(route, on: .health)
+    }
+
     func openGlance(_ link: GlanceLink) {
         switch link {
         case .family:
             show(.family)
         case .health:
             show(.health)
+        case .coach:
+            openHealth(.coach)
+        case .goals:
+            openHealth(.goals)
         case .games(let room, let game):
             if let room { openGame(room, game: game) } else { show(.games) }
         }

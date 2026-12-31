@@ -22,7 +22,7 @@ enum ChatDay {
     static var pages: Set<ChatPage> {
         let access = AccessStore.shared
         var pages: Set<ChatPage> = []
-        if AccessStore.ownerSite { pages.formUnion([.health, .sleep, .activities]) }
+        if AccessStore.ownerSite { pages.formUnion([.health, .coach, .goals, .sleep, .activities]) }
         if access.allows(.family) { pages.insert(.family) }
         if access.familyBoards { pages.insert(.tasks) }
         if access.current.owner || access.current.family { pages.insert(.trips) }
@@ -35,6 +35,12 @@ enum ChatDay {
     static func open(_ page: ChatPage, _ router: Router) {
         switch page {
         case .health: router.show(.health)
+        case .coach:
+            router.show(.health)
+            router.push(HealthRoute.coach, on: .health)
+        case .goals:
+            router.show(.health)
+            router.push(HealthRoute.goals, on: .health)
         case .sleep:
             router.show(.health)
             router.push(HealthRoute.sleep, on: .health)

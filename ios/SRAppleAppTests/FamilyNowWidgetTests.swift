@@ -147,6 +147,8 @@ final class FamilyNowWidgetTests: XCTestCase {
     func testGlanceLinks() {
         XCTAssertEqual(GlanceLink.from(url: GlanceLink.familyURL), .family)
         XCTAssertEqual(GlanceLink.from(url: GlanceLink.healthURL), .health)
+        XCTAssertEqual(GlanceLink.from(url: URL(string: "sr://health/coach")!), .coach)
+        XCTAssertEqual(GlanceLink.from(url: URL(string: "sr://health/goals")!), .goals)
         XCTAssertEqual(GlanceLink.from(url: GlanceLink.gamesURL), .games(room: nil, game: nil))
         XCTAssertEqual(GlanceLink.from(url: GlanceLink.gameURL(room: "r 1", game: "chess")), .games(room: "r 1", game: "chess"))
         XCTAssertEqual(GlanceLink.from(url: URL(string: "SR://Games/abc")!), .games(room: "abc", game: nil))

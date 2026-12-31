@@ -7,7 +7,7 @@ import Foundation
 /// It is shown on whatever day somebody opens it, so its dates are kept as how
 /// far they are from today, "{{dm:-11}}", and filled in here.
 enum ReadDemo {
-    private static let answers: [String: Any] = {
+    static let answers: [String: Any] = {
         guard let url = Bundle.main.url(forResource: "health-reads-demo", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [:] }
         return all(data)

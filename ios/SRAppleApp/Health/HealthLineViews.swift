@@ -284,6 +284,7 @@ struct HealthDoorStop: View {
 
     private var symbol: String {
         switch door.kind {
+        case .goals: return "target"
         case .sleep: return "bed.double.fill"
         case .activities: return "figure.run"
         case .insights: return "sparkle.magnifyingglass"
@@ -294,6 +295,7 @@ struct HealthDoorStop: View {
 
     private var hue: SR.Hue {
         switch door.kind {
+        case .goals: return .rings
         case .sleep: return .daydream
         case .activities: return .health
         case .insights: return .flows

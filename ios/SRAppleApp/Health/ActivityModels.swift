@@ -463,6 +463,10 @@ struct SegmentRef: Hashable {
 }
 
 enum HealthRoute: Hashable {
+    /// What to do today, and what was done against the plan.
+    case coach
+    /// What is being aimed at, and what is within reach.
+    case goals
     case activities
     /// Every outing there has been, by the month.
     case log

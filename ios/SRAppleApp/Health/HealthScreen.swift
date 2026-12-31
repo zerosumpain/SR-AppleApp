@@ -8,6 +8,7 @@ import SwiftUI
 /// sentence that says why, and then runs down through what the answer is made
 /// of:
 ///
+/// 0. the owner's coach, on a poster of its own: what to do about it;
 /// 1. today's rings with readiness in the middle, which the line leaves from;
 /// 2. last night, recovery, HRV and resting heart rate, each against your own
 ///    normal with a fortnight behind it, and each opening its own page;
@@ -29,6 +30,9 @@ struct HealthScreen: View {
     @State private var companionPaired: Bool?
     @ObservedObject private var store = HealthStore.shared
     @StateObject private var hub = HealthHubStore()
+    /// What to do today. The coach's own page draws from the same one, so an
+    /// answer given there changes the front page too.
+    @StateObject private var coach = ReadStore<CoachRead>(CoachPath.coach)
     @StateObject private var heart = HeartTimelineStore()
     /// Today's Move, Exercise and Stand, from this iPhone.
     @ObservedObject private var rings = ActivityRingsStore.shared
@@ -55,6 +59,8 @@ struct HealthScreen: View {
     /// the same furniture as Family's places and Games' sections. The owner's:
     /// the areas are the owner's /health.
     static let areas: [(chip: SRChip, route: HealthRoute)] = [
+        (SRChip(id: "coach", title: "Coach", icon: "figure.strengthtraining.traditional"), .coach),
+        (SRChip(id: "goals", title: "Goals", icon: "target"), .goals),
         (SRChip(id: "activities", title: "Activities", icon: "figure.run"), .activities),
         (SRChip(id: "sleep", title: "Sleep", icon: "bed.double.fill"), .sleep),
         (SRChip(id: "insights", title: "Insights", icon: "sparkle.magnifyingglass"), .insights),
@@ -75,7 +81,8 @@ struct HealthScreen: View {
                 async let heartRate: Void = heart.load(companion: companion)
                 async let notes: Void = noticed.load()
                 async let days: Void = loadDays()
-                _ = await (summary, deep, heartRate, notes, days)
+                async let trainer: Void = coach.load(fresh: true)
+                _ = await (summary, deep, heartRate, notes, days, trainer)
                 settled = true
                 try? await companion.refresh()
             }
@@ -114,6 +121,8 @@ struct HealthScreen: View {
         .navigationDestination(for: RouteRef.self) { PlannedRouteScreen(ref: $0) }
         .navigationDestination(for: HealthRoute.self) { route in
             switch route {
+            case .coach: CoachScreen(store: coach)
+            case .goals: GoalsScreen(coach: coach)
             case .activities: ActivitiesScreen(week: store.summary?.week, records: store.summary?.records ?? [])
             case .log: OutingLogScreen()
             case .segments: SegmentsScreen(hub: hub)
@@ -146,13 +155,14 @@ struct HealthScreen: View {
             // the figures, one small request; then everything else together,
             // filling in beneath them.
             rings.start()
+            async let trainer: Void = coach.load()
             await store.load()
             settled = true
             async let deep: Void = hub.load()
             async let heartRate: Void = heart.load(companion: companion)
             async let notes: Void = noticed.load()
             async let days: Void = loadDays()
-            _ = await (deep, heartRate, notes, days)
+            _ = await (deep, heartRate, notes, days, trainer)
         }
     }
 
@@ -169,6 +179,10 @@ struct HealthScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     lead(HealthLine.sentence(facts), waiting: waiting)
+                    if owner, coach.value != nil || !coach.settled {
+                        CoachFront(read: coach.value) { router.push(HealthRoute.coach, on: .health) }
+                            .padding(.bottom, 26)
+                    }
                     if owner || !HealthRingsHead.empty(facts.readiness, rings.rings) {
                         HealthRingsHead(readiness: facts.readiness, rings: rings.rings, updated: updated)
                             .padding(.bottom, 34)
@@ -282,6 +296,10 @@ struct HealthScreen: View {
 
     private var behind: HealthLine.Behind {
         var b = HealthLine.Behind(noticed: noticed.notes.filter(feedback.isShowing).count)
+        if let track = coach.value?.brief.verdict.track {
+            b.aim = track.goal
+            b.aimed = track.word
+        }
         guard let hub = hub.current else { return b }
         b.tripped = hub.tripwires.filter { $0.tripped && !InsightsWords.welcome($0.key) }.map(\.signal)
         b.close = hub.tripwires.filter(\.close).map(\.signal)
@@ -350,6 +368,7 @@ struct HealthScreen: View {
 
     private static func route(_ kind: HealthLine.Door.Kind) -> HealthRoute {
         switch kind {
+        case .goals: return .goals
         case .sleep: return .sleep
         case .activities: return .activities
         case .insights: return .insights

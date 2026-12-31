@@ -295,6 +295,9 @@ enum GlanceLink: Equatable {
     case family
     case games(room: String?, game: String?)
     case health
+    /// `sr://health/coach` and `sr://health/goals`.
+    case coach
+    case goals
 
     static let familyURL = URL(string: "sr://family")!
     static let gamesURL = URL(string: "sr://games")!
@@ -320,7 +323,7 @@ enum GlanceLink: Equatable {
         case "family":
             return parts.isEmpty ? .family : nil
         case "health":
-            return .health
+            return parts.first == "coach" ? .coach : parts.first == "goals" ? .goals : .health
         case "games":
             let game = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "game" }?.value

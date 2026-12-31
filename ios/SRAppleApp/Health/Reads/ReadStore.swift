@@ -24,6 +24,8 @@ final class ReadStore<Answer: Decodable & ReadDated>: ObservableObject {
     private let client = SiteClient.shared
     private let reading = SharedRead()
     private var readAt: Date?
+    /// When something was last saved: a read that set out before it is old news.
+    private var tookAt: Date?
     private var woken: AnyCancellable?
 
     init(_ path: String) {
@@ -46,6 +48,17 @@ final class ReadStore<Answer: Decodable & ReadDated>: ObservableObject {
         await reading.join(again: fresh) { await self.read(fresh: fresh) }
     }
 
+    /// The page as it stands after something was saved, which the site answers
+    /// with, so there is nothing to ask for again.
+    func take(_ answer: Answer) {
+        value = answer
+        tookAt = Date()
+        readAt = tookAt
+        ReadShelf.shared.answers[path] = answer
+        state = .loaded
+        settled = true
+    }
+
     /// Long enough since the last for there to be something new.
     private func wake() async {
         guard settled, readAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true else { return }
@@ -54,8 +67,10 @@ final class ReadStore<Answer: Decodable & ReadDated>: ObservableObject {
 
     private func read(fresh: Bool) async {
         state = .loading
+        let asked = Date()
         do {
             let answer: Answer = try await client.send(path + (fresh ? "\(path.contains("?") ? "&" : "?")fresh=1" : ""))
+            guard tookAt.map({ $0 < asked }) ?? true else { return state = .loaded }
             value = answer
             readAt = Date()
             ReadShelf.shared.answers[path] = answer

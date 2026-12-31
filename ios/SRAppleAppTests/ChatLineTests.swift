@@ -278,6 +278,8 @@ final class ChatLineTests: XCTestCase {
 
     func testASitePathOpensTheAppsOwnPage() {
         XCTAssertEqual(ChatLine.page(href: "/health/sleep?night=2026-10-27"), .sleep)
+        XCTAssertEqual(ChatLine.page(href: "/health/coach"), .coach)
+        XCTAssertEqual(ChatLine.page(href: "/health/goals"), .goals)
         XCTAssertEqual(ChatLine.page(href: "/drive/"), .drive)
         XCTAssertNil(ChatLine.page(href: "/blog/a-post"))
         XCTAssertNil(ChatLine.page(href: "https://example.org/health"))

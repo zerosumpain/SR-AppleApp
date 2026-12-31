@@ -34,6 +34,10 @@ TESTS+=(WildmindOwnerTests.swift WildmindLineTests.swift WildmindThingsTests.swi
 PURE+=(Health/Reads/ReadModels.swift Health/Reads/ReadWords.swift Health/Reads/ReadCharts.swift Health/Reads/ReadDemo.swift Health/Reads/OutingLine.swift Health/Reads/InsightsWords.swift Health/Reads/SleepWords.swift Family/FamilyBoardModels.swift Family/StepsLine.swift Family/LandgrabModels.swift Family/LandgrabLine.swift)
 TESTS+=(ReadChartsTests.swift ReadDemoTests.swift OutingLineTests.swift InsightsWordsTests.swift SleepWordsTests.swift StepsLineTests.swift LandgrabLineTests.swift)
 
+# The coach and the goals.
+PURE+=(Health/Coach/CoachModels.swift Health/Coach/GoalModels.swift Health/Coach/CoachWords.swift)
+TESTS+=(CoachTests.swift)
+
 # The pages about routes.
 PURE+=(Health/Reads/RouteLine.swift)
 TESTS+=(RouteLineTests.swift)

@@ -55,11 +55,13 @@ struct ChatNext: Equatable, Identifiable {
 
 /// The app's pages an answer can have come from.
 enum ChatPage: String, CaseIterable {
-    case health, sleep, activities, family, tasks, trips, drive, flows, news
+    case health, coach, goals, sleep, activities, family, tasks, trips, drive, flows, news
 
     var label: String {
         switch self {
         case .health: return "Open Health"
+        case .coach: return "Open your coach"
+        case .goals: return "Open your goals"
         case .sleep: return "Open Sleep"
         case .activities: return "Open activities"
         case .family: return "Open Family"
@@ -74,6 +76,8 @@ enum ChatPage: String, CaseIterable {
     var icon: String {
         switch self {
         case .health: return "heart.fill"
+        case .coach: return "figure.strengthtraining.traditional"
+        case .goals: return "target"
         case .sleep: return "bed.double.fill"
         case .activities: return "figure.run"
         case .family: return "person.2.fill"
@@ -530,6 +534,8 @@ enum ChatLine {
     static func page(_ tool: String) -> ChatPage? {
         let name = tool.lowercased()
         func has(_ words: String...) -> Bool { words.contains { name.contains($0) } }
+        if has("health_coach") { return .coach }
+        if has("health_goal") { return .goals }
         if has("health_sleep") { return .sleep }
         if has("activit") { return .activities }
         if has("health", "whoop") { return .health }
@@ -548,6 +554,8 @@ enum ChatLine {
         let path = href.prefix { $0 != "?" && $0 != "#" }
         switch path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path {
         case "/health": return .health
+        case "/health/coach": return .coach
+        case "/health/goals": return .goals
         case "/health/sleep": return .sleep
         case "/health/activities": return .activities
         case "/drive": return .drive

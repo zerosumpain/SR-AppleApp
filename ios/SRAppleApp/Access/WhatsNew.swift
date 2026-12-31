@@ -34,6 +34,16 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2026-12-31-coach", when: "December 2026", title: "Your coach", items: [
+            WhatsNewItem(icon: "figure.run", title: "A coach at the top of Health",
+                         detail: "One word for what to do today, and why. Say how you feel, what hurts or whether you're ill and it changes on the spot.", ownerOnly: true),
+            WhatsNewItem(icon: "checklist", title: "Told straight",
+                         detail: "Every outing is held against what was asked for and what you're aiming at, and the week is written again round it. When it corrects you, the study is there to open.", ownerOnly: true),
+            WhatsNewItem(icon: "target", title: "Goals within reach",
+                         detail: "What you could race today and in a few weeks. A goal without enough time is turned down, with a later day or a nearer target to choose from.", ownerOnly: true),
+            WhatsNewItem(icon: "dumbbell.fill", title: "Weights, if you want them",
+                         detail: "Ask for a routine for your gym or for dumbbells at home. Write down what you lift and it works out the next weight.", ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-28-news", when: "December 2026", title: "News, rebuilt", items: [
             WhatsNewItem(icon: "newspaper", title: "The news in a sentence",
                          detail: "News opens on what is going on, what to look at first and why, the headlines, and what people are saying about them. It is written three times a day.", ownerOnly: true),

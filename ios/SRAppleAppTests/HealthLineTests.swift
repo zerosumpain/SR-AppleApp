@@ -121,7 +121,7 @@ final class HealthLineTests: XCTestCase {
     // MARK: - The ways on
 
     func testEveryPageHasExactlyOneWayIn() {
-        XCTAssertEqual(HealthLine.doors(.init(), stops: [.sleep, .heart, .week]).map(\.kind), [.insights, .routes, .segments])
+        XCTAssertEqual(HealthLine.doors(.init(), stops: [.sleep, .heart, .week]).map(\.kind), [.goals, .insights, .routes, .segments])
         XCTAssertEqual(HealthLine.doors(.init(), stops: [.heart]).map(\.kind), HealthLine.Door.Kind.allCases)
     }
 
@@ -138,6 +138,11 @@ final class HealthLineTests: XCTestCase {
         b.tripped = ["Sleep balance"]
         XCTAssertEqual(insights(b)?.spoken, "Insights, Tripped. Sleep balance")
         XCTAssertEqual(insights(b)?.tone, .bad)
+    }
+
+    func testGoalsSaysWhatIsBeingTrainedFor() {
+        XCTAssertEqual(HealthLine.doors(.init(), stops: []).first?.spoken, "Goals. Set one, and see what is within reach")
+        XCTAssertEqual(HealthLine.doors(.init(aim: "10 km in 48:00", aimed: "In reach"), stops: []).first?.spoken, "Goals, In reach. 10 km in 48:00")
     }
 
     func testSegmentsSaysTheBestInReach() {

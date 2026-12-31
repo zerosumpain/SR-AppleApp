@@ -65,6 +65,59 @@ final class HealthHubTests: XCTestCase {
         shoot(app, "Health — further in")
     }
 
+    /// The coach, from the front page: a morning that hurts changes the word, a
+    /// red flag stops everything, and only the page takes it back.
+    @MainActor func testTheCoachAnswersToHowYouAre() {
+        let app = openHealth()
+        XCTAssertTrue(reveal(app, app.buttons["health-coach"]), "no coach on the front of Health")
+        app.buttons["health-coach"].tap()
+        let word = app.descendants(matching: .any)["coach-word"].firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout: 10), "the coach did not open")
+        let before = word.label
+        shoot(app, "Coach — today")
+        let sore = app.buttons["coach-pain-6"]
+        XCTAssertTrue(reveal(app, sore), "nowhere to say it hurts")
+        sore.tap()
+        XCTAssertTrue(app.buttons["coach-place-knee"].waitForExistence(timeout: 5), "it does not ask where")
+        expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: word)
+        waitForExpectations(timeout: 10)
+        let flag = app.buttons["coach-flag"]
+        XCTAssertTrue(reveal(app, flag), "no way to say it was a danger sign")
+        flag.tap()
+        XCTAssertTrue(app.buttons["coach-ring-999"].waitForExistence(timeout: 10), "a danger sign does not offer 999")
+        shoot(app, "Coach — stop")
+        XCTAssertTrue(reveal(app, app.buttons["coach-mistake"]), "no way to take it back")
+        app.buttons["coach-mistake"].tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["coach-ring-999"])
+        waitForExpectations(timeout: 10)
+    }
+
+    /// Weights are offered, come on when asked for, and are written down.
+    @MainActor func testWeightsComeOnWhenAskedFor() {
+        let app = openHealth()
+        app.buttons["health-strip-coach"].tap()
+        let ask = app.buttons["coach-weights-gym"]
+        XCTAssertTrue(reveal(app, ask, swipes: 25), "weights are not offered")
+        ask.tap()
+        let left = app.buttons["coach-left-leg-press-2"]
+        XCTAssertTrue(reveal(app, left), "the routine did not come on")
+        shoot(app, "Coach — weights")
+        left.tap()
+        let save = app.buttons["coach-weights-save"]
+        XCTAssertTrue(reveal(app, save, swipes: 16), "nowhere to save it")
+        save.tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
+        waitForExpectations(timeout: 10)
+        shoot(app, "Coach — weights, done")
+    }
+
+    @MainActor func testGoalsOpenFromTheStrip() {
+        let app = openHealth()
+        app.buttons["health-strip-goals"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["health-goals-page"].firstMatch.waitForExistence(timeout: 10), "Goals did not open")
+        shoot(app, "Goals")
+    }
+
     /// Sleep: the measure, with last night, the week from both devices and the
     /// overnight vitals inside it, one push off the tab. In by the strip under
     /// the bar: its chips were out of sight for two months and nothing here had
@@ -72,7 +125,11 @@ final class HealthHubTests: XCTestCase {
     @MainActor func testSleepOpensWithTheNight() {
         let app = openHealth()
         let chip = app.buttons["health-strip-sleep"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10) && chip.isHittable, "the strip under the bar has no chips to tap")
+        let first = app.buttons["health-strip-coach"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10) && first.isHittable, "the strip under the bar has no chips to tap")
+        // Coach and Goals come before it, so on a narrow phone it starts off the edge.
+        if !chip.isHittable { first.swipeLeft() }
+        XCTAssertTrue(chip.isHittable, "Sleep cannot be reached along the strip")
         chip.tap()
         XCTAssertTrue(app.navigationBars["Sleep"].waitForExistence(timeout: 10), "Sleep did not open")
         XCTAssertTrue(app.descendants(matching: .any)["health-measure-sentence"].firstMatch.waitForExistence(timeout: 10), "no sentence over it")

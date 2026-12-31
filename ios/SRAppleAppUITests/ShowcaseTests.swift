@@ -1356,7 +1356,7 @@ final class ShowcaseTests: XCTestCase {
         let app = launch()
         openTab(app, "Health")
         settle(app, on: byId(app, "health-readiness"))
-        soft(byId(app, "health-strip-sleep").isHittable, "no chips under the bar on Health")
+        soft(byId(app, "health-strip-coach").isHittable, "no chips under the bar on Health")
         attach(app, "Showcase — Health")
 
         app.swipeUp()
@@ -1366,6 +1366,39 @@ final class ShowcaseTests: XCTestCase {
         app.swipeUp()
         settle(app)
         attach(app, "Showcase — Health, scrolled further")
+    }
+
+    /// The coach all the way down, with the weights asked for, and the goals.
+    @MainActor func testShowcaseHealthCoach() {
+        let app = launch()
+        guard openHealth(app, "health-coach", page: "health-coach-page") else { return }
+        attach(app, "Showcase — Coach")
+        for index in 2...7 {
+            pageDown(app)
+            attach(app, "Showcase — Coach, \(index)")
+        }
+        let gym = byId(app, "coach-weights-gym")
+        if scroll(app, to: gym, swipes: 14) {
+            attach(app, "Showcase — Coach, weights offered")
+            gym.tap()
+            settle(app, on: byId(app, "coach-weights"), seconds: 2)
+            attach(app, "Showcase — Coach, weights")
+            pageDown(app)
+            attach(app, "Showcase — Coach, weights further down")
+        } else {
+            soft(false, "weights are not offered")
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle(app)
+        let goals = byId(app, "health-strip-goals")
+        guard goals.exists else { return soft(false, "no goals on the strip") }
+        goals.tap()
+        settle(app, on: byId(app, "health-goals-page"), seconds: 2)
+        attach(app, "Showcase — Goals")
+        for index in 2...4 {
+            pageDown(app)
+            attach(app, "Showcase — Goals, \(index)")
+        }
     }
 
     /// What goes with what, all the way down, and the web on one of its own.
