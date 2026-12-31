@@ -253,7 +253,7 @@ final class LookTests: XCTestCase {
     func testEveryPageOpensOnAColourOfItsOwn() {
         for dark in [false, true] {
             let openings = SRPage.allCases.compactMap { SRLooks.posters.poster(0, on: $0, dark: dark)?.ground }
-            XCTAssertEqual(openings.count, 7)
+            XCTAssertEqual(openings.count, 8)
             XCTAssertEqual(Set(openings).count, openings.count, "two pages open on one colour")
         }
     }

@@ -22,7 +22,7 @@ final class NewsLineTests: XCTestCase {
     func testTheSummaryIsTheSentenceAndItsFirstClauseIsTheLoudPart() {
         let said = NewsLine.sentence(brief(stories: []), stories: 40, new: 5)
         XCTAssertEqual(said.runs, [.init("Exams move to April", .strong), .init(", and teachers doubt there is time.")])
-        XCTAssertEqual(NewsLine.opened("Today, exams move to April.").runs, [.init("Today, exams move to April.", .strong)], "one word is not a clause")
+        XCTAssertEqual(LineSentence.opened("Today, exams move to April.").runs, [.init("Today, exams move to April.", .strong)], "one word is not a clause")
     }
 
     func testAnOlderSiteStillOpensOnASentence() {

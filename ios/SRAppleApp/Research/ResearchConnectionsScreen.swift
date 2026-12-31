@@ -33,17 +33,12 @@ struct ResearchConnectionsScreen: View {
                 list
             }
         }
-        .srGround(.quiet)
-        .navigationTitle("Connections")
+        .srGround(.quiet, page: .research)
+        .navigationTitle("What it is tied to")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if typeSize.isAccessibilitySize { drawn = false } }
         .task { await store.load() }
-        .overlay(alignment: .bottom) {
-            if let message = store.said {
-                SRBanner(text: message)
-                    .onTapGesture { store.hush() }
-            }
-        }
+        .researchBanner(store.said) { store.hush() }
     }
 
     /// The one pressed, under the graph.
@@ -53,19 +48,20 @@ struct ResearchConnectionsScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(about.label).font(SR.Text.title()).foregroundStyle(SR.ink).lineLimit(3)
                 if let thing = about.thing, thing.ref != "research:\(store.id)" {
-                    SRButton(title: "Open it") { open(thing) }
+                    Button { SRHaptic.tap(); open(thing) } label: { SRAnswer(title: "Open it") }.buttonStyle(.plain)
                 } else if let summary = about.name?.summary, !summary.isEmpty {
                     Text(summary).font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary).lineLimit(4)
                 }
             }
-            .researchCard()
-            .padding(SR.gutter)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SRLine.trailing)
+            .padding(.vertical, 14)
         }
     }
 
     private var list: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SR.cardGap) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let list = store.list {
                     rows(list)
                 } else if store.said == nil {
@@ -73,57 +69,64 @@ struct ResearchConnectionsScreen: View {
                 }
                 goesWith
             }
-            .padding(SR.gutter)
+            .padding(.bottom, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .srPoster(0)
+            .srLine(ResearchInk.ramp)
+            .srPosterWall()
         }
+        .accessibilityIdentifier("research-connections-list")
     }
 
     @ViewBuilder
     private func rows(_ list: ResearchConnections) -> some View {
         if list.runs.isEmpty && list.things.isEmpty && list.dismissed.isEmpty && (store.current?.with.isEmpty ?? true) {
-            ResearchNote(text: "Nothing is tied to this yet.")
+            ResearchTop(sentence: LineSentence(runs: [.init("Nothing is tied to this yet.", .strong)]), identifier: "research-connections-none")
         }
         if !list.runs.isEmpty {
-            SRSectionLabel(text: "Other research")
+            SRLineHeading(text: "Other research")
             ForEach(Array(list.runs.enumerated()), id: \.offset) { _, run in
-                VStack(alignment: .leading, spacing: 8) {
-                    ResearchDoor(title: run.title, detail: run.reason, icon: "doc.text.magnifyingglass", value: ResearchRunRef(id: run.runId))
+                ResearchBeside(mark: .symbol("doc.text.magnifyingglass", ResearchInk.hue)) {
+                    NavigationLink(value: ResearchRunRef(id: run.runId)) { words(run.title, run.reason) }
+                        .buttonStyle(.plain)
                     aside(run.linkId, run.title)
                 }
-                .researchCard()
             }
         }
         if !list.things.isEmpty {
-            SRSectionLabel(text: "Elsewhere")
+            SRLineHeading(text: "Elsewhere on the site")
             ForEach(Array(list.things.enumerated()), id: \.offset) { _, thing in
-                VStack(alignment: .leading, spacing: 8) {
-                    Link(destination: SiteClient.shared.webURL(thing.path)) {
-                        SRRow(title: thing.title, subtitle: thing.reason, icon: "arrow.up.right.square")
-                    }
+                ResearchBeside(mark: .symbol("arrow.up.right", ResearchInk.hue)) {
+                    Link(destination: SiteClient.shared.webURL(thing.path)) { words(thing.title, thing.reason) }
                     aside(thing.linkId, thing.title)
                 }
-                .researchCard()
             }
         }
         if !list.dismissed.isEmpty {
-            SRSectionLabel(text: "Put aside")
+            SRLineHeading(text: "Put aside")
             ForEach(Array(list.dismissed.enumerated()), id: \.offset) { _, one in
-                VStack(alignment: .leading, spacing: 8) {
-                    SRRow(title: one.title, subtitle: one.reason)
+                ResearchBeside(mark: .ring(SR.inkMuted)) {
+                    words(one.title, one.reason)
                     if let link = one.linkId {
-                        SRButton(title: "Restore") { Task { await store.setDismissed(link, false) } }
+                        ResearchAside(title: "Restore", about: one.title) { Task { await store.setDismissed(link, false) } }
                     }
                 }
-                .researchCard()
             }
         }
+    }
+
+    private func words(_ title: String, _ reason: String) -> some View {
+        SRStopWords(title: title, detail: reason, titleLines: 3, detailLines: 4)
+            .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
     private func aside(_ link: String?, _ title: String) -> some View {
         if let link {
-            SRButton(title: "Put aside") { Task { await store.setDismissed(link, true) } }
-                .accessibilityLabel("Put aside \(title)")
+            ResearchAside(title: "Put aside", about: title) { Task { await store.setDismissed(link, true) } }
         }
     }
 
@@ -131,16 +134,16 @@ struct ResearchConnectionsScreen: View {
     @ViewBuilder
     private var goesWith: some View {
         if let with = store.current?.with, !with.isEmpty {
-            SRSectionLabel(text: "Goes with")
+            SRLineHeading(text: "Goes with")
             ForEach(with) { thing in
                 Button {
                     SRHaptic.tap()
                     open(thing)
                 } label: {
-                    ThingWords(thing: thing)
-                        .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
-                        .researchCard()
-                        .contentShape(Rectangle())
+                    SRLineRow(mark: .ring(ResearchInk.hue.onPage)) {
+                        ThingWords(thing: thing)
+                            .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
+                    }
                 }
                 .buttonStyle(.plain)
             }

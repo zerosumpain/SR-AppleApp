@@ -145,11 +145,77 @@ final class ResearchTests: XCTestCase {
 
     // MARK: - Words
 
-    func testSaysWhatTheBoardHolds() {
-        XCTAssertEqual(ResearchWords.sentence(working: 0, new: 0, total: 0).spoken, "Nothing researched yet. Ask something below.")
-        XCTAssertEqual(ResearchWords.sentence(working: 1, new: 2, total: 5).spoken, "1 piece of research is working, and 2 have something new.")
-        XCTAssertEqual(ResearchWords.sentence(working: 0, new: 1, total: 5).spoken, "1 has something new.")
-        XCTAssertEqual(ResearchWords.sentence(working: 0, new: 0, total: 3).spoken, "3 runs to look back on.")
+    /// A board, from the shape Main sends, with only what a test is about.
+    private func board(live: [String] = [], recent: [String] = [], lead: String? = nil, total: Int) throws -> ResearchBoard {
+        let lead = lead.map { #""lead":\#($0),"# } ?? ""
+        return try JSONDecoder().decode(ResearchBoard.self, from: Data(
+            #"{"owner":true,\#(lead)"live":[\#(live.joined(separator: ","))],"recent":[\#(recent.joined(separator: ","))],"runs":[],"total":\#(total)}"#.utf8))
+    }
+
+    private func row(_ id: String, _ status: String, new: Int = 0, live: Bool = false, summary: String = "") -> String {
+        #"{"id":"\#(id)","topic":"About \#(id)","status":"\#(status)","live":\#(live),"newCount":\#(new),"summary":"\#(summary)","sentence":"Read 4 pages"}"#
+    }
+
+    func testTheFrontPageSaysTheNewestThingFirst() throws {
+        let found = try board(lead: #"{"run":\#(row("a", "resting", new: 2, live: true)),"headline":"The fast line reopens in March, a month early","at":null}"#, total: 3)
+        XCTAssertEqual(ResearchLine.board(found).runs.map(\.text), ["The fast line reopens in March", ", a month early."])
+        XCTAssertEqual(ResearchLine.about(found), "About a")
+        XCTAssertEqual(ResearchLine.news(found).map(\.figure), ["2 new"])
+        XCTAssertEqual(ResearchLine.board(try board(live: [row("a", "running", live: true)], total: 1)).spoken, "Looking into one question for you now.")
+        // Between looks is not being looked into.
+        XCTAssertEqual(ResearchLine.board(try board(live: [row("a", "resting", live: true)], total: 1)).spoken,
+                       "Nothing new since you last looked. You have 1 piece of research to go back to.")
+        XCTAssertTrue(ResearchLine.board(try board(total: 0)).spoken.hasPrefix("Ask about anything."))
+        XCTAssertNil(ResearchLine.about(try board(total: 0)))
+    }
+
+    func testEachRunIsOnTheFrontPageOnce() throws {
+        let held = try board(live: [row("rest", "resting", live: true), row("go", "running", live: true), row("new", "resting", new: 1, live: true)],
+                             recent: [row("new", "resting", new: 1, live: true), row("done", "complete", summary: "**Yes** [1]. More."), row("bad", "failed")], total: 5)
+        XCTAssertEqual(ResearchLine.news(held).map(\.id), ["new"])
+        XCTAssertEqual(ResearchLine.working(held).map(\.id), ["go", "rest"])
+        XCTAssertEqual(ResearchLine.working(held).map(\.later), [false, true])
+        XCTAssertEqual(ResearchLine.finished(held).map(\.id), ["done", "bad"])
+        XCTAssertEqual(ResearchLine.finished(held).map(\.mark), [.done, .stopped])
+        XCTAssertFalse(ResearchLine.finished(held)[0].detail.contains("["))
+    }
+
+    func testWordsComeOutOfAnAnswerPlain() {
+        XCTAssertEqual(ResearchLine.plain("# Trains\n\nThey run **hourly** [1] on weekdays [2, 3].\n\n- See [the times](https://x.test/t)", known: [1, 2, 3]),
+                       "They run hourly on weekdays. See the times")
+        XCTAssertEqual(ResearchLine.plain("They run hourly [1]."), "They run hourly.")
+        XCTAssertEqual(ResearchLine.plain("It is rows[1] there"), "It is rows[1] there")
+        XCTAssertEqual(ResearchLine.first("Trains run every hour on weekdays. Fewer run on Sundays."), "Trains run every hour on weekdays.")
+        XCTAssertEqual(ResearchLine.first("It costs 3.5 million pounds a year to run."), "It costs 3.5 million pounds a year to run.")
+        let long = ResearchLine.first(String(repeating: "word ", count: 80), most: 40)
+        XCTAssertTrue(long.hasSuffix("word\u{2026}"))
+        XCTAssertLessThanOrEqual(long.count, 41)
+        XCTAssertEqual(ResearchLine.ended("Yes"), "Yes.")
+        XCTAssertEqual(ResearchLine.ended("Is it?"), "Is it?")
+        XCTAssertEqual(ResearchLine.onDay("Today"), "today")
+        XCTAssertEqual(ResearchLine.onDay("Tuesday"), "on Tuesday")
+    }
+
+    func testAskingSaysWhatIsMissing() {
+        XCTAssertEqual(ResearchLine.missing(question: "  ", links: ""), "Type a question first.")
+        XCTAssertNotNil(ResearchLine.missing(question: "Why?", links: "not a link"))
+        XCTAssertNil(ResearchLine.missing(question: "Why?", links: "https://example.org"))
+    }
+
+    func testAClaimIsMarkedByTheWayItCameOut() throws {
+        func check(_ status: String, _ verdict: String?, error: String? = nil) throws -> ResearchLine.Verdict {
+            let words = { (text: String?) in text.map { "\"\($0)\"" } ?? "null" }
+            return ResearchLine.verdict(try JSONDecoder().decode(ResearchCheck.self, from: Data(
+                #"{"id":"c","claim":"x","status":"\#(status)","verdict":\#(words(verdict)),"error":\#(words(error)),"evidence":[]}"#.utf8)))
+        }
+        XCTAssertEqual(try check("done", "supported"), .holds)
+        XCTAssertEqual(try check("done", "contradicted"), .against)
+        XCTAssertEqual(try check("done", "disputed"), .unclear)
+        XCTAssertEqual(try check("done", "not-found"), .unclear)
+        XCTAssertEqual(try check("failed", nil, error: "It stopped."), .failed)
+    }
+
+    func testSaysWhatIsNewForHome() {
         XCTAssertNil(ResearchWords.homeLine(try JSONDecoder().decode(ResearchNew.self, from: Data(#"{"runs":0,"latest":null}"#.utf8))))
         XCTAssertEqual(ResearchWords.homeLine(ResearchNew(runs: 2, latest: nil))?.title, "New in 2 pieces of research")
         XCTAssertNil(ResearchWords.homeLine(ResearchNew(runs: 2, latest: nil))?.runId)

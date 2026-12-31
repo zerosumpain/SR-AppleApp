@@ -26,6 +26,17 @@ struct LineSentence: Equatable {
 
     let runs: [Run]
     var spoken: String { runs.map(\.text).joined() }
+
+    /// Words written elsewhere, as a page's sentence. The first thing they say
+    /// is the one to catch: up to the first pause, if that is a clause and not
+    /// a word or the whole of it. PURE.
+    static func opened(_ words: String) -> LineSentence {
+        let pauses = [", ", "; ", ". ", ": "].compactMap { words.range(of: $0)?.lowerBound }
+        guard let cut = pauses.min(), words.distance(from: words.startIndex, to: cut) >= 18 else {
+            return LineSentence(runs: [.init(words, .strong)])
+        }
+        return LineSentence(runs: [.init(String(words[..<cut]), .strong), .init(String(words[cut...]))])
+    }
 }
 
 extension String {

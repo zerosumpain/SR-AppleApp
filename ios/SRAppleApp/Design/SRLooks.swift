@@ -308,6 +308,12 @@ extension SRPoster {
     static let press = SRPoster(ground: 0x232C31, dark: true, mark: 0xE98639, onMark: 0x1A1008,
         two: 0x7DB8C2, three: 0xEDE4D4, line: 0xE98639)
 
+    /// Lichen, by day, and a reading room after dark: Research opens on them.
+    static let lichen = SRPoster(ground: 0xC2CCB4, dark: false, mark: 0x03414A, onMark: 0xF4EEE4,
+        two: 0x943C00, three: 0x1A1008, line: 0x03414A)
+    static let study = SRPoster(ground: 0x2A3626, dark: true, mark: 0xF2A25C, onMark: 0x1A1008,
+        two: 0x7DB8C2, three: 0xEDE4D4, line: 0xF2A25C)
+
     /// Each main page's sections, top to bottom, light and dark. A different
     /// first colour a page, so the page says where you are before a word does.
     /// Games has one to a shelf (`GamesScreen.section`), each chosen against
@@ -322,5 +328,7 @@ extension SRPoster {
         .more: SRPair([.apricot, .cream], [.deep, .ink]),
         // The top, the headlines, what is being said, what is moving, the wires.
         .news: SRPair([.newsprint, .cream, .orange, .petrol, .cream], [.press, .ink, .brick, .petrol, .ink]),
+        // The answer, what was found, what is new, what is not settled.
+        .research: SRPair([.lichen, .cream, .orange, .petrol], [.study, .ink, .brick, .petrol]),
     ]
 }

@@ -12,7 +12,7 @@ import Foundation
 /// pushed over them that are about something that happened (Flows, Wildmind).
 /// News is pushed too, and long enough to be a main page (John, 2026-12-28).
 enum SRPage: String, CaseIterable {
-    case home, family, health, chat, games, more, news, wire
+    case home, family, health, chat, games, more, news, research, wire
 
     /// The feature whose hue lights it, where the look has no light of its own.
     var hue: SRHueKey? {
@@ -23,6 +23,8 @@ enum SRPage: String, CaseIterable {
         case .games: return .games
         // Not News's own: that is a sage in Lavender, and no light at all.
         case .wire, .news: return .trips
+        // The colour it has in More, and on Home.
+        case .research: return .backlog
         case .more: return nil
         }
     }

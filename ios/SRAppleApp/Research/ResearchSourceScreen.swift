@@ -1,57 +1,58 @@
 import SwiftUI
 
-/// One source: what was quoted from it, its kept text, watching and keeping it.
+/// One source: what it is, the words quoted from it, and then keeping it or
+/// watching it for changes.
 struct ResearchSourceScreen: View {
     @StateObject private var store: ResearchSourceStore
+    @State private var howOften = false
 
     init(ref: ResearchSourceRef) {
         _store = StateObject(wrappedValue: ResearchSourceStore(ref))
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: SR.cardGap) {
-                if let source = store.source {
-                    heading(source)
-                    quotes(source)
-                    actions(source)
-                    kept(source)
-                } else if let message = store.said {
-                    SREmpty(title: "Could not read this source", icon: "exclamationmark.triangle", message: message)
-                } else {
-                    ProgressView().tint(SR.accent).frame(maxWidth: .infinity, minHeight: 200)
-                }
+        ResearchPageFrame(title: store.source?.number.map { "Source \($0)" } ?? "Source", identifier: "research-source") {
+            if let source = store.source {
+                top(source).srPoster(0, foot: 14)
+                after(source)
+            } else {
+                ResearchWaiting(trouble: store.said) { Task { await store.load() } }.srPoster(0)
             }
-            .padding(SR.gutter)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("research-source")
-        .srGround(.quiet)
-        .navigationTitle(store.source?.number.map { "Source \($0)" } ?? "Source")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await store.load() }
-        .overlay(alignment: .bottom) {
-            if store.source != nil, let message = store.said {
-                SRBanner(text: message)
-                    .onTapGesture { store.hush() }
-            }
+        .researchBanner(store.source == nil ? nil : store.said) { store.hush() }
+        .confirmationDialog("How often should it look?", isPresented: $howOften, titleVisibility: .visible) {
+            Button("Every day") { Task { await store.watch(everyHours: 24) } }
+            Button("Every week") { Task { await store.watch(everyHours: 168) } }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
-    private func heading(_ source: ResearchSource) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(source.title)
-                .font(SR.Text.display())
-                .foregroundStyle(SR.ink)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            ResearchNote(text: facts(source))
+    private func top(_ source: ResearchSource) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ResearchTop(sentence: LineSentence(runs: [.init(source.title, .strong)]), identifier: "research-source-title", under: facts(source))
             if let url = source.url.flatMap(URL.init(string:)), ResearchCitations.mayLeave(url) {
-                Link(destination: url) {
-                    SRAnswer(title: "Open the page", icon: "safari")
+                Link(destination: url) { SRAnswer(title: "Open the page", icon: "safari", ink: SR.paper, fill: SR.accentDeep) }
+                    .padding(.horizontal, SRLine.trailing)
+                    .padding(.bottom, 6)
+            }
+            if !source.quotes.isEmpty {
+                SRLineHeading(text: "Quoted from it")
+                ForEach(Array(source.quotes.enumerated()), id: \.offset) { _, quote in
+                    ResearchBeside(mark: quote.stance == "contradicts" ? .dot(SR.warn) : .dot(ResearchInk.hue.onPage)) {
+                        ResearchQuote(words: quote.quote, from: "\(ResearchWords.stance(quote.stance)): \(quote.finding)", against: quote.stance == "contradicts")
+                            .textSelection(.enabled)
+                            .accessibilityElement(children: .combine)
+                    }
                 }
-                .accessibilityLabel("Open the page")
+            } else if let snippet = source.snippet, !snippet.isEmpty {
+                ResearchBeside {
+                    Text(verbatim: snippet)
+                        .font(SR.Text.body())
+                        .foregroundStyle(SR.inkSecondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -61,70 +62,47 @@ struct ResearchSourceScreen: View {
         let read: String? = source.fetchedAt.map { "Read \(ResearchWords.day($0))" }
         let file: String? = source.isFile ? "A file in Drive" : nil
         let all: [String?] = [source.publisher, source.author, published, read, file]
-        return all.compactMap { $0 }.joined(separator: " · ")
+        return all.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     @ViewBuilder
-    private func quotes(_ source: ResearchSource) -> some View {
-        if !source.quotes.isEmpty {
-            SRSectionLabel(text: "Quoted").padding(.top, 8)
-            ForEach(Array(source.quotes.enumerated()), id: \.offset) { _, quote in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: "“\(quote.quote)”")
-                        .font(SR.Text.body())
-                        .foregroundStyle(SR.ink)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                    ResearchNote(text: "\(ResearchWords.stance(quote.stance)): \(quote.finding)")
+    private func after(_ source: ResearchSource) -> some View {
+        let watch = source.can?.watch == true, keep = source.can?.keep == true
+        if watch || keep || source.hasText {
+            VStack(alignment: .leading, spacing: 0) {
+                if keep {
+                    ResearchActStop(title: "Keep in Drive", detail: "A copy, in this research's folder", icon: "folder.fill",
+                                    disabled: store.busy, identifier: "research-keep") { Task { await store.keep() } }
                 }
-                .researchCard()
-                .accessibilityElement(children: .combine)
-            }
-        } else if let snippet = source.snippet, !snippet.isEmpty {
-            Text(verbatim: snippet)
-                .font(SR.Text.body())
-                .foregroundStyle(SR.inkSecondary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .researchCard()
-        }
-    }
-
-    @ViewBuilder
-    private func actions(_ source: ResearchSource) -> some View {
-        if let can = source.can, can.watch || can.keep {
-            VStack(spacing: 8) {
-                if can.watch {
-                    if source.watched {
-                        SRButton(title: "Stop watching", disabled: store.busy) { Task { await store.unwatch() } }
-                    } else {
-                        SRButton(title: "Watch, every day", disabled: store.busy) { Task { await store.watch(everyHours: 24) } }
-                        SRButton(title: "Watch, every week", disabled: store.busy) { Task { await store.watch(everyHours: 168) } }
+                if source.hasText, store.text.isEmpty {
+                    ResearchActStop(title: "Read the kept text", detail: "The page's words, as they were when it was read", icon: "text.alignleft",
+                                    disabled: store.busy, identifier: "research-read-text") { Task { await store.readText() } }
+                }
+                if !store.text.isEmpty {
+                    SRLineHeading(text: "Kept text")
+                    ResearchBeside {
+                        ForEach(Array(store.text.enumerated()), id: \.offset) { _, paragraph in
+                            Text(verbatim: paragraph)
+                                .font(SR.Text.body())
+                                .foregroundStyle(SR.ink)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if store.textCut { ResearchNote(text: "There is more of it on the website.") }
                     }
                 }
-                if can.keep {
-                    SRButton(title: "Keep in Drive", disabled: store.busy) { Task { await store.keep() } }
+                if watch {
+                    if source.watched {
+                        ResearchActStop(title: "Watching for changes", detail: "Tap to stop", icon: "eye.fill", later: true,
+                                        disabled: store.busy, identifier: "research-watch") { Task { await store.unwatch() } }
+                    } else {
+                        ResearchActStop(title: "Watch for changes", detail: "Be told when the page says something new", icon: "eye.fill", later: true,
+                                        disabled: store.busy, identifier: "research-watch") { howOften = true }
+                    }
                 }
             }
-            .padding(.top, 8)
-        }
-    }
-
-    @ViewBuilder
-    private func kept(_ source: ResearchSource) -> some View {
-        if source.hasText && store.text.isEmpty {
-            SRButton(title: "Read the kept text", disabled: store.busy) { Task { await store.readText() } }
-        }
-        if !store.text.isEmpty {
-            SRSectionLabel(text: "Kept text").padding(.top, 8)
-            ForEach(Array(store.text.enumerated()), id: \.offset) { _, paragraph in
-                Text(verbatim: paragraph)
-                    .font(SR.Text.body())
-                    .foregroundStyle(SR.ink)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if store.textCut { ResearchNote(text: "There is more of it on the website.") }
+            .padding(.top, 10)
+            .srPoster(1, foot: 24)
         }
     }
 }

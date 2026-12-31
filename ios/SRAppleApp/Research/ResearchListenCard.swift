@@ -100,43 +100,63 @@ struct ResearchListenCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ResearchNote(text: reader.place.words)
-            SRButton(title: reader.playing ? "Pause" : reader.paused ? "Carry on" : "Listen", filled: true) {
-                if reader.playing { reader.pause() } else { reader.play() }
+            HStack(spacing: 10) {
+                Button { SRHaptic.tap(); if reader.playing { reader.pause() } else { reader.play() } } label: {
+                    SRAnswer(title: reader.playing ? "Pause" : reader.paused ? "Carry on" : "Listen", icon: reader.playing ? "pause.fill" : "play.fill",
+                             ink: SR.paper, fill: SR.accentDeep)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("research-listen")
+                step(-1, "backward.fill", "Previous chapter", on: reader.place.hasPrevious)
+                step(1, "forward.fill", "Next chapter", on: reader.place.hasNext)
             }
-            .accessibilityIdentifier("research-listen")
-            if reader.place.hasPrevious { SRButton(title: "Previous chapter") { reader.step(-1) } }
-            if reader.place.hasNext { SRButton(title: "Next chapter") { reader.step(1) } }
-            ResearchNote(text: "Reading stops when you leave this screen.")
+            ResearchNote(text: "\(reader.place.words) Reading stops when you leave this screen.")
         }
-        .researchCard()
+        .padding(.horizontal, SRLine.trailing)
+        .padding(.bottom, 8)
         .onAppear { reader.set(chapters) }
         .onChange(of: chapters) { _, all in reader.set(all) }
         .onDisappear { reader.stop() }
         .onChange(of: phase) { _, now in
             if now == .background { reader.stop() }
         }
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(chapters.enumerated()), id: \.offset) { at, chapter in
-                Button {
-                    SRHaptic.tap()
-                    reader.play(at)
-                } label: {
-                    SRRow(title: chapter.title, icon: at == reader.place.index && (reader.playing || reader.paused) ? "speaker.wave.2.fill" : "play.circle")
+        ForEach(Array(chapters.enumerated()), id: \.offset) { at, chapter in
+            let here = at == reader.place.index
+            Button {
+                SRHaptic.tap()
+                reader.play(at)
+            } label: {
+                SRStopRow(stop: SRStop(mark: here && (reader.playing || reader.paused) ? .symbol("speaker.wave.2.fill", ResearchInk.hue) : .number(at + 1, ResearchInk.hue),
+                                       title: chapter.title, titleLines: 3))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Read from this chapter")
+            // The words of the chapter it is at, to read along with.
+            if here {
+                ResearchBeside {
+                    Text(verbatim: chapter.text)
+                        .font(SR.Text.body())
+                        .foregroundStyle(SR.ink)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Read from this chapter")
             }
         }
-        .researchCard()
-        if chapters.indices.contains(reader.place.index) {
-            Text(verbatim: chapters[reader.place.index].text)
-                .font(SR.Text.body())
+    }
+
+    private func step(_ by: Int, _ symbol: String, _ name: String, on: Bool) -> some View {
+        Button { SRHaptic.tap(); reader.step(by) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(SR.ink)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .researchCard()
+                .frame(width: 48, height: 48)
+                .srGlass(.paper, in: Circle(), interactive: true)
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .disabled(!on)
+        .opacity(on ? 1 : 0.4)
+        .accessibilityLabel(name)
     }
 }

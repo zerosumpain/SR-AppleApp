@@ -3,37 +3,34 @@ import SwiftUI
 /// Everything made from research.
 struct ResearchThingsScreen: View {
     @StateObject private var store = ResearchThingsStore()
+    @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: SR.cardGap) {
-                SRChipStrip(chips: chips, selected: store.kind, identifier: "research-kinds") { store.kind = $0.id }
-                    .padding(.horizontal, -SR.gutter)
-                if let message = store.message { ResearchNote(text: message, tone: SR.error) }
-                if !store.loaded && store.message == nil {
-                    ProgressView().tint(SR.accent).frame(maxWidth: .infinity, minHeight: 120)
-                } else if store.loaded && store.items.isEmpty {
-                    ResearchNote(text: "Reports, pages to share, drawings, drafts and things to listen to are listed here once they are made from your research.")
-                }
-                ForEach(store.items) { ResearchThingRow(thing: $0) }
-                if store.next != nil {
-                    SRButton(title: "Show more", disabled: store.loading) { Task { await store.load(more: true) } }
-                }
-                if AccessStore.shared.current.owner {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ResearchDoor(title: "Make something", detail: "From one piece of research", icon: "plus.circle",
-                                     value: ResearchPage.make(runId: nil))
-                    }
-                    .researchCard()
+        let spans = ResearchLine.spans(store.items.count)
+        ResearchListFrame(title: "Things made", identifier: "research-things") {
+            SRChipStrip(chips: chips, selected: store.kind, identifier: "research-kinds") { store.kind = $0.id }
+                .padding(.vertical, 8)
+            if !store.loaded {
+                ResearchWaiting(trouble: store.message) { Task { await store.load() } }
+            } else if store.items.isEmpty {
+                ResearchTop(sentence: LineSentence(runs: [.init("Nothing made yet.", .strong),
+                                                          .init(" Reports, pages to share, drawings and things to listen to are kept here.")]),
+                            identifier: "research-things-none")
+            }
+            ForEach(Array(store.items.enumerated()), id: \.element.id) { at, thing in
+                ResearchThingStop(thing: thing, span: spans[at])
+                    .onAppear { if at == store.items.count - 1, store.next != nil { Task { await store.load(more: true) } } }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if AccessStore.shared.current.owner, store.loaded {
+                ResearchFoot(title: "Make something", icon: "plus", identifier: "research-make-door") {
+                    router.pushFromHere(ResearchPage.make(runId: nil))
                 }
             }
-            .padding(SR.gutter)
         }
-        .accessibilityIdentifier("research-things")
-        .srGround(.quiet)
-        .navigationTitle("Things made")
-        .navigationBarTitleDisplayMode(.inline)
+        .researchBanner(store.loaded ? store.message : nil) { store.message = nil }
         .task(id: store.kind) { await store.load() }
         // Only while this screen shows, and only while something is being made.
         .task(id: "\(phase == .active) \(ResearchMadeWords.pollSeconds(store.items) ?? 0)") {
@@ -47,31 +44,6 @@ struct ResearchThingsScreen: View {
         let kinds: [SRChip] = ResearchMakeKind.all.map { SRChip(id: $0.id, title: $0.label) }
         let all: [SRChip] = [SRChip(id: "", title: "Everything")] + kinds
         return all + [SRChip(id: "draft", title: "Draft")]
-    }
-}
-
-/// One made thing in a list.
-struct ResearchThingRow: View {
-    let thing: ResearchThing
-
-    var body: some View {
-        NavigationLink(value: ResearchPage.thing(thing.id)) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(thing.title).font(SR.Text.title()).foregroundStyle(SR.ink).lineLimit(3)
-                ResearchNote(text: [thing.kindLabel, thing.statusWords, ResearchWords.ago(thing.createdAt)]
-                    .filter { !$0.isEmpty }.joined(separator: " · "))
-                if let error = thing.error, !error.isEmpty { ResearchNote(text: error, tone: SR.warn) }
-                if let stale = thing.stale, !stale.isEmpty { ResearchNote(text: stale, tone: SR.warn) }
-                if let text = thing.preview?.text, !text.isEmpty {
-                    Text(verbatim: text).font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary).lineLimit(3)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .researchCard()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -91,77 +63,82 @@ struct ResearchMakeScreen: View {
     private var from: String { runId ?? (run.isEmpty ? store.runs.first?.id ?? "" : run) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SR.cardGap) {
+        ResearchPageFrame(title: "Make something", identifier: "research-make-screen") {
+            VStack(alignment: .leading, spacing: 0) {
+                ResearchTop(sentence: LineSentence(runs: [.init("What shall it be?", .strong), .init(" It is made from what the research found.")]),
+                            identifier: "research-make-sentence")
                 if runId == nil { source }
-                what
-                extras
-                if let message = store.message { ResearchNote(text: message, tone: SR.error) }
-                SRButton(title: store.busy ? "Asking" : "Make it", filled: true,
-                         disabled: store.busy || from.isEmpty || !chosen.ready(capTyped: cap)) { make() }
-                    .accessibilityIdentifier("research-make")
+                ForEach(ResearchMakeKind.all) { one in
+                    kindStop(one)
+                    if one.id == kind { extras }
+                }
             }
-            .padding(SR.gutter)
+            .srPoster(0, foot: 24)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .srGround(.quiet)
-        .navigationTitle("Make something")
-        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            ResearchFoot(title: "Make it", icon: "arrow.right", busy: store.busy, disabled: from.isEmpty || !chosen.ready(capTyped: cap),
+                         identifier: "research-make") { make() }
+        }
+        .researchBanner(store.message) { store.message = nil }
         .task {
             if runId == nil { await store.loadRuns() }
         }
     }
 
+    private func kindStop(_ one: ResearchMakeKind) -> some View {
+        let on = one.id == kind
+        return Button {
+            SRHaptic.select()
+            withAnimation(.easeInOut(duration: 0.2)) { kind = one.id }
+        } label: {
+            SRStopRow(stop: SRStop(mark: on ? .symbol("checkmark", ResearchInk.hue) : .ring(ResearchInk.hue.onPage),
+                                   title: one.label, detail: one.what, detailLines: 3))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("research-kind-\(one.id)")
+    }
+
     private var source: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("From which research").font(SR.Text.label()).foregroundStyle(SR.inkMuted)
+        Group {
             if store.runs.isEmpty {
                 ResearchNote(text: "Ask a question first.")
             } else {
-                Picker("From which research", selection: $run) {
-                    Text(store.runs.first?.topic ?? "").tag("")
-                    ForEach(store.runs.dropFirst()) { Text($0.topic).tag($0.id) }
-                }
-                .tint(SR.accentInk)
-            }
-        }
-        .researchCard()
-    }
-
-    private var what: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(ResearchMakeKind.all) { one in
-                Button {
-                    SRHaptic.select()
-                    kind = one.id
+                Menu {
+                    Picker("From which research", selection: $run) {
+                        Text(store.runs.first?.topic ?? "").tag("")
+                        ForEach(store.runs.dropFirst()) { Text($0.topic).tag($0.id) }
+                    }
                 } label: {
-                    SRRow(title: one.label, subtitle: one.what, icon: one.id == kind ? "checkmark.circle.fill" : "circle")
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("From: \(store.runs.first { $0.id == from }?.topic ?? "")").multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
+                    }
+                    .font(SR.Text.title(16))
+                    .foregroundStyle(SR.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: SR.tapTarget, alignment: .leading)
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(one.id == kind ? .isSelected : [])
             }
         }
-        .researchCard()
+        .padding(.horizontal, SRLine.trailing)
+        .padding(.bottom, 6)
     }
 
+    /// What the kind chosen needs to be told, under it.
     @ViewBuilder
     private var extras: some View {
-        if chosen.id == "microsite" {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Shape of the page").font(SR.Text.label()).foregroundStyle(SR.inkMuted)
-                Picker("Shape of the page", selection: $shape) {
-                    ForEach(ResearchMakeKind.shapes, id: \.id) { Text($0.label).tag($0.id) }
+        if chosen.id == "microsite" || chosen.needs != nil {
+            ResearchBeside {
+                if chosen.id == "microsite" {
+                    Picker("Shape of the page", selection: $shape) {
+                        ForEach(ResearchMakeKind.shapes, id: \.id) { Text($0.label).tag($0.id) }
+                    }
+                    .tint(SR.accentInk)
                 }
-                .tint(SR.accentInk)
-            }
-            .researchCard()
-        }
-        if let needs = chosen.needs {
-            VStack(alignment: .leading, spacing: 8) {
-                TextField(needs, text: $need, axis: .vertical)
-                    .lineLimit(1...5)
-                    .researchBox()
+                if let needs = chosen.needs {
+                    TextField(needs, text: $need, axis: .vertical).lineLimit(1...5).researchBox()
+                }
                 if chosen.spends {
                     TextField("Most it may spend, in US dollars", text: $cap)
                         .keyboardType(.decimalPad)
@@ -170,7 +147,6 @@ struct ResearchMakeScreen: View {
                     ResearchNote(text: "The lowest setting costs $7 and the most is $25. The button works once you have typed a cap.")
                 }
             }
-            .researchCard()
         }
     }
 

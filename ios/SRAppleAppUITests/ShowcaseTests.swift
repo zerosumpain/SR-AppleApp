@@ -354,6 +354,114 @@ final class ShowcaseTests: XCTestCase {
     /// Drive's Connections: the graph is the page, and what it finds is in the
     /// drawer. At rest, a name pressed, the drawer half and all the way up, and
     /// a search.
+    /// Research, on the app's line: the front page, one run from its answer to
+    /// what is not settled, asking, and every page behind them.
+    @MainActor func testShowcaseResearch() { research([], "dark") }
+    @MainActor func testShowcaseResearchLight() { research(["-sr.appearance", "light"], "light") }
+    @MainActor func testShowcaseResearchLargeText() {
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        guard researchFront(app) else { return }
+        attach(app, "Showcase — Research, large text")
+        byId(app, "research-lead").tap()
+        settle(app, on: byId(app, "research-answer"), seconds: 2)
+        attach(app, "Showcase — Research, large text, a run")
+    }
+
+    @MainActor private func researchFront(_ app: XCUIApplication) -> Bool {
+        soft(app.tray.waitForExistence(timeout: 20), "no Home tab")
+        app.open(URL(string: "sr://research")!)
+        settle(app, on: byId(app, "research-sentence"), seconds: 2)
+        soft(byId(app, "research-lead").exists, "Research did not open")
+        return byId(app, "research-lead").exists
+    }
+
+    @MainActor private func research(_ extra: [String], _ look: String) {
+        let app = launch(extra)
+        guard researchFront(app) else { return }
+        let named = { (page: String) in "Showcase — Research, \(look), \(page)" }
+        let back = { app.navigationBars.buttons.element(boundBy: 0).tap(); self.settle(app) }
+        attach(app, named("front page"))
+        app.swipeUp()
+        settle(app)
+        attach(app, named("front page, down"))
+        app.swipeDown()
+        app.swipeDown()
+        settle(app)
+
+        byId(app, "research-ask").tap()
+        settle(app, on: byId(app, "research-question"), seconds: 2)
+        byId(app, "research-question").typeText("What is the harbour plan?")
+        attach(app, named("asking"))
+        let standing = byId(app, "research-way-standing")
+        if scroll(app, to: standing) {
+            standing.tap()
+            app.swipeUp()
+            settle(app)
+            attach(app, named("asking, to keep looking"))
+        }
+        app.buttons["Cancel"].firstMatch.tap()
+        settle(app)
+
+        byId(app, "research-lead").tap()
+        settle(app, on: byId(app, "research-answer"), seconds: 2)
+        attach(app, named("a run"))
+        for index in 1...3 {
+            app.swipeUp()
+            settle(app)
+            attach(app, named("a run, down \(index)"))
+        }
+        for _ in 1...4 { app.swipeDown() }
+        for (door, page) in [("research-part-0", "research-reading"), ("research-findings", "research-findings-list"),
+                             ("research-sources", "research-sources-list"), ("research-connections", "research-connections-list")] {
+            guard scroll(app, to: byId(app, door)) else { soft(false, "no \(door)"); continue }
+            byId(app, door).tap()
+            settle(app, seconds: 2)
+            if page == "research-connections-list" {
+                attach(app, named("tied to, drawn"))
+                app.buttons["List"].firstMatch.tap()
+                settle(app)
+            }
+            soft(byId(app, page).exists, "\(door) did not open")
+            attach(app, named(page))
+            if page == "research-sources-list", byId(app, "research-source-demo-source").exists {
+                byId(app, "research-source-demo-source").tap()
+                settle(app, seconds: 2)
+                attach(app, named("a source"))
+                back()
+            }
+            back()
+        }
+        back()
+
+        byId(app, "research-check").tap()
+        settle(app, on: byId(app, "research-claim"), seconds: 2)
+        attach(app, named("checks"))
+        back()
+        for (door, page) in [("research-things-door", "things made"), ("research-studio-door", "Studio")] {
+            guard scroll(app, to: byId(app, door)) else { soft(false, "no \(door)"); continue }
+            byId(app, door).tap()
+            settle(app, seconds: 2)
+            attach(app, named(page))
+            if door == "research-things-door" {
+                for (thing, name) in [("demo-report", "a report"), ("demo-audio", "to listen to")] {
+                    let stop = byId(app, "research-thing-\(thing)")
+                    guard stop.exists else { soft(false, "no \(thing)"); continue }
+                    stop.tap()
+                    settle(app, seconds: 2)
+                    attach(app, named(name))
+                    back()
+                }
+                if byId(app, "research-make-door").exists {
+                    byId(app, "research-make-door").tap()
+                    settle(app, seconds: 2)
+                    attach(app, named("making something"))
+                    back()
+                }
+            }
+            back()
+        }
+    }
+
     @MainActor func testShowcaseDriveConnections() { driveConnections([]) }
     @MainActor func testShowcaseDriveConnectionsLight() { driveConnections(["-sr.appearance", "light"]) }
 

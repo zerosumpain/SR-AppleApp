@@ -1201,6 +1201,7 @@ private extension View {
             .navigationDestination(for: ResearchListRef.self) { ResearchListScreen(ref: $0).id($0) }
             .navigationDestination(for: ResearchSourceRef.self) { ResearchSourceScreen(ref: $0).id($0) }
             .navigationDestination(for: ResearchConnectionsRef.self) { ResearchConnectionsScreen(ref: $0).id($0) }
+            .navigationDestination(for: ResearchReading.self) { ResearchReadingScreen(reading: $0).id($0) }
             .navigationDestination(for: ResearchPage.self) { ResearchPageView(page: $0) }
             .navigationDestination(for: NewsStory.self) { NewsStoryScreen(story: $0) }
             .navigationDestination(for: FlowRef.self) { FlowDetailScreen(ref: $0).id($0.slug) }

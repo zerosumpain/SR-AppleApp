@@ -46,7 +46,7 @@ for file in "$APP"/Research/*.swift; do
   esac
 done
 # The logic must stay free of UIKit and SwiftUI, or it silently stops being tested.
-for name in ResearchModels ResearchCitations ResearchWords ResearchPaths ResearchLink ResearchRoutes ResearchAPI ResearchStore \
+for name in ResearchModels ResearchCitations ResearchWords ResearchLine ResearchPaths ResearchLink ResearchRoutes ResearchAPI ResearchStore \
   ResearchMade ResearchMadeStore ResearchNewStore ResearchShareShared; do
   [ -f "$WORK/Sources/SRAppleApp/$name.swift" ] || { echo "research-check: $name.swift must import only Foundation" >&2; exit 1; }
 done

@@ -282,6 +282,12 @@ The **Chat** and **News** tabs are native SwiftUI, not a web view. They read
   heat detail, cross-wire "also on" evidence, correlation against the knowledge
   base, and all four row actions (save, keep in graph, link in note, commission
   research). A saved story is the same row the desk shows.
+- **Research** (More) — opens on the newest thing found, then one line through
+  what is new, what is being looked into and what is done. A piece of research
+  is its answer as the sentence, how sure it is, what was found, and, reached
+  dotted, what is not settled yet. Each part, finding and source opens on a page
+  of its own. What it says is `Research/ResearchLine.swift`, tested by
+  `scripts/research-check.sh`.
 
 Everything jkai stops for is answered here, on the same card in the thread and
 on **Waiting on you**:

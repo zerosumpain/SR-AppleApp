@@ -27,22 +27,6 @@ enum ResearchWords {
         "\(n) \(n == 1 ? one : many ?? one + "s")"
     }
 
-    /// The top of the board.
-    static func sentence(working: Int, new: Int, total: Int) -> LineSentence {
-        guard total > 0 || working > 0 else {
-            return LineSentence(runs: [.init("Nothing researched yet.", .strong), .init(" Ask something below.")])
-        }
-        var runs: [LineSentence.Run] = []
-        if working > 0 {
-            runs = [.init("\(count(working, "piece")) of research", .strong), .init(" \(working == 1 ? "is" : "are") working")]
-        }
-        if new > 0 {
-            runs += [.init(runs.isEmpty ? "" : ", and "), .init("\(new) \(new == 1 ? "has" : "have") something new", .strong)]
-        }
-        if runs.isEmpty { runs = [.init("\(count(total, "run"))", .strong), .init(" to look back on")] }
-        return LineSentence(runs: runs + [.init(".")])
-    }
-
     /// The one line for Home, or nil when nothing is new.
     static func homeLine(_ new: ResearchNew?) -> (title: String, detail: String, runId: String?)? {
         guard let new, new.runs > 0 else { return nil }
@@ -88,6 +72,14 @@ enum ResearchWords {
         case "unreadable": return "Could not be read"
         default: return ""
         }
+    }
+
+    /// A watched page: when it changed, or was last looked at.
+    static func watched(_ watch: ResearchWatch, now: Date = Date()) -> String {
+        if let error = watch.error, !error.isEmpty { return error }
+        if let changed = watch.lastChangedAt { return "Changed \(ago(changed, now: now).inASentence)" }
+        if let looked = watch.lastCheckedAt { return "No change, looked \(ago(looked, now: now).inASentence)" }
+        return "Not looked at yet"
     }
 
     /// How often to read a run again while its screen shows, or nil when nothing
@@ -215,5 +207,13 @@ enum ResearchWords {
 
     static func links(_ text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+}
+
+private extension String {
+    /// "Today" in the middle of a sentence; a date is given its "on".
+    var inASentence: String {
+        guard let first, first.isUppercase || first.isNumber, !hasSuffix("ago") else { return self }
+        return ResearchLine.onDay(self)
     }
 }

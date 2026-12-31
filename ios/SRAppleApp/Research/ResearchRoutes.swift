@@ -31,8 +31,9 @@ struct ResearchConnectionsRef: Hashable {
     let runId: String
 }
 
-/// Things made, one of them, Studio and claim checks.
+/// Every run, things made, one of them, Studio and claim checks.
 enum ResearchPage: Hashable {
+    case library
     case things
     case thing(String)
     case studio(runId: String?)

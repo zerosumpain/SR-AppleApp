@@ -36,7 +36,7 @@ enum WhatsNew {
     static let releases: [WhatsNewRelease] = [
         WhatsNewRelease(id: "2026-12-30-research", when: "December 2026", title: "Research on your phone", items: [
             WhatsNewItem(icon: "doc.text.magnifyingglass", title: "Ask, and read what was found",
-                         detail: "Research is under More. Every answer shows its sources, how sure it is, and what is still disputed. Check a claim there too.", ownerOnly: true),
+                         detail: "Research is under More. It opens on the newest thing found, and each piece runs from its answer to what is not settled yet.", ownerOnly: true),
             WhatsNewItem(icon: "square.and.arrow.up", title: "Share a link to it",
                          detail: "From any app, choose Share and then SR. Start new research with the link, or add it to a recent run.", ownerOnly: true),
             WhatsNewItem(icon: "headphones", title: "Made from your research",

@@ -13,20 +13,12 @@ enum NewsLine {
 
     /// The summary, or what can be said without one. PURE.
     static func sentence(_ brief: NewsBrief?, stories: Int, new: Int, trouble: String? = nil) -> LineSentence {
-        if let lede = brief?.lede, !lede.isEmpty { return opened(lede) }
+        if let lede = brief?.lede, !lede.isEmpty { return .opened(lede) }
         if let trouble { return LineSentence(runs: [.init("The news didn\u{2019}t come.", .bad), .init(" \(trouble)")]) }
         guard stories > 0 else { return LineSentence(runs: [.init("Nothing on the wires"), .init(" just now.")]) }
         var runs: [LineSentence.Run] = [.init("\(stories) \(stories == 1 ? "story" : "stories")", .strong), .init(" on the wires")]
         if new > 0 { runs += [.init(", "), .init("\(new) new", .strong), .init(" since you last looked")] }
         return LineSentence(runs: runs + [.init(".")])
-    }
-
-    /// The first thing it says is the one to catch: up to its first pause, if
-    /// that is a clause and not a word or the whole of it. PURE.
-    static func opened(_ lede: String) -> LineSentence {
-        let pauses = [", ", "; ", ". ", ": "].compactMap { lede.range(of: $0)?.lowerBound }
-        guard let cut = pauses.min(), lede.distance(from: lede.startIndex, to: cut) >= 18 else { return LineSentence(runs: [.init(lede, .strong)]) }
-        return LineSentence(runs: [.init(String(lede[..<cut]), .strong), .init(String(lede[cut...]))])
     }
 
     /// "Written at 17:15". PURE.
