@@ -21,13 +21,7 @@ struct ResearchChecksScreen: View {
                     .focused($typing)
                     .researchBox(large: true)
                     .accessibilityIdentifier("research-claim")
-                Button { ask() } label: {
-                    SRAnswer(title: "Check it", icon: "checkmark", ink: SR.paper, fill: SR.accentDeep, busy: store.asking)
-                }
-                .buttonStyle(.plain)
-                .disabled(store.asking || empty)
-                .opacity(empty ? 0.45 : 1)
-                .accessibilityIdentifier("research-check-it")
+                ResearchMain(title: "Check it", icon: "checkmark", busy: store.asking, disabled: empty, identifier: "research-check-it") { ask() }
             }
             .padding(.horizontal, SRLine.trailing)
             if !store.loaded {
@@ -52,7 +46,6 @@ struct ResearchChecksScreen: View {
 
     private func ask() {
         typing = false
-        SRHaptic.tap()
         Task { if await store.ask(claim) { claim = "" } }
     }
 }

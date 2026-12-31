@@ -44,10 +44,10 @@ struct ResearchConnectionsScreen: View {
     /// The one pressed, under the graph.
     @ViewBuilder
     private var about: some View {
-        if let about = store.current {
+        if let about = store.current, about.thing?.ref != "research:\(store.id)" {
             VStack(alignment: .leading, spacing: 8) {
                 Text(about.label).font(SR.Text.title()).foregroundStyle(SR.ink).lineLimit(3)
-                if let thing = about.thing, thing.ref != "research:\(store.id)" {
+                if let thing = about.thing {
                     Button { SRHaptic.tap(); open(thing) } label: { SRAnswer(title: "Open it") }.buttonStyle(.plain)
                 } else if let summary = about.name?.summary, !summary.isEmpty {
                     Text(summary).font(SR.Text.secondary()).foregroundStyle(SR.inkSecondary).lineLimit(4)

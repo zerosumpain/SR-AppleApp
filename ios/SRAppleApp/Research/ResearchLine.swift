@@ -69,7 +69,8 @@ enum ResearchLine {
     /// Under the sentence, when it is something found: what it is about, and when. PURE.
     static func about(_ board: ResearchBoard, now: Date = Date()) -> String? {
         guard let lead = board.lead, lead.run.newCount > 0, !lead.headline.isEmpty else { return nil }
-        return [lead.run.topic, ResearchWords.ago(lead.at, now: now)].filter { !$0.isEmpty }.joined(separator: ", ")
+        // Under one another: a question ends in its own mark.
+        return [lead.run.topic, ResearchWords.ago(lead.at, now: now)].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     struct Stop: Equatable, Identifiable {
@@ -83,9 +84,11 @@ enum ResearchLine {
         var later: Bool { mark == .waiting }
     }
 
-    /// Something in it since it was last opened. PURE.
+    /// Something in it since it was last opened, but for the one the page has
+    /// already opened on. PURE.
     static func news(_ board: ResearchBoard) -> [Stop] {
-        ordered(board).filter { $0.newCount > 0 }.map { stop($0) }
+        let said = about(board) == nil ? nil : board.lead?.run.id
+        return ordered(board).filter { $0.newCount > 0 && $0.id != said }.map { stop($0) }
     }
 
     /// Being looked into, and then those between looks. One with something new
@@ -97,8 +100,8 @@ enum ResearchLine {
 
     /// The last few that are done with. PURE.
     static func finished(_ board: ResearchBoard, most: Int = 5) -> [Stop] {
-        let said = Set((news(board) + working(board)).map(\.id))
-        return ordered(board).filter { !said.contains($0.id) }.prefix(most).map { stop($0) }
+        let said = Set(working(board).map(\.id))
+        return ordered(board).filter { $0.newCount == 0 && !said.contains($0.id) }.prefix(most).map { stop($0) }
     }
 
     /// Every row the board holds, each once.
@@ -128,6 +131,11 @@ enum ResearchLine {
     }
 
     static func waits(_ status: String) -> Bool { status == "resting" || status == "paused" }
+
+    /// What a made thing is, where it has got to if it is not done, and when. PURE.
+    static func made(_ kind: String, _ status: String, _ words: String, _ when: String = "") -> String {
+        [kind, status == "ready" ? "" : words, when].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 
     // MARK: Asking
 

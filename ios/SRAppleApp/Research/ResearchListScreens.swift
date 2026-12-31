@@ -155,6 +155,6 @@ private struct ResearchSourcesScreen: View {
 
     private func said(_ source: ResearchSourceRow) -> String {
         [source.publisher ?? "", source.findings > 0 ? ResearchWords.count(source.findings, "finding") : ResearchWords.readState(source.readState),
-         source.watched ? "Watched" : "", source.isFile ? "A file in Drive" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+         source.watched ? "watched" : "", source.isFile ? "a file in Drive" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

@@ -58,11 +58,12 @@ struct ResearchSourceScreen: View {
     }
 
     private func facts(_ source: ResearchSource) -> String {
-        let published: String? = source.publishedAt.map { "Published \(ResearchWords.day($0))" }
-        let read: String? = source.fetchedAt.map { "Read \(ResearchWords.day($0))" }
-        let file: String? = source.isFile ? "A file in Drive" : nil
+        let published: String? = source.publishedAt.map { "published \(ResearchWords.day($0))" }
+        let read: String? = source.fetchedAt.map { "read \(ResearchWords.day($0))" }
+        let file: String? = source.isFile ? "a file in Drive" : nil
         let all: [String?] = [source.publisher, source.author, published, read, file]
-        return all.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        let words = all.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     @ViewBuilder

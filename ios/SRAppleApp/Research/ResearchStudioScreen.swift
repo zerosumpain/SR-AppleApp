@@ -47,7 +47,7 @@ struct ResearchStudioScreen: View {
         .safeAreaInset(edge: .bottom) {
             if store.studio?.canDraft == true {
                 // With nothing ticked, one piece of research is used whole.
-                ResearchFoot(title: store.picked.isEmpty ? "Write from it" : "Write from \(store.picked.count)", icon: "square.and.pencil",
+                ResearchFoot(title: store.picked.isEmpty ? (store.runId.isEmpty ? "Pick a finding first" : "Write from all of it") : "Write from \(store.picked.count)", icon: "square.and.pencil",
                              disabled: store.picked.isEmpty && store.runId.isEmpty, identifier: "research-write") { asking = true }
             }
         }

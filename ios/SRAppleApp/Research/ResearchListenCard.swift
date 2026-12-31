@@ -110,7 +110,7 @@ struct ResearchListenCard: View {
                 step(-1, "backward.fill", "Previous chapter", on: reader.place.hasPrevious)
                 step(1, "forward.fill", "Next chapter", on: reader.place.hasNext)
             }
-            ResearchNote(text: "\(reader.place.words) Reading stops when you leave this screen.")
+            ResearchNote(text: "\(reader.place.words). Reading stops when you leave this screen.")
         }
         .padding(.horizontal, SRLine.trailing)
         .padding(.bottom, 8)

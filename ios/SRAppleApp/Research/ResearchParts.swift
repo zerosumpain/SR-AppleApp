@@ -214,7 +214,7 @@ struct ResearchAside: View {
         Button(action: action) {
             Text(title)
                 .font(SR.Text.title(14))
-                .foregroundStyle(SR.inkMuted)
+                .foregroundStyle(SR.accentInk)
                 .frame(minHeight: SR.tapTarget)
                 .contentShape(Rectangle())
         }
@@ -230,7 +230,7 @@ struct ResearchThingStop: View {
 
     var body: some View {
         let trouble = [thing.error, thing.stale].compactMap { $0 }.first { !$0.isEmpty }
-        let when = [thing.kindLabel, thing.statusWords, ResearchWords.ago(thing.createdAt)].filter { !$0.isEmpty }.joined(separator: ", ")
+        let when = ResearchLine.made(thing.kindLabel, thing.status, thing.statusWords, ResearchWords.ago(thing.createdAt))
         ResearchStopLink(stop: SRStop(mark: .symbol(ResearchInk.symbol(thing.kind), ResearchInk.hue), title: thing.title,
                                       detail: [when, trouble].compactMap { $0 }.joined(separator: "\n"), titleLines: 3, detailLines: 4),
                          value: ResearchPage.thing(thing.id), span: span, identifier: "research-thing-\(thing.id)")
@@ -257,8 +257,9 @@ struct ResearchWaiting: View {
     }
 }
 
-/// The one filled control of a page, at its foot, over whatever scrolls.
-struct ResearchFoot: View {
+/// The one filled control of a page. Not ready, it is an empty capsule whose
+/// words still read.
+struct ResearchMain: View {
     let title: String
     let icon: String
     var busy = false
@@ -268,14 +269,35 @@ struct ResearchFoot: View {
 
     var body: some View {
         Button { SRHaptic.tap(); action() } label: {
-            SRAnswer(title: title, icon: icon, ink: SR.paper, fill: SR.accentDeep, busy: busy)
+            SRAnswer(title: title, icon: icon, ink: disabled ? SR.inkSecondary : SR.paper, fill: disabled ? SR.surface : SR.accentDeep, busy: busy)
         }
         .buttonStyle(.plain)
         .disabled(busy || disabled)
-        .opacity(disabled ? 0.45 : 1)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The same at the foot of a page. What scrolls under it fades out first.
+struct ResearchFoot: View {
+    let title: String
+    let icon: String
+    var busy = false
+    var disabled = false
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        ResearchMain(title: title, icon: icon, busy: busy, disabled: disabled, identifier: identifier, action: action)
+            .padding(.top, 22)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)], startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

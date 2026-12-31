@@ -79,7 +79,7 @@ struct ResearchThingScreen: View {
     private func heading(_ thing: ResearchThing) -> some View {
         let trouble = [thing.error, thing.stale].compactMap { $0 }.filter { !$0.isEmpty }
         ResearchTop(sentence: LineSentence(runs: [.init(thing.title, .strong)]), identifier: "research-thing-title",
-                    under: [thing.statusWords, ResearchWords.ago(thing.createdAt), (thing.costUsd ?? 0) > 0 ? String(format: "spent $%.2f", thing.costUsd ?? 0) : ""]
+                    under: [ResearchLine.made("", thing.status, thing.statusWords, ResearchWords.ago(thing.createdAt)), (thing.costUsd ?? 0) > 0 ? String(format: "spent $%.2f", thing.costUsd ?? 0) : ""]
                         .filter { !$0.isEmpty }.joined(separator: ", "))
         if ResearchMadeWords.pending(thing.status) && trouble.isEmpty {
             ProgressView().tint(SR.accent).padding(.horizontal, SRLine.trailing).padding(.bottom, 10)

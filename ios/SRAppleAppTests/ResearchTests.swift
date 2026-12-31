@@ -160,7 +160,9 @@ final class ResearchTests: XCTestCase {
         let found = try board(lead: #"{"run":\#(row("a", "resting", new: 2, live: true)),"headline":"The fast line reopens in March, a month early","at":null}"#, total: 3)
         XCTAssertEqual(ResearchLine.board(found).runs.map(\.text), ["The fast line reopens in March", ", a month early."])
         XCTAssertEqual(ResearchLine.about(found), "About a")
-        XCTAssertEqual(ResearchLine.news(found).map(\.figure), ["2 new"])
+        // It is not said again under itself.
+        XCTAssertTrue(ResearchLine.news(found).isEmpty)
+        XCTAssertTrue(ResearchLine.finished(found).isEmpty)
         XCTAssertEqual(ResearchLine.board(try board(live: [row("a", "running", live: true)], total: 1)).spoken, "Looking into one question for you now.")
         // Between looks is not being looked into.
         XCTAssertEqual(ResearchLine.board(try board(live: [row("a", "resting", live: true)], total: 1)).spoken,
@@ -173,6 +175,7 @@ final class ResearchTests: XCTestCase {
         let held = try board(live: [row("rest", "resting", live: true), row("go", "running", live: true), row("new", "resting", new: 1, live: true)],
                              recent: [row("new", "resting", new: 1, live: true), row("done", "complete", summary: "**Yes** [1]. More."), row("bad", "failed")], total: 5)
         XCTAssertEqual(ResearchLine.news(held).map(\.id), ["new"])
+        XCTAssertEqual(ResearchLine.news(held).map(\.figure), ["1 new"])
         XCTAssertEqual(ResearchLine.working(held).map(\.id), ["go", "rest"])
         XCTAssertEqual(ResearchLine.working(held).map(\.later), [false, true])
         XCTAssertEqual(ResearchLine.finished(held).map(\.id), ["done", "bad"])

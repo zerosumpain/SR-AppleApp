@@ -216,7 +216,7 @@ struct ResearchAskSheet: View {
             withAnimation(.easeInOut(duration: 0.2)) { way = one.id }
         } label: {
             SRStopRow(stop: SRStop(mark: on ? .symbol("checkmark", ResearchInk.hue) : .ring(ResearchInk.hue.onPage), title: one.label,
-                                   detail: [one.gets, one.takes].filter { !$0.isEmpty }.joined(separator: " "), detailLines: 3,
+                                   detail: [one.gets, one.takes].filter { !$0.isEmpty }.map(ResearchLine.ended).joined(separator: " "), detailLines: 3,
                                    later: one.id == "standing"))
         }
         .buttonStyle(.plain)

@@ -11,6 +11,14 @@ struct ResearchThingsScreen: View {
         ResearchListFrame(title: "Things made", identifier: "research-things") {
             SRChipStrip(chips: chips, selected: store.kind, identifier: "research-kinds") { store.kind = $0.id }
                 .padding(.vertical, 8)
+            if AccessStore.shared.current.owner, store.loaded {
+                ResearchMain(title: "Make something", icon: "plus", identifier: "research-make-door") {
+                    router.pushFromHere(ResearchPage.make(runId: nil))
+                }
+                .padding(.horizontal, SRLine.trailing)
+                .padding(.top, 4)
+                .padding(.bottom, 14)
+            }
             if !store.loaded {
                 ResearchWaiting(trouble: store.message) { Task { await store.load() } }
             } else if store.items.isEmpty {
@@ -21,13 +29,6 @@ struct ResearchThingsScreen: View {
             ForEach(Array(store.items.enumerated()), id: \.element.id) { at, thing in
                 ResearchThingStop(thing: thing, span: spans[at])
                     .onAppear { if at == store.items.count - 1, store.next != nil { Task { await store.load(more: true) } } }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if AccessStore.shared.current.owner, store.loaded {
-                ResearchFoot(title: "Make something", icon: "plus", identifier: "research-make-door") {
-                    router.pushFromHere(ResearchPage.make(runId: nil))
-                }
             }
         }
         .researchBanner(store.loaded ? store.message : nil) { store.message = nil }

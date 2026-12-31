@@ -34,11 +34,6 @@ struct ResearchRunScreen: View {
         }
         .researchLinks { open($0) }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
-        .safeAreaInset(edge: .bottom) {
-            if let can = store.run?.can, can.followUp || can.add, !store.gone {
-                ResearchFoot(title: can.followUp ? "Ask a follow-up" : "Add a page to read", icon: "plus", identifier: "research-follow-up") { asking = true }
-            }
-        }
         // Cancelled when the screen goes, or another is pushed over it, and
         // begun again when a run starts or stops running.
         .task(id: "\(phase == .active) \(store.run?.live ?? false)") {
@@ -114,6 +109,11 @@ struct ResearchRunScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             ResearchTop(sentence: ResearchLine.run(run), identifier: "research-answer", over: run.topic,
                         under: ResearchWords.ago(run.completedAt ?? run.createdAt))
+            if let can = run.can, can.followUp || can.add {
+                ResearchMain(title: can.followUp ? "Ask a follow-up" : "Add a page to read", icon: "plus", identifier: "research-follow-up") { asking = true }
+                    .padding(.horizontal, SRLine.trailing)
+                    .padding(.bottom, 14)
+            }
             if let now = ResearchLine.now(run) {
                 SRStopRow(stop: SRStop(mark: .dot(SR.accent), title: now.title, detail: now.detail, titleLines: 3, detailLines: 2))
                     .accessibilityElement(children: .combine)
@@ -206,7 +206,7 @@ struct ResearchRunScreen: View {
                 if !run.things.isEmpty || canMake {
                     SRLineHeading(text: "Made from it")
                     ForEach(run.things) { thing in
-                        ResearchDoor(title: thing.title, detail: [thing.kindLabel, thing.statusWords].filter { !$0.isEmpty }.joined(separator: ", "),
+                        ResearchDoor(title: thing.title, detail: ResearchLine.made(thing.kindLabel, thing.status, thing.statusWords),
                                      icon: ResearchInk.symbol(thing.kind), value: ResearchPage.thing(thing.id))
                     }
                     if canMake {

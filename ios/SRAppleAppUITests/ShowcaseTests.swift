@@ -358,6 +358,8 @@ final class ShowcaseTests: XCTestCase {
     /// what is not settled, asking, and every page behind them.
     @MainActor func testShowcaseResearch() { research([], "dark") }
     @MainActor func testShowcaseResearchLight() { research(["-sr.appearance", "light"], "light") }
+    @MainActor func testShowcaseResearchPosters() { research(["-SRPalette", "posters", "-sr.appearance", "dark"], "posters dark") }
+    @MainActor func testShowcaseResearchPostersLight() { research(["-SRPalette", "posters", "-sr.appearance", "light"], "posters light") }
     @MainActor func testShowcaseResearchLargeText() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         guard researchFront(app) else { return }
