@@ -73,6 +73,11 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(lift.other(than: lift.shown(swapped: true)), "Leg press")
     }
 
+    func testAPhraseInASentenceKeepsItsNames() {
+        XCTAssertEqual(CoachWords.within("All I had"), "all I had")
+        XCTAssertEqual(CoachWords.within("Romanian deadlift"), "Romanian deadlift")
+    }
+
     func testAWeightIsOnlyKeptOnceItIsSaidWhatWasLeft() throws {
         let weights: CoachWeights = try read("demo/weights/gym"), way = try XCTUnwrap(weights.session.lifts.first?.way)
         var entry = CoachWeightEntry(way)

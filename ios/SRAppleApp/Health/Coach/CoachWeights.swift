@@ -143,13 +143,14 @@ private struct CoachWeightRow: View {
             BillNote(text: "\(way.how) Rest \(way.rest).")
             BillNote(text: [way.last.map { "Last time \($0)." }, way.next].compactMap { $0 }.joined(separator: " "))
             kilos
-            BillScale(label: "In the last set", range: CoachWeightEntry.counts(way.reps), low: "Fewer", high: "More", value: entry.reps, identifier: "coach-reps-\(way.id)") { entry.reps = $0 }
+            BillScale(label: "How many in the last set", range: CoachWeightEntry.counts(way.reps), value: entry.reps, identifier: "coach-reps-\(way.id)") { entry.reps = $0 }
+            Text("Left in the tank").font(SR.Text.title(16)).accessibilityHidden(true)
             BillChips(label: "Left in the tank, \(way.name)", choices: CoachWeightEntry.tank, picked: Set([entry.left.map(String.init)].compactMap { $0 }), identifier: "coach-left-\(way.id)") {
                 entry.left = Int($0)
             }
             if let other {
                 Button(action: swap) {
-                    Text("Do \(other.lowercased()) instead").underline().font(SR.Text.title(15)).frame(minHeight: SR.tapTarget).contentShape(Rectangle())
+                    Text("Do \(CoachWords.within(other)) instead").underline().font(SR.Text.title(15)).frame(minHeight: SR.tapTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("coach-swap-\(way.id)")

@@ -31,6 +31,12 @@ enum CoachWords {
     static let kits: [Choice] = [
         .init(id: "none", label: "Nothing"), .init(id: "bands", label: "Bands"), .init(id: "dumbbells", label: "Dumbbells"), .init(id: "gym", label: "A gym"),
     ]
+    /// A phrase as it goes in the middle of a sentence: "I" and names keep
+    /// their capital.
+    static func within(_ text: String) -> String {
+        text.hasPrefix("Romanian") ? text : text.prefix(1).lowercased() + text.dropFirst()
+    }
+
     /// What a weights routine can be done with.
     static let heavy: Set<String> = ["gym", "dumbbells"]
     /// The most strength days the site takes.

@@ -310,8 +310,9 @@ struct BillCell: View {
 struct BillScale: View {
     let label: String
     let range: ClosedRange<Int>
-    let low: String
-    let high: String
+    /// What each end means. Nil for a plain count.
+    var low: String? = nil
+    var high: String? = nil
     let value: Int?
     let identifier: String
     let pick: (Int) -> Void
@@ -323,10 +324,12 @@ struct BillScale: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).font(SR.Text.title(16))
                 Spacer(minLength: 8)
-                Text("\(range.lowerBound) \(low.lowercased()), \(range.upperBound) \(high.lowercased())")
-                    .font(SR.Text.secondary(13))
-                    .foregroundStyle(ink.quiet)
-                    .multilineTextAlignment(.trailing)
+                if let low, let high {
+                    Text("\(range.lowerBound) \(CoachWords.within(low)), \(range.upperBound) \(CoachWords.within(high))")
+                        .font(SR.Text.secondary(13))
+                        .foregroundStyle(ink.quiet)
+                        .multilineTextAlignment(.trailing)
+                }
             }
             .accessibilityElement(children: .combine)
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
@@ -386,6 +389,7 @@ struct BillPage<Content: View>: View {
     let foot: String
     let refresh: @MainActor () async -> Void
     @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ScrollView {
@@ -407,6 +411,9 @@ struct BillPage<Content: View>: View {
         // bill going by under them may not be.
         .toolbarBackground(SR.paper, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        // Said outright: over a pale bill the bar otherwise takes itself for a
+        // light one and writes in black on the dark.
+        .toolbarColorScheme(scheme, for: .navigationBar)
     }
 }
 
