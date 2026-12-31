@@ -547,6 +547,43 @@ struct HometownsMoney: Decodable, Equatable {
     var ratingName: String { Self.ratings.indices.contains(rating) ? Self.ratings[rating] : "A" }
 }
 
+/// The next tier's checklist as the last month end left it: bit k of `met` is item k.
+struct HometownsCheck: Decodable, Equatable {
+    let tier: Int
+    let met: Int
+    let items: Int
+
+    init(tier: Int, met: Int, items: Int) {
+        self.tier = tier; self.met = met; self.items = items
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: HometownsKey.self)
+        tier = c.ht("tier", 0)
+        met = c.ht("met", 0)
+        items = c.ht("items", 0)
+    }
+}
+
+/// The part of the town's civic memo the sheets read.
+struct HometownsCivic: Decodable, Equatable {
+    let check: HometownsCheck?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: HometownsKey.self)
+        check = c.htMaybe("check")
+    }
+}
+
+struct HometownsPolicyCard: Decodable, Equatable {
+    let card: String
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: HometownsKey.self)
+        card = c.ht("card", "")
+    }
+}
+
 /// The viewer's own town: the parts of TownState the sheets read. The page
 /// gets the whole record, untouched, from the frame itself.
 struct HometownsTown: Decodable, Equatable {
@@ -578,7 +615,10 @@ struct HometownsTown: Decodable, Equatable {
     let funding: [Int]
     let orders: [HometownsOrder]
     let initiatives: Int
-    let policies: Int
+    /// The policy cards in force, by id.
+    let policies: [String]
+    /// The next tier's checklist, once a month end has judged it.
+    let check: HometownsCheck?
     let undo: [HometownsUndo]
     /// Bramble's builds and zoning of today (decision 11): the mayor may undo them the same day.
     let deputyUndo: [HometownsUndo]
@@ -613,8 +653,10 @@ struct HometownsTown: Decodable, Equatable {
         funding = c.ht("funding", Array(repeating: 1, count: HometownsCatalogue.fundingKeys.count))
         orders = c.htList("orders")
         initiatives = c.ht("initiatives", 0)
-        let policies: [HometownsIgnored] = c.ht("policies", [])
-        self.policies = policies.count
+        let policies: [HometownsPolicyCard] = c.htList("policies")
+        self.policies = policies.map(\.card)
+        let civic: HometownsCivic? = c.htMaybe("civicMemo")
+        check = civic?.check
         undo = c.htList("undo")
         deputyUndo = c.htList("deputyUndo")
         lastSeenTick = c.ht("lastSeenTick", 0)
@@ -726,6 +768,9 @@ struct HometownsMe: Decodable, Equatable {
     /// The county is solo (one joined mayor, this parent seat): only then may it
     /// be paused, for as long as the mayor likes (decision 13).
     let canPause: Bool
+    /// Months a solo mayor may still jump ahead today; nil in a family county, in the
+    /// founding fortnight, and from a server that does not know the move: no key then.
+    let skips: Int?
     let townHash: String
     let town: HometownsTown?
     let derived: HometownsDerived
@@ -741,6 +786,7 @@ struct HometownsMe: Decodable, Equatable {
         profile = c.ht("profile", "adult")
         isParent = c.ht("isParent", false)
         canPause = c.ht("canPause", false)
+        skips = c.htMaybe("skips")
         townHash = c.ht("townHash", "")
         town = c.htMaybe("town")
         derived = c.ht("derived", HometownsDerived.empty)
@@ -1212,6 +1258,16 @@ struct HometownsTool: Equatable, Hashable {
 
     static let none = HometownsTool(kind: "none")
 
+    /// What to ask the page for when the mayor would rather it chose the spot
+    /// (`HometownsStore.suggest`); nil for a tool only a hand can use.
+    var ask: String? {
+        switch kind {
+        case "zone": return variant.map { "zone:\($0)" }
+        case "place": return id.map { "build:\($0)" }
+        default: return nil
+        }
+    }
+
     var json: [String: Any] {
         var out: [String: Any] = ["kind": kind]
         if let id { out["id"] = id }
@@ -1458,6 +1514,14 @@ struct HometownsMove {
         return HometownsMove(action: "settings", fields: fields)
     }
 
+    /// A solo mayor's county runs one month on.
+    static func skip() -> HometownsMove { HometownsMove(action: "skip", fields: ["moveId": newId("k")]) }
+
+    /// Bring a policy card in, or end it.
+    static func policy(_ card: String, on: Bool) -> HometownsMove {
+        HometownsMove(action: "policy", fields: ["moveId": newId("c"), "card": card, "on": on])
+    }
+
     static func visit(_ seat: String?) -> HometownsMove {
         HometownsMove(action: "visit", fields: ["seat": seat.map { $0 as Any } ?? NSNull()])
     }
@@ -1473,8 +1537,9 @@ struct HometownsMove {
 
     /// Moves the server answers from its log when repeated, so the store may
     /// post them again after a lost write (A28). `hello`, `seen` and `visit`
-    /// change nothing worth repeating.
-    var isPending: Bool { clientId != nil && action != "stats" }
+    /// change nothing worth repeating; a `skip` is the county's, not the town's,
+    /// so no frame ever lists it and it would be posted again for ever.
+    var isPending: Bool { clientId != nil && action != "stats" && action != "skip" }
 }
 
 /// The Regional Day is still finishing (A19): the move is retried after a second.
@@ -1533,6 +1598,12 @@ struct HometownsPlan: Equatable {
     let ops: Int
     let cost: Double
     let forecast: HometownsForecast?
+    /// The plan only takes things away, so its key says "Clear it".
+    var clears = false
+
+    static func clears(_ ops: [Any]) -> Bool {
+        !ops.isEmpty && ops.allSatisfy { ["bulldoze", "dezone"].contains(($0 as? [String: Any])?["op"] as? String ?? "") }
+    }
 }
 
 /// The inspector card (§9.5), drawn by SwiftUI from what the page worked out.
@@ -1552,6 +1623,20 @@ struct HometownsInspect: Equatable, Identifiable {
     let growPlan: [Any]?
 
     var id: Int { tile }
+
+    /// The one sentence the tile menu says: what would help, else how people feel, else who is here.
+    var sentence: String? { growLine ?? mood ?? who ?? wants.first }
+
+    /// The plan that takes this away, for the menu's Clear key: nil where there is nothing of the mayor's to clear.
+    var clearPlan: [Any]? {
+        guard tile >= 0, title != "Town Hall", !title.hasPrefix("County") else { return nil }
+        let rect = [tile % 64, tile / 64, 1, 1]
+        switch kind {
+        case "zone": return [["op": (level ?? 0) > 0 ? "bulldoze" : "dezone", "rect": rect] as [String: Any]]
+        case "building", "road", "rail": return [["op": "bulldoze", "rect": rect] as [String: Any]]
+        default: return nil
+        }
+    }
 
     init?(_ m: [String: Any]) {
         guard let card = m["card"] as? [String: Any] else { return nil }

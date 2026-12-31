@@ -2961,7 +2961,7 @@ final class ShowcaseTests: XCTestCase {
 
     /// Hometowns: Alex's hamlet — the top bar, the Wants bar, Bramble's and
     /// Mo's cards and the toolbar over the (demo) map — then Town Hall,
-    /// People, Build, the County and parent settings, and a county where Alex
+    /// Goals, People, Build, the County and parent settings, and a county where Alex
     /// has a town still to found. The forecast card needs the map page's
     /// worker, which a demo does not load.
     @MainActor func testShowcaseHometowns() {
@@ -2977,16 +2977,27 @@ final class ShowcaseTests: XCTestCase {
             soft(byId(app, "hometowns-people").exists, "no population in the top bar")
             soft(byId(app, "hometowns-want-homes").exists, "no Wants bar")
             soft(byId(app, "hometowns-toolbar").exists, "no toolbar")
-            soft(byId(app, "hometowns-advisors").exists, "no advisor cards")
+            soft(byId(app, "hometowns-next-step").exists, "no next step")
+            soft(byId(app, "hometowns-toolbar-month").exists, "a solo mayor cannot jump ahead a month")
             attach(app, "Showcase — Hometowns, the Town screen")
-            for (button, sheet, name) in [("hometowns-toolbar-townhall", "hometowns-townhall", "Town Hall"),
-                                          ("hometowns-toolbar-people", "hometowns-people-sheet", "People"),
-                                          ("hometowns-toolbar-build", "hometowns-build", "Build"),
-                                          ("hometowns-toolbar-county", "hometowns-county", "the County")] {
+            for (button, sheet, name) in [("hometowns-toolbar-goals", "hometowns-goals", "Goals"),
+                                          ("hometowns-toolbar-townhall", "hometowns-townhall", "Town Hall"),
+                                          ("hometowns-people", "hometowns-people-sheet", "People"),
+                                          ("hometowns-toolbar-build", "hometowns-build", "Build")] {
                 byId(app, button).tap()
                 settle(app, on: byId(app, sheet), seconds: 2)
                 attach(app, "Showcase — Hometowns, \(name)")
                 app.buttons["Done"].firstMatch.tap()
+            }
+            byId(app, "hometowns-menu").tap()
+            let countyRow = byId(app, "hometowns-menu-county")
+            if countyRow.waitForExistence(timeout: 2) {
+                countyRow.tap()
+                settle(app, on: byId(app, "hometowns-county"), seconds: 2)
+                attach(app, "Showcase — Hometowns, the County")
+                app.buttons["Done"].firstMatch.tap()
+            } else {
+                soft(false, "no County in the menu")
             }
             byId(app, "hometowns-menu").tap()
             let parent = app.buttons["Parent settings"].firstMatch

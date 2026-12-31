@@ -68,6 +68,8 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
     @Published private(set) var tutorial = HometownsTutorial()
     /// A plan has gone to the server and not come back.
     @Published private(set) var committing = false
+    /// A month is being run on, and has not come back.
+    @Published private(set) var skipping = false
     /// The page has loaded and booted.
     @Published private(set) var pageReady = false
     /// The page could not be loaded: a sentence, and a retry.
@@ -545,7 +547,8 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
             } else {
                 plan = HometownsPlan(planId: m["planId"] as? String ?? "", ops: ops.count,
                                      cost: (m["cost"] as? NSNumber)?.doubleValue ?? 0,
-                                     forecast: HometownsForecast(m["forecast"] as? [String: Any]))
+                                     forecast: HometownsForecast(m["forecast"] as? [String: Any]),
+                                     clears: HometownsPlan.clears(ops))
             }
         case "commit":
             guard let planId = m["planId"] as? String, let ops = m["ops"] as? [Any] else { return }
@@ -554,6 +557,10 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
             if let card = HometownsInspect(m) {
                 inspect = card
                 SRHaptic.select()
+            }
+        case "suggested":
+            if (m["ops"] as? NSNumber)?.intValue == 0 {
+                showRefusal(level == .kid ? "No good spot for that just now. Try something else." : "There is no good spot for that just now.")
             }
         case "lensChanged":
             lens = m["id"] as? String ?? "none"
@@ -636,7 +643,37 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
         callPage("if (window.hometowns) window.hometowns.planEdit({action: a})", ["a": action])
     }
 
-    /// An advisor's or a want's deep link (§9.7): a lens, a sheet, a tool, or a ghost plan.
+    /// "Find a spot": the page picks a good place for `ask` (`zone:homes`,
+    /// `build:school`, `check:market`) and shows it as a plan, so all that is
+    /// left is Build it! A page from before this opens the tool or the Build
+    /// menu instead.
+    func suggest(_ ask: String) {
+        sheet = nil
+        inspect = nil
+        if tool != .none { setTool(.none) }
+        guard pageReady, let webView else {
+            suggestByHand(ask)
+            return
+        }
+        let js = "if (window.hometowns && window.hometowns.suggest) { window.hometowns.suggest({ask: a}); return true; } return false;"
+        webView.callAsyncJavaScript(js, arguments: ["a": ask], in: nil, in: .page) { [weak self] result in
+            var asked = false
+            if case .success(let value) = result { asked = (value as? NSNumber)?.boolValue ?? false }
+            guard !asked else { return }
+            Task { @MainActor in self?.suggestByHand(ask) }
+        }
+    }
+
+    private func suggestByHand(_ ask: String) {
+        let parts = ask.split(separator: ":", maxSplits: 1).map(String.init)
+        if parts.count == 2, parts[0] == "zone" {
+            setTool(HometownsTool(kind: "zone", variant: parts[1]))
+        } else {
+            sheet = .build
+        }
+    }
+
+    /// An advisor's or a goal's deep link (§9.7): a lens, a sheet, or a spot on the map.
     func follow(_ action: String) {
         let parts = action.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return }
@@ -644,14 +681,15 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
         case "lens":
             let lens = ["homes": "desirability", "jobs": "jobs", "traffic": "traffic", "pollution": "pollution"][parts[1]] ?? parts[1]
             setLens(HometownsCatalogue.lenses(forTier: town?.tier ?? 0).contains(lens) ? lens : "landValue")
-        case "zone":
-            setTool(HometownsTool(kind: "zone", variant: parts[1]))
+        case "zone", "check":
+            suggest(action)
         case "build":
-            sheet = .build
+            if parts[1] == "menu" { sheet = .build } else { suggest(action) }
         case "sheet":
             switch parts[1] {
             case "budget", "helper", "borrowing": sheet = .townHall
-            case "wants", "talk", "growth", "recover": sheet = .people
+            case "growth", "recover": sheet = .goals
+            case "wants", "talk": sheet = .people
             default: sheet = .townHall
             }
         default:
@@ -889,6 +927,23 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
 
     func pause(_ on: Bool) { send(.pause(on)) }
 
+    /// A solo mayor's county runs a month on, at once.
+    func skipMonth() {
+        guard !skipping else { return }
+        skipping = true
+        send(.skip()) { [weak self] outcome in
+            guard let self else { return }
+            self.skipping = false
+            if outcome == .ok { self.showNotice(self.level == .kid ? "A whole month went by!" : "A month has gone by.") }
+        }
+    }
+
+    func policy(_ card: String, on: Bool) {
+        send(.policy(card, on: on)) { outcome in
+            if outcome == .ok { SRHaptic.ok() }
+        }
+    }
+
     func settings(county: [String: Any]? = nil, seat: [String: Any]? = nil) {
         send(.settings(county: county, seat: seat)) { outcome in
             if outcome == .ok { SRHaptic.ok() }
@@ -917,7 +972,7 @@ final class HometownsStore: ObservableObject, GameRoomStoring {
 
 /// The sheets over the town.
 enum HometownsSheet: String, Identifiable {
-    case build, lenses, townHall, people, county, welcomeBack, parent
+    case build, goals, lenses, townHall, people, county, welcomeBack, parent
 
     var id: String { rawValue }
 }

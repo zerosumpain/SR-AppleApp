@@ -6,8 +6,10 @@ import UIKit
 /// The lobby is every game's (`GameLobby`), with the county's settings as its
 /// panel. A mayor with no town yet founds one (`HometownsFoundingView`). A
 /// town is the Town screen (§9.2): the top bar and the Wants bar over the
-/// map, the toolbar under it — Build · Lenses · Town Hall · People · County —
-/// and, while a plan is on the map, the forecast card above the toolbar.
+/// map with ONE suggested next step on it, the toolbar under it — Build · Goals
+/// · Town Hall, and for a solo mayor Next month — and, while a plan is on the
+/// map, the forecast card above the toolbar. Everything else is one tap away:
+/// the money, people and mail in the top bar, the rest in the "…" menu.
 /// During the Founding Fortnight the bar over the toolbar is "Next week ▶",
 /// and Bramble walks through the first three steps.
 ///
@@ -126,10 +128,17 @@ struct HometownsScreen: View {
                 Label(store.level == .kid ? "Today's news" : "Bulletin", systemImage: "newspaper")
             }
             Button {
+                store.sheet = .lenses
+            } label: {
+                Label(store.level == .kid ? "Looking glass" : "Map lenses", systemImage: "eye")
+            }
+            .accessibilityIdentifier("hometowns-menu-lenses")
+            Button {
                 store.sheet = .county
             } label: {
                 Label(store.wire?.county?.name ?? "The county", systemImage: "map")
             }
+            .accessibilityIdentifier("hometowns-menu-county")
             Button {
                 howToPlay = true
             } label: {
@@ -342,6 +351,9 @@ struct HometownsCountyCard: View {
 
 struct HometownsTownView: View {
     @ObservedObject var store: HometownsStore
+    /// The tile menu's Build key: the Build sheet opens once the menu has gone
+    /// (iOS drops a sheet asked for while another is still closing).
+    @State private var buildNext = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -361,6 +373,7 @@ struct HometownsTownView: View {
         .sheet(item: $store.sheet) { sheet in
             switch sheet {
             case .build: HometownsBuildSheet(store: store)
+            case .goals: HometownsGoalsSheet(store: store)
             case .lenses: HometownsLensSheet(store: store)
             case .townHall: TownHallSheet(store: store)
             case .people: PeopleSheet(store: store)
@@ -370,6 +383,7 @@ struct HometownsTownView: View {
             }
         }
         // The store itself buzzes and reads a refusal or a notice aloud.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hometowns-town")
     }
 
@@ -390,12 +404,16 @@ struct HometownsTownView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) { mapTop }
             .overlay(alignment: .bottom) { toolStrip }
-            .sheet(item: $store.inspect) { card in
-                InspectorSheet(store: store, card: card)
+            .sheet(item: $store.inspect, onDismiss: {
+                guard buildNext else { return }
+                buildNext = false
+                store.sheet = .build
+            }) { card in
+                InspectorSheet(store: store, card: card, openBuild: { buildNext = true })
             }
     }
 
-    /// The map's top edge: a refusal or a notice, then Bramble or the advisors.
+    /// The map's top edge: a refusal or a notice, then Bramble's lesson or the one next step.
     private var mapTop: some View {
         VStack(spacing: 8) {
             if let refusal = store.refusal {
@@ -410,8 +428,8 @@ struct HometownsTownView: View {
             }
             if store.town?.inFortnight == true, store.tutorial.step < 3 {
                 HometownsBrambleCard(store: store)
-            } else if store.plan == nil {
-                HometownsAdvisorStrip(store: store)
+            } else if store.plan == nil && store.tool == .none {
+                HometownsNextStepCard(store: store)
             }
         }
         .padding(.horizontal, 10)
@@ -420,11 +438,12 @@ struct HometownsTownView: View {
         .srAnimation(.snappy, value: store.notice)
     }
 
-    /// While a tool is in hand: what it is, and a big Done.
+    /// While a tool is in hand: what it is, "Find a spot" where the town can
+    /// choose one, and a big Done. Else the lens that is on, and a way off it.
     @ViewBuilder
     private var toolStrip: some View {
         if store.tool != .none {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Label(toolName, systemImage: toolIcon)
                     .font(SR.Text.bodyMedium(15))
                     .foregroundStyle(SR.ink)
@@ -436,6 +455,16 @@ struct HometownsTownView: View {
                     .accessibilityLabel("Using \(toolName)")
                     .accessibilityIdentifier("hometowns-tool-name")
                 Spacer(minLength: 0)
+                if let ask = store.tool.ask, store.plan == nil {
+                    Button {
+                        SRHaptic.tap()
+                        store.suggest(ask)
+                    } label: {
+                        HometownsBigLabel(title: "Find a spot")
+                    }
+                    .srButton(.regular)
+                    .accessibilityIdentifier("hometowns-tool-suggest")
+                }
                 Button {
                     SRHaptic.tap()
                     store.setTool(.none)
@@ -447,7 +476,31 @@ struct HometownsTownView: View {
             }
             .padding(12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if store.lens != "none", store.plan == nil {
+            lensChip
         }
+    }
+
+    private var lensChip: some View {
+        let name = store.copy.say("lensName.\(store.lens)", store.level, or: HometownsCatalogue.humanised(store.lens))
+        return Button {
+            SRHaptic.tap()
+            store.setLens("none")
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "eye.fill").foregroundStyle(SR.accent)
+                Text(name).foregroundStyle(SR.ink)
+                Image(systemName: "xmark").foregroundStyle(SR.inkMuted)
+            }
+            .font(SR.Text.bodyMedium(15))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .srGlass(.paper, in: Capsule())
+        }
+        .buttonStyle(SRPressStyle())
+        .padding(12)
+        .accessibilityLabel("\(name) is on. Turn it off")
+        .accessibilityIdentifier("hometowns-lens-off")
     }
 
     /// The tool in hand, in words: "Homes", "Lane", "Well", "Bulldoze".
@@ -580,7 +633,7 @@ struct HometownsTopBar: View {
                 .frame(height: growthHeight)
                 .srAnimation(.smooth(duration: 0.6), value: g.fraction)
                 .accessibilityHidden(true)
-                Text(g.needed > 0 ? "\(HometownsText.people(g.needed)) to \(tierName(next))" : "\(tierName(next)) soon")
+                Text(growthNote(town, g, next))
                     .font(SR.Text.mono())
                     .foregroundStyle(SR.inkSecondary)
                     .lineLimit(1)
@@ -594,10 +647,18 @@ struct HometownsTopBar: View {
         .accessibilityIdentifier("hometowns-growth")
     }
 
+    /// People still to come, then the goals still open, then "soon".
+    private func growthNote(_ town: HometownsTown, _ g: HometownsGrowth, _ next: Int) -> String {
+        if g.needed > 0 { return "\(HometownsText.people(g.needed)) to \(tierName(next))" }
+        let left = HometownsGoals.of(town).map { $0.total - $0.done } ?? 0
+        if left > 0 { return "\(left) \(left == 1 ? "goal" : "goals") to \(tierName(next))" }
+        return "\(tierName(next)) soon"
+    }
+
     private func growthLabel(_ town: HometownsTown, _ g: HometownsGrowth) -> String {
         let date = HometownsText.date(tick: town.tick)
         guard let next = g.nextTier else { return date }
-        if g.needed == 0 { return "\(date). Nearly a \(tierName(next))" }
+        if g.needed == 0 { return "\(date). \(growthNote(town, g, next))" }
         return "\(date). About \(HometownsText.people(g.needed)) more people to become a \(tierName(next))"
     }
 
@@ -699,7 +760,7 @@ struct HometownsTopBar: View {
 }
 
 /// Six short bars under the top bar (§9.2): what the town wants to grow,
-/// each in its zone's colour with its symbol. Homes shows the strongest of
+/// each in its zone's colour with its symbol. Tapping one finds a spot for it. Homes shows the strongest of
 /// its three tiers, with a tick for each.
 struct HometownsWantsBar: View {
     @ObservedObject var store: HometownsStore
@@ -712,11 +773,12 @@ struct HometownsWantsBar: View {
                 ForEach(bars(meters), id: \.key) { bar in
                     Button {
                         SRHaptic.tap()
-                        store.sheet = .people
+                        store.suggest("zone:\(bar.key)")
                     } label: {
                         cell(bar)
                     }
                     .buttonStyle(SRPressStyle())
+                    .accessibilityHint("Finds a spot for more")
                     .accessibilityIdentifier("hometowns-want-\(bar.key)")
                 }
             }
@@ -793,7 +855,8 @@ struct HometownsWantsBar: View {
     }
 }
 
-/// Build first, as the big accent key; then Lenses · Town Hall · People · County.
+/// Three keys: Build, the big accent one, then Goals and Town Hall. A solo
+/// mayor has a fourth, Next month.
 struct HometownsToolbar: View {
     @ObservedObject var store: HometownsStore
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 21
@@ -802,15 +865,16 @@ struct HometownsToolbar: View {
     var body: some View {
         HStack(spacing: 4) {
             build
-            item(store.level == .kid ? "Looking glass" : "Lenses", "eye.fill", .lenses, id: "lenses")
+            item(goalsTitle, "flag.checkered", .goals, id: "goals")
             item("Town Hall", "building.columns.fill", .townHall, id: "townhall")
-            item("People", "person.3.fill", .people, id: "people")
-            item("County", "map.fill", .county, id: "county")
+            if let left = store.wire?.me?.skips { nextMonth(left) }
         }
         .padding(6)
         .srGlassCard(.paper, radius: SR.Glass.innerRadius + 4)
         .padding(.horizontal, 8)
         .padding(.bottom, 4)
+        // A container, or its name would replace that of everything in it.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hometowns-toolbar")
     }
 
@@ -831,7 +895,7 @@ struct HometownsToolbar: View {
                     .minimumScaleFactor(0.75)
             }
             .foregroundStyle(SR.paper)
-            .frame(minWidth: 72, minHeight: keyHeight)
+            .frame(minWidth: 96, minHeight: keyHeight)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(LinearGradient(colors: [SR.accent, SR.accentDeep], startPoint: .top, endPoint: .bottom))
@@ -849,42 +913,57 @@ struct HometownsToolbar: View {
         .accessibilityIdentifier("hometowns-toolbar-build")
     }
 
+    /// "Goals 2/6".
+    private var goalsTitle: String {
+        guard let goals = store.town.flatMap({ HometownsGoals.of($0) }) else { return "Goals" }
+        return "Goals \(goals.done)/\(goals.total)"
+    }
+
     private func item(_ title: String, _ icon: String, _ sheet: HometownsSheet, id: String) -> some View {
-        let on = active(sheet)
-        return Button {
+        Button {
             SRHaptic.tap()
             store.sheet = sheet
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: iconSize, weight: .semibold))
-                    .foregroundStyle(on ? SR.accent : SR.ink)
-                    // VoiceOver reads the title, not the symbol's name first.
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(SR.Text.label(12))
-                    .foregroundStyle(on ? SR.accentInk : SR.inkSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity, minHeight: keyHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(on ? SR.accent.opacity(0.14) : Color.clear)
-            )
-            .contentShape(Rectangle())
+            face(title, icon)
         }
         .buttonStyle(SRPressStyle())
-        .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("hometowns-toolbar-\(id)")
     }
 
-    private func active(_ sheet: HometownsSheet) -> Bool {
-        switch sheet {
-        case .build: return store.tool != .none
-        case .lenses: return store.lens != "none"
-        default: return false
+    /// A solo mayor's county runs a month on at once, a few times a day.
+    private func nextMonth(_ left: Int) -> some View {
+        let ready = left > 0 && !store.skipping && !store.countyPaused && store.plan == nil
+        return Button {
+            SRHaptic.tap()
+            store.skipMonth()
+        } label: {
+            face("Next month", "forward.fill")
+                .opacity(ready ? 1 : 0.4)
+                .overlay {
+                    if store.skipping { ProgressView().tint(SR.accent) }
+                }
         }
+        .buttonStyle(SRPressStyle())
+        .disabled(!ready)
+        .accessibilityValue("\(left) left today")
+        .accessibilityIdentifier("hometowns-toolbar-month")
+    }
+
+    private func face(_ title: String, _ icon: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(SR.ink)
+                // VoiceOver reads the title, not the symbol's name first.
+                .accessibilityHidden(true)
+            Text(title)
+                .font(SR.Text.label(13))
+                .foregroundStyle(SR.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: keyHeight)
+        .contentShape(Rectangle())
     }
 }
 
@@ -962,6 +1041,7 @@ struct HometownsSprintBar: View {
             .srGlassCard(.paper, radius: SR.Glass.innerRadius)
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("hometowns-sprint")
         }
     }
@@ -1172,86 +1252,70 @@ struct HometownsBrambleCard: View {
     }
 }
 
-// MARK: - Advisors (§9.7)
+// MARK: - The next step (§9.7)
 
-/// At most three cards: one sentence, one button, read aloud on request.
-struct HometownsAdvisorStrip: View {
+/// One suggestion: a face, a sentence, one button. "Not now" puts it away
+/// until the town has moved on a week.
+struct HometownsNextStepCard: View {
     @ObservedObject var store: HometownsStore
-    @State private var dismissed: Set<String> = []
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// A paged strip needs a height; it grows with the reader's text size.
-    @ScaledMetric(relativeTo: .body) private var stripHeight: CGFloat = 168
+    @State private var hiddenAt: Int?
 
     var body: some View {
-        // A child sees only advisors this build has words for: a rule newer than its copy file waits for the next build.
-        let cards = (store.wire?.me?.derived.advisors ?? [])
-            .filter { !dismissed.contains($0.key) && (store.level == .adult || store.copy.has("advisor.\($0.key)")) }
-            .prefix(3)
-        if !cards.isEmpty {
-            if typeSize.isAccessibilitySize {
-                // At the largest sizes no fixed height fits a card: the first one, at its own height.
-                advisor(cards[cards.startIndex])
-                    .accessibilityIdentifier("hometowns-advisors")
-            } else {
-                TabView {
-                    ForEach(Array(cards)) { card in
-                        advisor(card).padding(.horizontal, 2).padding(.bottom, cards.count > 1 ? 22 : 0)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: cards.count > 1 ? .always : .never))
-                .frame(height: stripHeight)
-                .accessibilityIdentifier("hometowns-advisors")
-            }
+        if let town = store.town, hiddenAt != town.tick,
+           let step = HometownsNextStep.of(advisors: store.wire?.me?.derived.advisors ?? [], goals: HometownsGoals.of(town),
+                                           copy: store.copy, level: store.level) {
+            card(step, tick: town.tick)
         }
     }
 
-    private func advisor(_ card: HometownsAdvisorCard) -> some View {
-        let line = store.say("advisor.\(card.key)")
-        let button = card.action.map { store.say("action.\($0)") }
-        return HStack(alignment: .top, spacing: 10) {
-            HometownsMascot(advisor: card.advisor, size: 44)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(store.say("advisorName.\(card.advisor)").uppercased())
-                    .font(SR.Text.label())
-                    .tracking(1)
-                    .foregroundStyle(SR.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(line)
+    private func card(_ step: HometownsNextStep, tick: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                HometownsMascot(advisor: step.advisor, size: 40)
+                    .accessibilityHidden(true)
+                Text(step.line)
                     .font(SR.Text.bodyMedium(15))
                     .foregroundStyle(SR.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                    .lineLimit(3)
-                HStack(spacing: 8) {
-                    if let action = card.action, let button {
-                        Button {
-                            SRHaptic.tap()
-                            store.follow(action)
-                        } label: {
-                            HometownsBigLabel(title: button)
-                        }
-                        .srButton(.prominent)
-                        .accessibilityIdentifier("hometowns-advisor-\(card.key)")
-                    }
-                    Spacer(minLength: 0)
-                    Button { store.readAloud(line) } label: { HometownsIconLabel(icon: "speaker.wave.2.fill") }
+                Spacer(minLength: 0)
+                hide(tick)
+            }
+            HStack(spacing: 8) {
+                Button {
+                    SRHaptic.tap()
+                    store.follow(step.action)
+                } label: {
+                    HometownsBigLabel(title: step.button, fill: true)
+                }
+                .srButton(.prominent)
+                .accessibilityIdentifier("hometowns-next-step")
+                // Children who cannot read it yet can hear it.
+                if store.level == .kid {
+                    Button { store.readAloud(step.line) } label: { HometownsIconLabel(icon: "speaker.wave.2.fill") }
                         .srButton(.regular)
                         .accessibilityLabel("Read aloud")
-                    Button {
-                        SRHaptic.select()
-                        dismissed.insert(card.key)
-                    } label: {
-                        HometownsIconLabel(icon: "xmark")
-                    }
-                    .srButton(.regular)
-                    .accessibilityLabel("Not now")
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .srGlassCard(.paper, radius: SR.Glass.innerRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("hometowns-advisors")
+    }
+
+    private func hide(_ tick: Int) -> some View {
+        Button {
+            SRHaptic.select()
+            hiddenAt = tick
+        } label: {
+            Image(systemName: "xmark")
+                .font(SR.Text.label(13))
+                .foregroundStyle(SR.inkMuted)
+                .frame(minWidth: SR.tapTarget, minHeight: SR.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SRPressStyle())
+        .accessibilityLabel("Not now")
     }
 }
 
@@ -1278,11 +1342,11 @@ struct HometownsMascot: View {
 
 // MARK: - The forecast card (§9.8)
 
-/// Cost now, the change in monthly money and in people (p10–p90), happiness
-/// by face, and "ready in". Children see arrows; adults the numbers. Build it!
-/// is the big key, with take-back and Clear beside it.
+/// What it costs, one line on what it does, and two keys: Cancel and Build
+/// it! An adult can open the numbers (p10–p90, by face, "ready in").
 struct HometownsForecastCard: View {
     @ObservedObject var store: HometownsStore
+    @State private var details = false
 
     var body: some View {
         if let plan = store.plan {
@@ -1337,20 +1401,23 @@ struct HometownsForecastCard: View {
 
     private func buttons(_ plan: HometownsPlan) -> some View {
         HStack(spacing: 8) {
-            Button {
-                SRHaptic.select()
-                store.planEdit("undo")
-            } label: {
-                HometownsIconLabel(icon: "arrow.uturn.backward")
+            // Only a plan drawn by hand has a last step worth taking back.
+            if plan.ops > 1, store.tool != .none {
+                Button {
+                    SRHaptic.select()
+                    store.planEdit("undo")
+                } label: {
+                    HometownsIconLabel(icon: "arrow.uturn.backward")
+                }
+                .srButton(.regular)
+                .accessibilityLabel("Take back the last step")
+                .accessibilityIdentifier("hometowns-plan-undo")
             }
-            .srButton(.regular)
-            .accessibilityLabel("Take back the last ghost")
-            .accessibilityIdentifier("hometowns-plan-undo")
             Button {
                 SRHaptic.select()
                 store.planEdit("clear")
             } label: {
-                HometownsBigLabel(title: "Clear")
+                HometownsBigLabel(title: "Cancel")
             }
             .srButton(.regular)
             .accessibilityIdentifier("hometowns-plan-clear")
@@ -1360,7 +1427,7 @@ struct HometownsForecastCard: View {
                 if store.committing {
                     ProgressView().tint(Color.white).frame(maxWidth: .infinity, minHeight: 44)
                 } else {
-                    HometownsBigLabel(title: store.say("forecast.buildIt"), icon: "hammer.fill", fill: true)
+                    HometownsBigLabel(title: plan.clears ? "Clear it" : store.say("forecast.buildIt"), icon: plan.clears ? "xmark.bin.fill" : "hammer.fill", fill: true)
                 }
             }
             .srButton(.prominent)
@@ -1387,36 +1454,54 @@ struct HometownsForecastCard: View {
         }
     }
 
-    @ViewBuilder
     private func lines(_ f: HometownsForecast) -> some View {
         let money = HometownsForecast.ends(f.monthly)
         let people = HometownsForecast.ends(f.people)
-        let mLo = money.0, mHi = money.1, pLo = people.0, pHi = people.1
-        let kid = store.level == .kid
-        VStack(alignment: .leading, spacing: 5) {
-            if kid {
-                Text(kidLine(money: (mLo + mHi) / 2, people: (pLo + pHi) / 2))
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(kidLine(money: (money.0 + money.1) / 2, people: (people.0 + people.1) / 2))
                     .font(SR.Text.bodyMedium(15))
                     .foregroundStyle(SR.ink)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Label(store.say("forecast.money", ["lo": .number(mLo), "hi": .number(mHi)]), systemImage: "sterlingsign.circle")
-                Label(store.say("forecast.people", ["lo": .number(pLo), "hi": .number(pHi)]), systemImage: "person.2")
+                if store.level == .adult {
+                    Spacer(minLength: 0)
+                    detailsKey
+                }
             }
+            if details, store.level == .adult { numbers(f, money: money, people: people) }
+        }
+    }
+
+    private var detailsKey: some View {
+        Button {
+            SRHaptic.select()
+            withAnimation(.snappy) { details.toggle() }
+        } label: {
+            Image(systemName: details ? "chevron.down" : "chevron.up")
+                .font(SR.Text.label(13))
+                .foregroundStyle(SR.inkMuted)
+                .frame(minWidth: SR.tapTarget, minHeight: SR.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SRPressStyle())
+        .accessibilityLabel(details ? "Hide the numbers" : "Show the numbers")
+        .accessibilityIdentifier("hometowns-forecast-details")
+    }
+
+    private func numbers(_ f: HometownsForecast, money: (Double, Double), people: (Double, Double)) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(store.say("forecast.money", ["lo": .number(money.0), "hi": .number(money.1)]), systemImage: "sterlingsign.circle")
+            Label(store.say("forecast.people", ["lo": .number(people.0), "hi": .number(people.1)]), systemImage: "person.2")
             Label(faces(f), systemImage: "face.smiling")
-                .foregroundStyle(SR.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 if f.readyTicks > 0 { Text(store.say("forecast.ready", ["ms": .number(f.readyMs)])) }
                 if f.isEstimate { Text("· " + store.say("forecast.estimate")).foregroundStyle(SR.inkMuted) }
             }
             .font(SR.Text.mono())
-            if f.seeds < 5 {
-                Text(store.say("forecast.working")).font(SR.Text.mono()).foregroundStyle(SR.inkMuted)
-            }
         }
         .font(SR.Text.secondary())
-        .foregroundStyle(SR.ink)
+        .foregroundStyle(SR.inkSecondary)
     }
 
     /// "More people ↑ · money ↓ a little".

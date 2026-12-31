@@ -49,6 +49,10 @@ TESTS+=(FamilyLiveMotionTests.swift FamilyDayMathTests.swift FamilyWalkingTests.
 PURE+=(News/NewsModels.swift News/NewsLine.swift)
 TESTS+=(NewsLineTests.swift)
 
+# Hometowns: the goals and the next step.
+PURE+=(Games/Hometowns/HometownsGuide.swift)
+TESTS+=(HometownsGuideTests.swift)
+
 command -v docker >/dev/null || { echo "home-check: docker is not installed" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE" >/dev/null
 
