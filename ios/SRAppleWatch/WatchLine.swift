@@ -103,7 +103,15 @@ struct WatchStopWords: View {
         HStack(alignment: .center, spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.system(strong ? .body : .subheadline, design: .rounded, weight: .bold)).foregroundStyle(ink)
-                if let detail { Text(detail).font(.system(.caption2, design: .rounded, weight: .medium)).foregroundStyle(ink.opacity(0.62)) }
+                if let detail {
+                    // With no room for both, the first of them, and not half of the second.
+                    ViewThatFits(in: .horizontal) {
+                        Text(detail)
+                        Text(detail.components(separatedBy: " · ").first ?? detail)
+                    }
+                    .font(.system(.caption2, design: .rounded, weight: .medium))
+                    .foregroundStyle(ink.opacity(0.62))
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)

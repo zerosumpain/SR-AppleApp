@@ -184,6 +184,7 @@ private struct StretchView: View {
                     .padding(.trailing, 9)
                     .padding(.top, top - 11)
                     .padding(.bottom, tall - foot - 12)
+                    .frame(width: wide)
                 lensDots.frame(width: wide, height: tall, alignment: .trailing)
             }
             .frame(width: wide, height: tall)
@@ -264,6 +265,7 @@ private struct StretchView: View {
                 more(said.more, size: wide * 0.102)
                 more(Array(said.more.prefix(2)), size: wide * 0.102)
                 more(Array(said.more.prefix(2)), size: wide * 0.085)
+                more(Array(said.more.prefix(2)), size: wide * 0.085, squeezed: true)
             }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline) {
@@ -280,15 +282,16 @@ private struct StretchView: View {
         .opacity(dimmed ? 0.85 : 1)
     }
 
-    private func more(_ figures: [(value: String, unit: String)], size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
+    private func more(_ figures: [(value: String, unit: String)], size: CGFloat, squeezed: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: squeezed ? 5 : 9) {
             ForEach(Array(figures.enumerated()), id: \.offset) { _, one in
                 (Text(one.value).font(.system(size: size, weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
                     + Text(" \(one.unit)").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundColor(WatchInk.creamFaint))
             }
         }
         .lineLimit(1)
-        .fixedSize()
+        .minimumScaleFactor(0.5)
+        .fixedSize(horizontal: !squeezed, vertical: true)
     }
 
     /// Which of them it's on, beside the crown that turns them.
@@ -400,9 +403,10 @@ private struct TraceShape: Shape {
 private struct CuePoster: View {
     let cue: WorkoutGuide.Cue
 
-    /// Broken between its parts, if anywhere, and never in the middle of one.
+    /// Three things are two lines, with what to hold on one of its own.
     private static func whole(_ line: String) -> String {
-        line.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") }.joined(separator: "\u{00A0}· ")
+        let parts = line.components(separatedBy: " · ")
+        return parts.count < 3 ? line : parts.dropLast().joined(separator: " · ") + "\n" + (parts.last ?? "")
     }
 
     private var poster: WatchPoster {
