@@ -141,7 +141,9 @@ private struct WorkoutFiguresPages: View {
             }
         }
         .tabViewStyle(.verticalPage)
-        .overlay(alignment: .bottom) { banner }
+        // Over the strip at the top of the first page, and the foot of the others,
+        // where it hides the least.
+        .overlay(alignment: page == .now ? .top : .bottom) { banner }
         .animation(.snappy, value: recorder.cue)
     }
 
@@ -166,9 +168,9 @@ private struct Banner: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .background(tint, in: Capsule())
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 }
 
@@ -245,8 +247,13 @@ private struct NowPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let guide = recorder.guide, let step = guide.step, let left = guide.left(at: n.elapsed) {
-                StepStrip(guide: guide, step: step, left: left, at: n.elapsed)
+                StepStrip(guide: guide, step: step, left: left)
+                    // Clear of the dots down the side.
+                    .padding(.trailing, 10)
                     .padding(.bottom, 2)
+            } else {
+                Text(recorder.guide?.finished == true ? "Done, still recording" : recorder.choice?.title ?? "")
+                    .font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(WatchInk.creamSoft).lineLimit(1)
             }
             Spacer(minLength: 0)
             Big(value: WorkoutWords.clock(n.elapsed), tint: WatchInk.accent, size: 36)
@@ -272,7 +279,6 @@ private struct StepStrip: View {
     let guide: WorkoutGuide
     let step: WristStep
     let left: Double
-    let at: Double
 
     var body: some View {
         VStack(spacing: 3) {
@@ -336,13 +342,13 @@ private struct TargetPage: View {
                             Text(WorkoutWords.clock(left?.rounded(.up) ?? recorder.now.elapsed))
                                 .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
                                 .foregroundStyle(WatchInk.cream)
-                            if let target = step.target {
-                                Text(target).font(WatchInk.label(12)).foregroundStyle(standing(guide).tint)
-                            }
                         }
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .padding(14)
+                    }
+                    if let target = step.target {
+                        Text(target).font(.system(.footnote, design: .rounded, weight: .heavy)).foregroundStyle(standing(guide).tint).lineLimit(1)
                     }
                     HStack {
                         Text(guide.next.map { "Next: \($0.name.lowercased()), \(WorkoutWords.clock($0.seconds))" } ?? standing(guide).word)
@@ -387,7 +393,10 @@ private struct LiftsPage: View {
                     Button { if done.remove(i) == nil { done.insert(i) } } label: {
                         HStack(alignment: .firstTextBaseline) {
                             Image(systemName: done.contains(i) ? "checkmark.circle.fill" : "circle").foregroundStyle(WatchInk.good)
-                            Text(lift).font(.system(.footnote, design: .rounded, weight: .semibold)).foregroundStyle(WatchInk.cream)
+                            // "3 × 8" stays in one piece.
+                            Text(lift.replacingOccurrences(of: " × ", with: "\u{00A0}×\u{00A0}"))
+                                .font(.system(.footnote, design: .rounded, weight: .semibold)).foregroundStyle(WatchInk.cream)
+                                .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
                     }
@@ -404,7 +413,7 @@ private struct HeartPage: View {
     var body: some View {
         let n = recorder.now
         VStack(alignment: .leading, spacing: 4) {
-            Big(value: WorkoutWords.whole(n.bpm), unit: "bpm", tint: WorkoutInk.zone(n.bpm, max: recorder.heartMax), size: 40, symbol: "heart.fill")
+            Big(value: WorkoutWords.whole(n.bpm), unit: "bpm", tint: WorkoutInk.zone(n.bpm, max: recorder.heartMax), size: 34, symbol: "heart.fill")
             HStack {
                 Cell(name: "Average", value: WorkoutWords.whole(n.bpmMean))
                 Cell(name: "Highest", value: WorkoutWords.whole(n.bpmMax))

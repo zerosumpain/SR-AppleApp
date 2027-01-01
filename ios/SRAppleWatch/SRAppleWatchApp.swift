@@ -70,7 +70,13 @@ struct WatchRoot: View {
 
     var body: some View {
         Group {
-            if recorder.isOn { WorkoutScreen() } else { pages }
+            if recorder.isOn {
+                WorkoutScreen()
+            } else if ["session", "free", "voice"].contains(WorkoutDemo.name ?? "") {
+                NavigationStack { demoPage }
+            } else {
+                pages
+            }
         }
         .tint(WatchInk.accent)
         // A new palette from the phone: every page redrawn in it, including
@@ -118,9 +124,6 @@ struct WatchRoot: View {
             }
             .tabViewStyle(.verticalPage)
             .background(WatchInk.ground)
-            .navigationDestination(isPresented: .constant(["session", "free", "voice"].contains(WorkoutDemo.name ?? ""))) {
-                demoPage
-            }
         }
     }
 

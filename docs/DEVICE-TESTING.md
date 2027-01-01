@@ -136,6 +136,26 @@ does not run between simulators reliably, so all of this is device-only.
 - Revoke the phone's pairing on the website. The Watch keeps its last numbers
   (it holds no credential) but nothing it asks for succeeds.
 
+### Workouts on the Watch
+
+None of this can be shown in a simulator.
+
+- Start today's session from the Watch. It asks for Health and then location, once.
+  Within a few seconds of the count there is a heart rate, and outside "GPS good".
+- **The voice, with music on the iPhone, the iPhone LOCKED in a pocket:** the music
+  dips, the words are heard in the same headphones, the music comes back up. Try a
+  podcast too: it should pause and carry on.
+- Leave the iPhone behind. The Watch speaks instead, within a few seconds.
+- Run above the target for three minutes: told once, and not again for over a
+  minute. Come back under it: "That's it."
+- Put the wrist down for five minutes. The time, distance and route have no gap.
+- Swipe to the music and back. Press the crown and side button together: it pauses.
+- On a run outside, the form page fills in after a few minutes.
+- End and save. It is in Apple Health with a map, and on the site's Activities
+  within a few minutes, with its splits, and counted once.
+- After the first outdoor run, look in Health at Cardio Fitness for a new reading
+  that day. If there is none, runs recorded here don't feed it.
+
 ## A trip day: what is next, and staying longer
 
 None of this can be proved in a simulator: it is geofences, a phone in a pocket

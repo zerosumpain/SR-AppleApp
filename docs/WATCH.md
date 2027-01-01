@@ -1,7 +1,8 @@
 # Apple Watch
 
 What the companion does on a wrist, what it deliberately does not, and what
-each step costs. Phases 0, 1 and 2 are built. Phase 3 is not (see below).
+each step costs. Phases 0, 1, 2 and 4 (workouts) are built. Phase 3 is not (see
+below).
 
 **Signing.** Phases 1 and 2 need an App Group and two App IDs registered by
 hand once ([Apple Watch setup](WATCH-SETUP.md)); the TestFlight job then gets
@@ -14,12 +15,13 @@ builds everything for the simulator, where no profile is needed.
 The phone does two jobs: it **collects** (HealthKit, location, the motion gate)
 and it **reads the site** (Today, Chat, News, Flows). The Watch already does
 most of the first job for free: what it records reaches the phone's HealthKit,
-and the phone uploads it. So the watch app collects nothing and mirrors no tab.
-It is two things:
+and the phone uploads it. So the watch app mirrors no tab, and the only thing it
+collects is a workout you start on it (Phase 4). It is three things:
 
 1. **A glance:** Today, shrunk to what fits on a wrist.
 2. **A few verbs that need no reading:** clear an alert, sync now, start a
    question to jkai.
+3. **A workout recorder** that knows what the coach asked for today.
 
 ## Two constraints that shape it
 
@@ -213,12 +215,67 @@ A read-only, watch-scoped token, minted on the phone and handed over WCSession,
 good for `api/native/today` only. It would be listed and revocable beside the
 other devices. Worth it only if the phone is often left behind.
 
+## Phase 4: workouts (built; no new profile)
+
+Records the coach's session for today, or any of a dozen other activities, and
+talks the wearer through it.
+
+**Who decides what.** The coach in SR-Health cuts today's sessions into steps
+(`wrist` in its brief, `docs/coach.md` there): how long each is, and the heart
+rate or pace it is held to. The site and the phone pass that on unread. The
+Watch follows it. `ios/Shared/WorkoutPlan.swift` is its shape.
+
+**The path of a workout.** `HKWorkoutSession` and its live builder on the Watch,
+with the route from the Watch's GPS and the climb from its barometer, saved to
+Apple Health as an ordinary workout. `HealthCollector` on the phone uploads it
+with its route, series and effort as it does any other. Nothing new talks to the
+site, and the Watch still holds no credential. When one is saved the Watch asks
+the phone to sync, so it doesn't wait for the hour.
+
+**What is said.** `WorkoutGuide` takes a second's readings and answers with what
+to say about them, usually nothing. It is pure and tested on Linux
+(`WorkoutGuideTests`, `scripts/home-check.sh`). Its rules are at the top of the
+file; the ones to keep:
+
+- A heart rate gets two minutes to settle before it is judged, and a repeat under
+  three minutes is never judged by it.
+- Off for twenty seconds before anything is said, then 75 seconds before it is
+  said again, and twice that each time after.
+- Only a hard step is ever told to speed up.
+- The end of the session is announced and the recording carries on.
+
+**Who says it.** Only the iPhone can turn its own music down. So the Watch sends
+the words (`WatchCommand.say`) and `WorkoutVoice` says them there: music dips, a
+podcast pauses. It refuses when nothing is playing and no headphones are in, when
+a capture is recording, or when the words arrive more than four seconds late, and
+then the Watch speaks (`WatchVoice`). Settings on the Watch can pin it to either
+or turn it off. Every cue is a tap on the wrist as well.
+
+**The screen.** Across: buttons, figures, music (`NowPlayingView`, which must have
+the screen to itself). Up and down through the figures: now, the step, heart
+zones, pace or speed with splits, running form, climb.
+
+**If it crashes.** watchOS opens the app again and hands the session back; the
+step, the splits and the zones are kept every fifteen seconds and picked up.
+
+**Background modes.** `workout-processing`, plus `audio` and `location` for the
+voice and the route with the wrist down. Info.plist only: no capability, so no
+change to the profiles.
+
+**Not known.** Apple says VO₂ max is estimated from walks, runs and hikes "in the
+Workout app". Whether one recorded here counts is not documented; see the device
+checklist.
+
+**Screens in CI.** `gh workflow run check.yml --ref <branch> -f watch_only=true`
+builds the Watch alone and photographs every screen on invented figures
+(`WorkoutDemo`, DEBUG only).
+
 ## Deliberately not on the Watch
 
 - Chat transcripts, the news desk, the movement map, the flow editor. They are
   reading and editing screens.
-- HealthKit collection or location on the Watch. The phone already uploads what
-  the Watch records, and a second collector would double-count steps, which the
-  README already warns about for phone-plus-Watch sums.
-- Workout tracking. Apple's Workout app does it, and the result reaches the
-  server through HealthKit anyway.
+- HealthKit collection or location outside a workout. The phone already uploads
+  what the Watch records by itself, and a second collector would double-count
+  steps, which the README already warns about for phone-plus-Watch sums.
+- In a workout: pausing by itself when you stop, swimming, the Action button, and
+  the same screen on the iPhone.
