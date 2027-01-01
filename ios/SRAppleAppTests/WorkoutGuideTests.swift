@@ -35,6 +35,7 @@ final class WorkoutGuideTests: XCTestCase {
         XCTAssertEqual(said.first?.at, 120, "two minutes to settle")
         XCTAssertEqual(said.first?.cue.say, "Slow down a little. Heart rate 160, and you want under 148.")
         XCTAssertEqual(said.dropFirst().first?.cue.say, "Still 160. Walk for a minute if you need to. You want under 148.")
+        XCTAssertEqual(said.dropFirst(2).first?.cue.say, "Heart rate 160. Still too high.")
         // Further apart every time.
         let gaps = zip(said.dropFirst(), said).map { $0.at - $1.at }
         XCTAssertEqual(gaps, [75, 150, 300])
@@ -51,6 +52,14 @@ final class WorkoutGuideTests: XCTestCase {
         let said = run(&g, 0...900, bpm: { (200...330).contains($0) || (480...610).contains($0) ? 160 : 140 })
         XCTAssertEqual(said.filter { $0.cue.kind == .good }.count, 1)
         XCTAssertGreaterThanOrEqual(said.filter { $0.cue.kind == .slower }.count, 2)
+    }
+
+    func testHoveringAtTheEdgeIsToldLessOften() {
+        var g = guide([easy(60)])
+        // Six minutes over, six under, for an hour.
+        let said = run(&g, 0...3600, bpm: { $0 / 360 % 2 == 0 ? 156 : 140 }).filter { $0.cue.kind == .slower }
+        XCTAssertEqual(said.map(\.at).prefix(5), [120, 195, 345, 750, 900])
+        XCTAssertLessThanOrEqual(said.count, 12)
     }
 
     func testAnEasyOneIsNeverToldToHurry() {
@@ -72,6 +81,7 @@ final class WorkoutGuideTests: XCTestCase {
         let steps = said.filter { $0.cue.kind == .step }
         XCTAssertEqual(steps.map(\.at), [600, 840, 1020, 1260, 1440, 1680])
         XCTAssertEqual(steps[0].cue.say, "Number 1 of 3. 4 minutes hard. Heart rate 167 to 176.")
+        XCTAssertEqual(steps[0].cue.line, "1 of 3 · 4:00 · 167–176 bpm")
         XCTAssertEqual(steps[1].cue.say, "Easy for 3 minutes. Let it come down.")
         XCTAssertEqual(steps[4].cue.say, "Last one. 4 minutes hard. Heart rate 167 to 176.")
         XCTAssertEqual(steps[5].cue.say, "Hard part done. 5 minutes easy to finish.")
@@ -99,7 +109,8 @@ final class WorkoutGuideTests: XCTestCase {
         XCTAssertEqual(quick?.at, 60)
         XCTAssertEqual(quick?.cue.say, "Too quick. That’s 4 minutes 22 a kilometre. Ease back to 4 minutes 40.")
         let slow = run(&g, 201...400, pace: { _ in 320 }).first { $0.cue.kind == .faster }
-        XCTAssertEqual(slow?.cue.show, "Pick it up · 5:20")
+        XCTAssertEqual(slow?.cue.word, "Pick it up")
+        XCTAssertEqual(slow?.cue.line, "5:20. You’re after 4:50")
     }
 
     func testALostPulseSaysNothing() {
@@ -218,7 +229,7 @@ final class WorkoutGuideTests: XCTestCase {
     // MARK: What the site sends
 
     func testThePlanIsReadAsTheSiteWritesItAndWhatItCannotReadIsLeftOut() throws {
-        let json = #"{"day":"2030-06-12","word":"Easy","line":"A run.","stop":false,"heart":{"rest":50,"max":186,"easy":[131,145]},"sessions":[{"id":"today","title":"Easy","sport":"run","minutes":40,"km":6.1,"how":"Gentle.","first":null,"steps":[{"kind":"steady","seconds":2400,"bpm":[131,145],"pace":null},{"kind":"bounce","seconds":60,"bpm":[150,140],"pace":null}],"lifts":[]}]}"#
+        let json = #"{"day":"2030-06-12","word":"Easy","line":"A run.","stop":false,"heart":{"rest":50,"max":186,"easy":[131,145]},"sessions":[{"id":"today","title":"Easy","label":null,"sport":"run","minutes":40,"km":6.1,"how":"Gentle.","first":null,"steps":[{"kind":"steady","seconds":2400,"bpm":[131,145],"pace":null},{"kind":"bounce","seconds":60,"bpm":[150,140],"pace":null}],"lifts":[]}]}"#
         let plan = try JSONDecoder().decode(WristPlan.self, from: Data(json.utf8))
         XCTAssertEqual(plan.sessions[0].steps[0], WristStep(kind: .steady, seconds: 2400, bpm: [131, 145]))
         XCTAssertEqual(plan.sessions[0].steps[1], WristStep(kind: .steady, seconds: 60), "a kind it has never heard of is only time, and a band the wrong way round is none")

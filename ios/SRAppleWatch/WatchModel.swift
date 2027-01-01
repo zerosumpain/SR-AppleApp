@@ -115,7 +115,7 @@ final class WatchModel: NSObject, ObservableObject {
 
     #if DEBUG
     /// For `WorkoutDemo`.
-    func pretend(plan: WristPlan) { snapshot.workouts = plan }
+    func pretend(_ next: WatchSnapshot) { snapshot = next }
     #endif
 
     /// Whether the phone would hear a message sent now.

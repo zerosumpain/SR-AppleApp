@@ -1,10 +1,10 @@
 import SwiftUI
 import WatchKit
 
-/// The screen from the count to the summary. Across: the buttons, the figures,
-/// the music. Up and down, by finger or crown: one set of figures to the next.
+/// The screen from the count to the summary. Across: the buttons, the line, the
+/// music. The crown, or a finger up and down, changes what the line is drawn from.
 struct WorkoutScreen: View {
-    enum Side: Hashable { case controls, figures, music }
+    enum Side: Hashable { case controls, lifts, line, music }
 
     @EnvironmentObject private var recorder: WorkoutRecorder
     @State private var side: Side = WorkoutDemo.side
@@ -13,40 +13,484 @@ struct WorkoutScreen: View {
         switch recorder.stage {
         case .idle: EmptyView()
         case .asking:
-            VStack(spacing: 8) {
-                ProgressView()
-                Text("Getting ready").font(WatchInk.mono(13)).foregroundStyle(WatchInk.creamFaint)
-            }
+            ProgressView().tint(WatchInk.accent)
         case .counting(let n):
-            VStack(spacing: 2) {
-                Text("\(n)").font(.system(size: 92, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.accent)
-                    .contentTransition(.numericText(countsDown: true))
-                Text(recorder.choice?.title ?? "").font(WatchInk.mono(13)).foregroundStyle(WatchInk.creamSoft).lineLimit(1)
-            }
-            .animation(.snappy, value: n)
+            CountPoster(n: n, title: recorder.choice?.title ?? "")
         case .running, .paused:
             TabView(selection: $side) {
-                WorkoutControls { withAnimation { side = .figures } }.tag(Side.controls)
-                WorkoutFiguresPages().tag(Side.figures)
+                WorkoutControls { withAnimation { side = home } }.tag(Side.controls)
+                if hasLifts { LiftsLine().tag(Side.lifts) }
+                LivePage().tag(Side.line)
                 // Whatever is playing, on the Watch or the iPhone. It fills the
                 // screen alone: nothing may be drawn beside it.
                 NowPlayingView().tag(Side.music)
             }
             .tabViewStyle(.page)
+            .onAppear { if hasLifts, side == .line, WorkoutDemo.name == nil { side = .lifts } }
         case .saving:
             VStack(spacing: 8) {
-                ProgressView()
+                ProgressView().tint(WatchInk.accent)
                 Text("Saving to Apple Health").font(WatchInk.mono(13)).foregroundStyle(WatchInk.creamFaint)
             }
         case .saved: WorkoutSummary()
         case .failed(let why):
+            let poster = WatchPoster.cream
             ScrollView {
-                VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(WatchInk.bad)
-                    Text(why).font(WatchInk.mono(13)).foregroundStyle(WatchInk.cream).multilineTextAlignment(.center)
-                    Button("Close") { recorder.close() }
+                VStack(alignment: .leading, spacing: 8) {
+                    WatchWord(text: "Not recorded", size: 64)
+                    Text(why).font(.system(.footnote, design: .rounded, weight: .semibold))
+                    Button("Close") { recorder.close() }.buttonStyle(WatchBlock(ink: poster.words, ground: poster.ground))
+                }
+                .foregroundStyle(poster.words)
+                .padding(.horizontal, 6)
+            }
+            .background(poster.ground.ignoresSafeArea())
+        }
+    }
+
+    private var hasLifts: Bool { !(recorder.choice?.lifts.isEmpty ?? true) }
+    private var home: Side { hasLifts ? .lifts : .line }
+}
+
+private struct CountPoster: View {
+    let n: Int
+    let title: String
+
+    var body: some View {
+        let poster = WatchPoster.orange
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(n)").font(.system(size: 170, weight: .black, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
+                .contentTransition(.numericText(countsDown: true))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(title).font(.system(.headline, design: .rounded, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+        }
+        .foregroundStyle(poster.words)
+        .background(poster.ground.ignoresSafeArea())
+        .animation(.snappy, value: n)
+    }
+}
+
+// MARK: - The line, going by
+
+enum WorkoutInk {
+    /// Very easy to flat out.
+    static var zones: [Color] { [WatchInk.creamFaint, WatchInk.accent, WatchInk.good, WatchInk.warn, WatchInk.bad] }
+    static func zone(_ zone: Int?) -> Color { zone.map { zones[$0] } ?? WatchInk.creamFaint }
+}
+
+private struct LivePage: View {
+    @EnvironmentObject private var recorder: WorkoutRecorder
+    @State private var crown: Double = 0
+    @State private var chosen: WorkoutLens? = WorkoutDemo.lens
+    /// Stood back from, so all of it can be seen.
+    @State private var whole = WorkoutDemo.name?.hasPrefix("whole") == true
+    @FocusState private var turning: Bool
+
+    private var lenses: [WorkoutLens] {
+        guard let choice = recorder.choice else { return [.heart] }
+        return WorkoutLens.all(for: choice.sport, indoors: choice.indoors, hasPower: recorder.now.power != nil)
+    }
+
+    /// Opens on whatever this is held to.
+    private var lens: WorkoutLens {
+        if let chosen, lenses.contains(chosen) { return chosen }
+        return WorkoutLens.pace.holds(recorder.guide?.step) ? .pace : .heart
+    }
+
+    var body: some View {
+        ZStack {
+            if whole {
+                WholeLine()
+            } else {
+                StretchView(lens: lens, place: lenses.firstIndex(of: lens) ?? 0, of: lenses.count)
+                    .focusable()
+                    .focused($turning)
+                    .digitalCrownRotation($crown, from: 0, through: Double(max(1, lenses.count - 1)), by: 1, sensitivity: .low,
+                                          isContinuous: false, isHapticFeedbackEnabled: true)
+                    .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
+                        let up = -drag.translation.height
+                        guard abs(up) > 24, abs(up) > abs(drag.translation.width) * 1.5 else { return }
+                        turn(by: up > 0 ? 1 : -1)
+                    })
+            }
+            if let cue = recorder.cue, cue.kind != .soon {
+                CuePoster(cue: cue).transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let cue = recorder.cue, cue.kind != .soon { recorder.seen() } else { withAnimation(.snappy) { whole.toggle() } }
+        }
+        .animation(.easeOut(duration: 0.2), value: recorder.cue)
+        .onAppear {
+            crown = Double(lenses.firstIndex(of: lens) ?? 0)
+            turning = true
+        }
+        .onChange(of: whole) { _, whole in if !whole { turning = true } }
+        .onChange(of: crown) { _, turned in
+            let next = lenses[max(0, min(lenses.count - 1, Int(turned.rounded())))]
+            if next != lens { withAnimation(.snappy(duration: 0.35)) { chosen = next } }
+        }
+    }
+
+    private func turn(by: Int) {
+        let at = max(0, min(lenses.count - 1, (lenses.firstIndex(of: lens) ?? 0) + by))
+        crown = Double(at)
+    }
+}
+
+/// From the last stop to the next, and the dot going down it.
+private struct StretchView: View {
+    let lens: WorkoutLens
+    let place: Int
+    let of: Int
+    @EnvironmentObject private var recorder: WorkoutRecorder
+    @Environment(\.isLuminanceReduced) private var dimmed
+
+    private var n: WorkoutFigures { recorder.now }
+    private var step: WristStep? { recorder.guide?.step }
+    private var sport: WristSport { recorder.choice?.sport ?? .other }
+
+    var body: some View {
+        let stretch = WorkoutStory.stretch(guide: recorder.guide, sport: sport, title: recorder.choice?.title ?? "", at: n.elapsed,
+                                           metres: n.metres, speed: n.speedMean.flatMap { mean in n.speed.map { $0 > 0.4 ? mean : 0 } }, splits: n.splits)
+        let said = reading
+        GeometryReader { geo in
+            let wide = geo.size.width, tall = geo.size.height, rail = wide * 0.25, end: CGFloat = 11
+            // Never on top of either stop.
+            let down = end + (tall - end * 2) * (0.1 + 0.78 * (stretch.done ?? 0.5))
+            let bends = recorder.story.bends(lens, step: step, from: stretch.from, now: n.sample)
+            let across = rail / 2 + CGFloat(bends.last ?? 0) * rail * 0.32
+            ZStack(alignment: .topLeading) {
+                if !dimmed {
+                    // The state of things, before anything is read.
+                    RadialGradient(colors: [said.tint.opacity(0.42), .clear], center: UnitPoint(x: across / wide, y: down / tall), startRadius: 4, endRadius: wide * 0.72)
+                        .ignoresSafeArea()
+                }
+                rail(wide: rail, tall: tall, end: end, down: down, across: across, bends: bends, stretch: stretch, tint: said.tint)
+                words(stretch, said, wide: wide, tall: tall)
+                    .padding(.leading, rail + 3)
+                    .padding(.trailing, 9)
+                lensDots.frame(width: wide, height: tall, alignment: .trailing)
+            }
+        }
+    }
+
+    // MARK: The line
+
+    private func rail(wide: CGFloat, tall: CGFloat, end: CGFloat, down: CGFloat, across: CGFloat, bends: [Double], stretch: WorkoutStretch, tint: Color) -> some View {
+        let swing = wide * 0.32, middle = wide / 2
+        let zones = recorder.story.zones(from: stretch.from, now: n.sample, max: recorder.heartMax)
+        return ZStack(alignment: .topLeading) {
+            if lens.holds(step) {
+                // What's asked for, as a lane to keep in.
+                Capsule().fill(WatchInk.cream.opacity(0.13))
+                    .frame(width: swing * 2 * WorkoutStory.edge + 7, height: tall - end * 2)
+                    .position(x: middle, y: tall / 2)
+            }
+            Path { p in
+                p.move(to: CGPoint(x: middle, y: tall - end - 12))
+                p.addLine(to: CGPoint(x: middle, y: min(tall - end - 12, down + 18)))
+            }
+            .stroke(WatchInk.cream.opacity(0.6), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.1, 8]))
+            TraceShape(bends: TraceVector(bends), swing: swing)
+                .stroke(LinearGradient(stops: zones.enumerated().map { .init(color: WorkoutInk.zone($0.element), location: Double($0.offset) / Double(max(1, zones.count - 1))) },
+                                       startPoint: .top, endPoint: .bottom),
+                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+                .frame(width: wide, height: max(1, down - end))
+                .offset(y: end)
+            WatchMarkView(mark: .dot(WorkoutInk.zone(zones.first ?? nil))).position(x: middle, y: end)
+            WatchMarkView(mark: .ring(WatchInk.cream)).position(x: middle, y: tall - end)
+            // Whoever is running.
+            Image(systemName: sport.symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(WatchInk.ground)
+                .frame(width: 29, height: 29)
+                .background(Circle().fill(tint))
+                .overlay(Circle().stroke(WatchInk.ground, lineWidth: 2.5))
+                .position(x: across, y: down)
+        }
+        .frame(width: wide, height: tall)
+        .animation(.linear(duration: 0.9), value: down)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: The words
+
+    private func words(_ stretch: WorkoutStretch, _ said: Reading, wide: CGFloat, tall: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(stretch.title).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
+                Spacer(minLength: 4)
+                Text(recorder.stage == .paused ? "Paused" : WorkoutWords.clock(n.elapsed))
+                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(recorder.stage == .paused ? WatchInk.warn : WatchInk.creamFaint)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(height: 22)
+            Spacer(minLength: 0)
+            Text(said.value)
+                .font(.system(size: min(wide * 0.42, tall * 0.4), weight: .heavy, design: .rounded).monospacedDigit())
+                .tracking(-2)
+                .foregroundStyle(said.wrong ? said.tint : WatchInk.cream)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .frame(height: tall * 0.36)
+            (Text(said.unit).foregroundColor(WatchInk.creamFaint) + Text(said.verdict.isEmpty ? "" : "  \(said.verdict)").foregroundColor(said.tint))
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                ForEach(Array(said.more.enumerated()), id: \.offset) { _, one in
+                    (Text(one.value).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
+                        + Text(" \(one.unit)").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundColor(WatchInk.creamFaint))
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline) {
+                Text(stretch.next).foregroundStyle(WatchInk.creamSoft)
+                Spacer(minLength: 4)
+                if let left = stretch.left {
+                    Text(WorkoutWords.clock(left.rounded(.up))).monospacedDigit().foregroundStyle(WatchInk.cream)
+                }
+            }
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(height: 22)
+        }
+        .opacity(dimmed ? 0.85 : 1)
+    }
+
+    /// Which of them it's on, beside the crown that turns them.
+    private var lensDots: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<of, id: \.self) { i in
+                Capsule().fill(WatchInk.cream.opacity(i == place ? 0.95 : 0.3)).frame(width: 3, height: i == place ? 11 : 4)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private struct Reading {
+        let value: String
+        let unit: String
+        var verdict = ""
+        let tint: Color
+        var wrong = false
+        var more: [(value: String, unit: String)] = []
+    }
+
+    private var reading: Reading {
+        let zone = n.bpm.flatMap { ZoneClock.zone($0, max: recorder.heartMax) }
+        let effort = zone.map { WorkoutInk.zone($0) } ?? WatchInk.accent
+        let pace = sport.isRide ? (value: WorkoutWords.one(n.speed.map { $0 * 3.6 }), unit: "km/h") : (value: WorkoutWords.pace(n.pace), unit: "/km")
+        let far = (value: WorkoutWords.km(n.metres), unit: "km")
+        let beats = (value: WorkoutWords.whole(n.bpm), unit: "bpm")
+        let hard = step?.kind == .work
+        switch lens {
+        case .heart:
+            let more = sport.travels ? [pace, far] : [(value: WorkoutWords.whole(n.kcal), unit: "kcal"), (value: WorkoutWords.whole(n.bpmMean), unit: "average")]
+            guard let band = step?.bpm, let bpm = n.bpm else {
+                return Reading(value: WorkoutWords.whole(n.bpm), unit: "bpm", verdict: zone.map { ZoneClock.names[$0].lowercased() } ?? "", tint: effort, more: more)
+            }
+            if bpm > band[1] { return Reading(value: beats.value, unit: "bpm", verdict: "\(Int((bpm - band[1]).rounded(.up))) over", tint: WatchInk.bad, wrong: true, more: more) }
+            if hard, bpm < band[0] { return Reading(value: beats.value, unit: "bpm", verdict: "\(Int((band[0] - bpm).rounded(.up))) to go", tint: WatchInk.warn, more: more) }
+            return Reading(value: beats.value, unit: "bpm", verdict: hard ? "on it" : "under \(Int(band[1]))", tint: WatchInk.good, more: more)
+        case .pace:
+            let mean = sport.isRide ? (value: WorkoutWords.one(n.speedMean.map { $0 * 3.6 }), unit: "average") : (value: WorkoutWords.pace(n.paceMean), unit: "average")
+            if step?.bpm == nil, let band = step?.pace, let now = n.pace {
+                let way = now < band[0] ? "too quick" : now > band[1] ? "\(Int((now - band[1]).rounded(.up))) s slow" : "on it"
+                return Reading(value: pace.value, unit: pace.unit, verdict: way, tint: now < band[0] ? WatchInk.bad : now > band[1] ? WatchInk.warn : WatchInk.good,
+                               wrong: now < band[0], more: [beats, far])
+            }
+            return Reading(value: pace.value, unit: pace.unit, tint: effort, more: [mean, far])
+        case .form:
+            return Reading(value: WorkoutWords.whole(n.cadence), unit: "steps a minute", tint: effort,
+                           more: [(n.stride.map { String(format: "%.2f", $0) } ?? "—", "m"), (WorkoutWords.whole(n.contact), "ms"), (WorkoutWords.one(n.bounce), "cm")])
+        case .power:
+            return Reading(value: WorkoutWords.whole(n.power), unit: "watts", tint: effort, more: sport.isRide && n.cadence != nil ? [(WorkoutWords.whole(n.cadence), "rpm"), beats] : [beats, pace])
+        case .climb:
+            return Reading(value: WorkoutWords.whole(n.climb), unit: "m climbed", verdict: n.fix == nil ? "no GPS" : (n.fix ?? 0) > 20 ? "weak GPS" : "", tint: effort,
+                           more: [(WorkoutWords.whole(n.altitude), "m high"), (WorkoutWords.whole(n.kcal), "kcal")])
+        }
+    }
+}
+
+/// How far to each side the line is, so that one shape can turn into another.
+private struct TraceVector: VectorArithmetic {
+    var values: [Double]
+    init(_ values: [Double]) { self.values = values }
+
+    static var zero: TraceVector { TraceVector([]) }
+    var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
+    mutating func scale(by rhs: Double) { values = values.map { $0 * rhs } }
+    static func + (a: TraceVector, b: TraceVector) -> TraceVector { both(a, b, +) }
+    static func - (a: TraceVector, b: TraceVector) -> TraceVector { both(a, b, -) }
+    private static func both(_ a: TraceVector, _ b: TraceVector, _ how: (Double, Double) -> Double) -> TraceVector {
+        TraceVector((0..<max(a.values.count, b.values.count)).map { how($0 < a.values.count ? a.values[$0] : 0, $0 < b.values.count ? b.values[$0] : 0) })
+    }
+}
+
+private struct TraceShape: Shape {
+    var bends: TraceVector
+    let swing: CGFloat
+    var animatableData: TraceVector {
+        get { bends }
+        set { bends = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let all = bends.values
+        guard all.count > 1 else { return Path() }
+        let points = all.enumerated().map { i, bend in
+            // Out of the stop, and only then to where it goes.
+            CGPoint(x: rect.midX + CGFloat(bend) * swing * min(1, CGFloat(i) / 4), y: rect.minY + rect.height * CGFloat(i) / CGFloat(all.count - 1))
+        }
+        var path = Path()
+        path.move(to: points[0])
+        for (a, b) in zip(points.dropFirst(), points.dropFirst(2)) {
+            path.addQuadCurve(to: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), control: a)
+        }
+        path.addLine(to: points[points.count - 1])
+        return path
+    }
+}
+
+/// What the coach has just said, for whoever raised their wrist at the tap.
+private struct CuePoster: View {
+    let cue: WorkoutGuide.Cue
+
+    private var poster: WatchPoster {
+        switch cue.kind {
+        case .step: return cue.word == "Hard" ? .orange : .petrol
+        case .start, .faster: return .orange
+        case .slower, .high: return .cream
+        case .good, .done: return .olive
+        case .split: return .sky
+        case .time, .soon: return .pale
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Spacer(minLength: 0)
+            WatchWord(text: cue.word)
+            Text(cue.line).font(.system(.headline, design: .rounded, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .foregroundStyle(poster.words)
+        .background(poster.ground.ignoresSafeArea())
+    }
+}
+
+// MARK: - All of it
+
+/// Every stop so far, and every one to come, with the time of day it ends.
+private struct WholeLine: View {
+    @EnvironmentObject private var recorder: WorkoutRecorder
+
+    var body: some View {
+        let n = recorder.now
+        let stops = recorder.story.stops(guide: recorder.guide, sport: recorder.choice?.sport ?? .other, at: n.elapsed, metres: n.metres,
+                                         splits: n.splits, heartMax: recorder.heartMax, clock: Date())
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(spacing: 0) {
+                    WorkoutStops(stops: stops, symbol: recorder.choice?.sport.symbol ?? "figure.run")
+                }
+                .padding(.trailing, 6)
+                .padding(.vertical, 4)
+            }
+            .onAppear { page.scrollTo(stops.first { $0.state == .now }?.id, anchor: .center) }
+        }
+    }
+}
+
+struct WorkoutStops: View {
+    let stops: [WorkoutStop]
+    let symbol: String
+    /// The line comes in from something above.
+    var joined = false
+    /// And goes on to something below.
+    var goesOn = false
+
+    var body: some View {
+        ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
+            WatchLineRow(mark: mark(stop),
+                         above: i == 0 ? (joined ? .solid : .none) : stop.state == .later ? .dotted : .solid,
+                         below: i == stops.count - 1 ? (goesOn ? .solid : .none) : stops[i + 1].state == .later ? .dotted : .solid,
+                         tintAbove: stop.state == .later ? WatchInk.creamSoft : tint(stop),
+                         tintBelow: i + 1 < stops.count && stops[i + 1].state == .later ? WatchInk.creamSoft : tint(i + 1 < stops.count ? stops[i + 1] : stop),
+                         tall: stop.state == .now ? 50 : 40) {
+                WatchStopWords(title: stop.title, detail: stop.detail, figure: stop.figure,
+                               ink: stop.state == .later ? WatchInk.creamSoft : WatchInk.cream, strong: stop.state == .now)
+            }
+            .id(stop.id)
+        }
+    }
+
+    private func tint(_ stop: WorkoutStop) -> Color { stop.state == .now ? WatchInk.accent : WorkoutInk.zone(stop.zone) }
+
+    private func mark(_ stop: WorkoutStop) -> WatchMark {
+        switch stop.state {
+        case .done: return .dot(WorkoutInk.zone(stop.zone))
+        case .now: return .symbol(symbol, WatchInk.accent)
+        case .later: return .ring(stop.hard ? WatchInk.bad : WatchInk.creamSoft)
+        }
+    }
+}
+
+/// The weights, a stop each. Done, it's tapped, and the line goes on to the next.
+private struct LiftsLine: View {
+    @EnvironmentObject private var recorder: WorkoutRecorder
+
+    var body: some View {
+        let lifts = recorder.choice?.lifts ?? [], done = recorder.liftsDone
+        let now = lifts.indices.first { !done.contains($0) }
+        ScrollView {
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    (Text(WorkoutWords.whole(recorder.now.bpm)).font(.system(.title2, design: .rounded, weight: .heavy).monospacedDigit()).foregroundColor(WatchInk.cream)
+                        + Text(" bpm").font(.system(.caption2, design: .rounded, weight: .semibold)).foregroundColor(WatchInk.creamFaint))
+                    Spacer()
+                    Text(WorkoutWords.clock(recorder.now.elapsed)).font(.system(.body, design: .rounded, weight: .heavy).monospacedDigit()).foregroundStyle(WatchInk.creamSoft)
+                }
+                .padding(.leading, 6)
+                ForEach(Array(lifts.enumerated()), id: \.offset) { i, lift in
+                    let parts = lift.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                    let isDone = done.contains(i)
+                    Button { withAnimation(.snappy) { recorder.toggleLift(i) } } label: {
+                        WatchLineRow(mark: isDone ? .symbol("checkmark", WatchInk.good) : i == now ? .symbol("dumbbell.fill", WatchInk.accent) : .ring(WatchInk.creamSoft),
+                                     above: i == 0 ? .none : isDone || i == now ? .solid : .dotted,
+                                     below: i == lifts.count - 1 ? .none : done.contains(i + 1) || i + 1 == now ? .solid : .dotted,
+                                     tintAbove: isDone || i == now ? WatchInk.good : WatchInk.creamSoft,
+                                     tintBelow: done.contains(i + 1) || i + 1 == now ? WatchInk.good : WatchInk.creamSoft,
+                                     tall: i == now ? 58 : 42) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(parts.first ?? lift)
+                                    .font(.system(i == now ? .headline : .subheadline, design: .rounded, weight: .heavy))
+                                    .foregroundStyle(i == now ? WatchInk.cream : WatchInk.creamSoft)
+                                    .strikethrough(isDone)
+                                    .lineLimit(2).minimumScaleFactor(0.8)
+                                if parts.count > 1 {
+                                    Text(parts[1]).font(.system(i == now ? .title3 : .caption, design: .rounded, weight: .bold)).foregroundStyle(i == now ? WatchInk.accent : WatchInk.creamFaint).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.trailing, 6)
         }
     }
 }
@@ -62,535 +506,161 @@ private struct WorkoutControls: View {
     private var paused: Bool { recorder.stage == .paused }
     private var silent: Bool { voice == VoiceFrom.off.rawValue }
 
+    /// Words, and big enough to hit at a run. The two that matter first.
     var body: some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            GridRow {
-                button("End", "xmark", WatchInk.bad) { ending = true }
-                button(paused ? "Resume" : "Pause", paused ? "play.fill" : "pause.fill", WatchInk.warn) {
+        GeometryReader { geo in
+            let gap: CGFloat = 6, unit = (geo.size.height - gap * 2) / 10
+            VStack(spacing: gap) {
+                Button(paused ? "Carry on" : "Pause") {
                     recorder.togglePause()
                     back()
                 }
-            }
-            GridRow {
-                button(silent ? "Voice off" : "Voice on", silent ? "speaker.slash.fill" : "speaker.wave.2.fill", WatchInk.accent) {
-                    voice = (silent ? VoiceFrom.auto : .off).rawValue
+                .buttonStyle(WatchBlock(ink: WatchPoster.cream.ground, ground: WatchPoster.cream.words, tall: unit * 4))
+                Button("End") { ending = true }
+                    .buttonStyle(WatchBlock(ink: WatchPoster.orange.ground, ground: WatchPoster.orange.words, tall: unit * 3.2))
+                HStack(spacing: gap) {
+                    Button { voice = (silent ? VoiceFrom.auto : .off).rawValue } label: {
+                        Image(systemName: silent ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    }
+                    .buttonStyle(WatchBlock(ink: silent ? WatchInk.creamFaint : WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * 2.8))
+                    .accessibilityLabel(silent ? "Voice is off" : "Voice is on")
+                    Button {
+                        back()
+                        WKInterfaceDevice.current().enableWaterLock()
+                    } label: { Image(systemName: "drop.fill") }
+                        .buttonStyle(WatchBlock(ink: WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * 2.8))
+                        .accessibilityLabel("Lock the screen")
                 }
-                button("Lock", "drop.fill", WatchInk.readiness) {
-                    back()
-                    WKInterfaceDevice.current().enableWaterLock()
-                }
             }
+            .font(.system(.title3, design: .rounded, weight: .black))
         }
         .padding(.horizontal, 6)
+        .padding(.bottom, 6)
         .confirmationDialog("End this?", isPresented: $ending, titleVisibility: .visible) {
             Button("Save it") { recorder.end(save: true) }
             Button("Throw it away", role: .destructive) { recorder.end(save: false) }
             Button("Carry on", role: .cancel) { back() }
         }
     }
-
-    private func button(_ title: String, _ symbol: String, _ tint: Color, _ action: @escaping () -> Void) -> some View {
-        VStack(spacing: 3) {
-            Button(action: action) {
-                Image(systemName: symbol).font(.title3.weight(.semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .tint(tint)
-            .accessibilityLabel(title)
-            Text(title).font(WatchInk.label(11)).foregroundStyle(WatchInk.creamSoft).lineLimit(1).accessibilityHidden(true)
-        }
-    }
-}
-
-// MARK: - The figures
-
-enum WorkoutPage: String, Hashable { case now, target, lifts, heart, pace, form, climb }
-
-private struct WorkoutFiguresPages: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-    @State private var page: WorkoutPage = WorkoutDemo.page
-
-    private var pages: [WorkoutPage] {
-        guard let choice = recorder.choice else { return [.now] }
-        var out: [WorkoutPage] = [.now]
-        if !(recorder.guide?.steps.isEmpty ?? true) { out.append(.target) }
-        if !choice.lifts.isEmpty { out.append(.lifts) }
-        out.append(.heart)
-        if choice.sport.travels { out.append(.pace) }
-        if choice.sport.isRun { out.append(.form) }
-        if choice.sport.travels, !choice.indoors { out.append(.climb) }
-        return out
-    }
-
-    var body: some View {
-        TabView(selection: $page) {
-            ForEach(pages, id: \.self) { page in
-                Group {
-                    switch page {
-                    case .now: NowPage()
-                    case .target: TargetPage()
-                    case .lifts: LiftsPage()
-                    case .heart: HeartPage()
-                    case .pace: PacePage()
-                    case .form: FormPage()
-                    case .climb: ClimbPage()
-                    }
-                }
-                .padding(.horizontal, 6)
-                .tag(page)
-            }
-        }
-        .tabViewStyle(.verticalPage)
-        // Over the strip at the top of the first page, and the foot of the others,
-        // where it hides the least.
-        .overlay(alignment: page == .now ? .top : .bottom) { banner }
-        .animation(.snappy, value: recorder.cue)
-    }
-
-    /// What has just been said, for whoever missed it.
-    @ViewBuilder private var banner: some View {
-        if recorder.stage == .paused {
-            Banner(text: "Paused", tint: WatchInk.warn)
-        } else if let cue = recorder.cue {
-            Banner(text: cue.show, tint: cue.kind.tint)
-        }
-    }
-}
-
-private struct Banner: View {
-    let text: String
-    let tint: Color
-
-    var body: some View {
-        Text(text)
-            .font(.system(.footnote, design: .rounded, weight: .bold))
-            .foregroundStyle(WatchInk.ground)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(tint, in: Capsule())
-            .transition(.scale(scale: 0.9).combined(with: .opacity))
-    }
-}
-
-private extension WorkoutGuide.Cue.Kind {
-    var tint: Color {
-        switch self {
-        case .slower, .high: return WatchInk.bad
-        case .faster, .soon: return WatchInk.warn
-        case .good, .done: return WatchInk.good
-        case .start, .step, .time, .split: return WatchInk.accent
-        }
-    }
-}
-
-enum WorkoutInk {
-    static let zones: [Color] = [WatchInk.creamFaint, WatchInk.accent, WatchInk.good, WatchInk.warn, WatchInk.bad]
-    static func zone(_ bpm: Double?, max: Double) -> Color {
-        bpm.flatMap { ZoneClock.zone($0, max: max) }.map { zones[$0] } ?? WatchInk.cream
-    }
-}
-
-/// One figure, as big as the room allows. Numbers line up on the left, where
-/// they're read at a glance with the arm swinging.
-private struct Big: View {
-    let value: String
-    var unit: String = ""
-    var tint: Color = WatchInk.cream
-    var size: CGFloat = 38
-    var symbol: String?
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(value)
-                .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(tint)
-            if let symbol { Image(systemName: symbol).font(.system(size: size * 0.45)).foregroundStyle(tint) }
-            Text(unit).font(.system(.caption, design: .rounded, weight: .semibold)).foregroundStyle(WatchInk.creamFaint)
-            Spacer(minLength: 0)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// A figure with its name, where several share a page.
-private struct Cell: View {
-    let name: String
-    let value: String
-    var unit: String = ""
-    var tint: Color = WatchInk.cream
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(name).font(WatchInk.label(11)).foregroundStyle(WatchInk.creamFaint).lineLimit(1).minimumScaleFactor(0.7)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(.system(size: 25, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(tint)
-                Text(unit).font(WatchInk.label(10)).foregroundStyle(WatchInk.creamFaint)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct NowPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    private var n: WorkoutFigures { recorder.now }
-    private var sport: WristSport { recorder.choice?.sport ?? .other }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let guide = recorder.guide, let step = guide.step, let left = guide.left(at: n.elapsed) {
-                StepStrip(guide: guide, step: step, left: left)
-                    // Clear of the dots down the side.
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 2)
-            } else {
-                Text(recorder.guide?.finished == true ? "Done, still recording" : recorder.choice?.title ?? "")
-                    .font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(WatchInk.creamSoft).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Big(value: WorkoutWords.clock(n.elapsed), tint: WatchInk.accent, size: 36)
-            Big(value: WorkoutWords.whole(n.bpm), unit: "bpm", tint: WorkoutInk.zone(n.bpm, max: recorder.heartMax), symbol: "heart.fill")
-            if sport.travels {
-                if sport.isRide {
-                    Big(value: WorkoutWords.one(n.speed.map { $0 * 3.6 }), unit: "km/h")
-                } else {
-                    Big(value: WorkoutWords.pace(n.pace), unit: "/km")
-                }
-                Big(value: WorkoutWords.km(n.metres), unit: "km")
-            } else {
-                Big(value: WorkoutWords.whole(n.kcal), unit: "kcal")
-                Big(value: WorkoutWords.whole(n.bpmMean), unit: "average bpm", size: 28)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// Where in the session, and how long is left of this part of it.
-private struct StepStrip: View {
-    let guide: WorkoutGuide
-    let step: WristStep
-    let left: Double
-
-    var body: some View {
-        VStack(spacing: 3) {
-            HStack {
-                Text(title).foregroundStyle(WatchInk.cream)
-                Spacer(minLength: 4)
-                Text(WorkoutWords.clock(left.rounded(.up))).monospacedDigit().foregroundStyle(WatchInk.cream)
-            }
-            .font(.system(.footnote, design: .rounded, weight: .bold))
-            .lineLimit(1)
-            GeometryReader { room in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(WatchInk.cream.opacity(0.18))
-                    Capsule().fill(step.tint).frame(width: room.size.width * max(0, min(1, 1 - left / step.seconds)))
-                }
-            }
-            .frame(height: 4)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(WorkoutWords.spell(left)) left")
-    }
-
-    private var title: String { guide.rep.map { "\(step.name) \($0.n) of \($0.of)" } ?? step.name }
-}
-
-private extension WristStep {
-    var tint: Color {
-        switch kind {
-        case .work: return WatchInk.bad
-        case .warm, .cool, .ease: return WatchInk.accent
-        case .steady: return WatchInk.good
-        }
-    }
-
-    var target: String? {
-        if let b = bpm { return kind == .work ? "\(Int(b[0]))–\(Int(b[1])) bpm" : "Under \(Int(b[1])) bpm" }
-        if let p = pace { return "\(WorkoutWords.pace(p[0]))–\(WorkoutWords.pace(p[1])) /km" }
-        return nil
-    }
-}
-
-/// What is asked for now, whether it's being done, and what comes next.
-private struct TargetPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    var body: some View {
-        if let guide = recorder.guide {
-            VStack(spacing: 4) {
-                if let step = guide.step {
-                    let left = guide.left(at: recorder.now.elapsed)
-                    ZStack {
-                        Circle().stroke(step.tint.opacity(0.2), lineWidth: 9)
-                        if let left {
-                            Circle().trim(from: 0, to: max(0, min(1, left / step.seconds)))
-                                .stroke(step.tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                        }
-                        VStack(spacing: 0) {
-                            Text(guide.rep.map { "\(step.name) \($0.n)/\($0.of)" } ?? step.name)
-                                .font(WatchInk.label(12)).foregroundStyle(WatchInk.creamSoft)
-                            Text(WorkoutWords.clock(left?.rounded(.up) ?? recorder.now.elapsed))
-                                .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
-                                .foregroundStyle(WatchInk.cream)
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .padding(14)
-                    }
-                    if let target = step.target {
-                        Text(target).font(.system(.footnote, design: .rounded, weight: .heavy)).foregroundStyle(standing(guide).tint).lineLimit(1)
-                    }
-                    HStack {
-                        Text(guide.next.map { "Next: \($0.name.lowercased()), \(WorkoutWords.clock($0.seconds))" } ?? standing(guide).word)
-                            .font(WatchInk.label(12)).foregroundStyle(WatchInk.creamSoft).lineLimit(2).minimumScaleFactor(0.8)
-                        Spacer(minLength: 4)
-                        if guide.steps.count > 1 {
-                            Button { recorder.skipStep() } label: { Image(systemName: "forward.end.fill") }
-                                .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.small)
-                                .accessibilityLabel("Skip to the next part")
-                        }
-                    }
-                } else {
-                    Spacer()
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(WatchInk.good)
-                    Text("All done").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(WatchInk.cream)
-                    Text("Still recording. Swipe right to end it.").font(WatchInk.mono(13)).foregroundStyle(WatchInk.creamSoft).multilineTextAlignment(.center)
-                    Spacer()
-                }
-            }
-        }
-    }
-
-    private func standing(_ guide: WorkoutGuide) -> (word: String, tint: Color) {
-        switch guide.standing(bpm: recorder.now.bpm, pace: recorder.now.pace) {
-        case 1: return ("Too hard", WatchInk.bad)
-        // Too easy isn't a thing an easy one can be.
-        case -1 where guide.step?.kind == .work: return ("Push on", WatchInk.warn)
-        case nil: return ("", WatchInk.creamSoft)
-        default: return ("On it", WatchInk.good)
-        }
-    }
-}
-
-private struct LiftsPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-    @State private var done: Set<Int> = []
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 6) {
-                ForEach(Array((recorder.choice?.lifts ?? []).enumerated()), id: \.offset) { i, lift in
-                    Button { if done.remove(i) == nil { done.insert(i) } } label: {
-                        HStack(alignment: .firstTextBaseline) {
-                            Image(systemName: done.contains(i) ? "checkmark.circle.fill" : "circle").foregroundStyle(WatchInk.good)
-                            // "3 × 8" stays in one piece.
-                            Text(lift.replacingOccurrences(of: " × ", with: "\u{00A0}×\u{00A0}"))
-                                .font(.system(.footnote, design: .rounded, weight: .semibold)).foregroundStyle(WatchInk.cream)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .opacity(done.contains(i) ? 0.55 : 1)
-                }
-            }
-        }
-    }
-}
-
-private struct HeartPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    var body: some View {
-        let n = recorder.now
-        VStack(alignment: .leading, spacing: 4) {
-            Big(value: WorkoutWords.whole(n.bpm), unit: "bpm", tint: WorkoutInk.zone(n.bpm, max: recorder.heartMax), size: 34, symbol: "heart.fill")
-            HStack {
-                Cell(name: "Average", value: WorkoutWords.whole(n.bpmMean))
-                Cell(name: "Highest", value: WorkoutWords.whole(n.bpmMax))
-            }
-            Spacer(minLength: 0)
-            ZoneBars(zones: n.zones, now: n.bpm.flatMap { ZoneClock.zone($0, max: recorder.heartMax) })
-        }
-    }
-}
-
-private struct ZoneBars: View {
-    let zones: ZoneClock
-    var now: Int?
-
-    var body: some View {
-        let most = max(1, zones.seconds.max() ?? 1)
-        VStack(spacing: 3) {
-            ForEach((0..<5).reversed(), id: \.self) { i in
-                HStack(spacing: 5) {
-                    Text(ZoneClock.names[i])
-                        .foregroundStyle(now == i ? WatchInk.cream : WatchInk.creamFaint)
-                        .frame(width: 58, alignment: .leading)
-                    GeometryReader { room in
-                        Capsule().fill(WorkoutInk.zones[i])
-                            .frame(width: max(3, room.size.width * zones.seconds[i] / most))
-                    }
-                    .frame(height: 7)
-                    Text(WorkoutWords.clock(zones.seconds[i])).monospacedDigit().foregroundStyle(WatchInk.creamSoft)
-                        .frame(width: 42, alignment: .trailing)
-                }
-                .font(WatchInk.label(10))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-private struct PacePage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    var body: some View {
-        let n = recorder.now
-        let ride = recorder.choice?.sport.isRide ?? false
-        VStack(alignment: .leading, spacing: 5) {
-            if ride {
-                Big(value: WorkoutWords.one(n.speed.map { $0 * 3.6 }), unit: "km/h", size: 40)
-                HStack {
-                    Cell(name: "Average", value: WorkoutWords.one(n.speedMean.map { $0 * 3.6 }))
-                    Cell(name: "Fastest", value: WorkoutWords.one(n.speedMax * 3.6))
-                }
-                // Only from a meter on the bike, so only with one.
-                if n.power != nil || n.cadence != nil {
-                    HStack {
-                        Cell(name: "Power", value: WorkoutWords.whole(n.power), unit: "W")
-                        Cell(name: "Cadence", value: WorkoutWords.whole(n.cadence), unit: "rpm")
-                    }
-                }
-            } else {
-                Big(value: WorkoutWords.pace(n.pace), unit: "/km", size: 40)
-                HStack {
-                    Cell(name: "Average", value: WorkoutWords.pace(n.paceMean))
-                    Cell(name: "Distance", value: WorkoutWords.km(n.metres), unit: "km")
-                }
-            }
-            Spacer(minLength: 0)
-            if n.splits.isEmpty {
-                Text(ride ? "Every 5 km shows here." : "Each kilometre shows here.").font(WatchInk.label(12)).foregroundStyle(WatchInk.creamFaint)
-            }
-            ForEach(n.splits.suffix(ride ? 2 : 3).reversed()) { split in
-                HStack {
-                    Text("\(split.n * (ride ? 5 : 1)) km").foregroundStyle(WatchInk.creamFaint)
-                    Spacer()
-                    Text(WorkoutWords.clock(split.seconds)).foregroundStyle(WatchInk.cream)
-                    Text(split.bpm.map { "\(Int($0.rounded()))" } ?? "").foregroundStyle(WatchInk.bad).frame(width: 36, alignment: .trailing)
-                }
-                .font(.system(.footnote, design: .rounded, weight: .semibold).monospacedDigit())
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-/// How the running is done. The Watch works these out itself on a wrist, and
-/// only for a run outside on the flat enough, so any can be missing.
-private struct FormPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    var body: some View {
-        let n = recorder.now
-        VStack(alignment: .leading, spacing: 8) {
-            Big(value: WorkoutWords.whole(n.cadence), unit: "steps a minute", size: 38)
-            HStack {
-                Cell(name: "Stride", value: n.stride.map { String(format: "%.2f", $0) } ?? "—", unit: "m")
-                Cell(name: "Power", value: WorkoutWords.whole(n.power), unit: "W")
-            }
-            HStack {
-                Cell(name: "Foot down", value: WorkoutWords.whole(n.contact), unit: "ms")
-                Cell(name: "Bounce", value: WorkoutWords.one(n.bounce), unit: "cm")
-            }
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-private struct ClimbPage: View {
-    @EnvironmentObject private var recorder: WorkoutRecorder
-
-    var body: some View {
-        let n = recorder.now
-        VStack(alignment: .leading, spacing: 8) {
-            Big(value: WorkoutWords.whole(n.climb), unit: "m climbed", size: 38, symbol: "arrow.up.right")
-            HStack {
-                Cell(name: "Height", value: WorkoutWords.whole(n.altitude), unit: "m")
-                Cell(name: "Energy", value: WorkoutWords.whole(n.kcal), unit: "kcal")
-            }
-            Spacer(minLength: 0)
-            Label(signal.text, systemImage: n.fix == nil ? "location.slash.fill" : "location.fill")
-                .font(WatchInk.label(12))
-                .foregroundStyle(signal.tint)
-        }
-    }
-
-    private var signal: (text: String, tint: Color) {
-        guard let fix = recorder.now.fix else { return ("No GPS yet", WatchInk.warn) }
-        return fix <= 20 ? ("GPS good", WatchInk.good) : ("GPS weak, within \(Int(fix)) m", WatchInk.warn)
-    }
 }
 
 // MARK: - Afterwards
 
+/// Where it went, in a ring of how hard it was, and the line out of it through
+/// what it came to. The head of an activity on the phone.
 private struct WorkoutSummary: View {
     @EnvironmentObject private var recorder: WorkoutRecorder
     @State private var effort = 0
 
-    private static let words = ["Not said", "1 · Very easy", "2 · Easy", "3 · Easy", "4 · Moderate", "5 · Moderate", "6 · Moderate", "7 · Hard", "8 · Hard", "9 · Very hard", "10 · All out"]
+    var body: some View {
+        let n = recorder.now, sport = recorder.choice?.sport ?? .other
+        GeometryReader { geo in
+            let ring = geo.size.width * 0.5
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        RouteRing(shape: RouteShape.points(recorder.track), symbol: sport.symbol, zones: n.zones).frame(width: ring, height: ring)
+                        VStack(alignment: .leading, spacing: -3) {
+                            Text(sport.travels ? WorkoutWords.km(n.metres) : WorkoutWords.clock(n.elapsed))
+                                .font(.system(size: 40, weight: .black, design: .rounded).monospacedDigit()).tracking(-1.5)
+                                .lineLimit(1).minimumScaleFactor(0.5)
+                            Text(sport.travels ? "km" : "in all").font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(WatchInk.creamFaint)
+                        }
+                        .foregroundStyle(WatchInk.cream)
+                        Spacer(minLength: 0)
+                    }
+                    WatchLineFall(from: ring / 2)
+                    WorkoutStops(stops: stops(n, sport), symbol: "", joined: true)
+                    asks.padding(.top, 10)
+                }
+                .padding(.horizontal, 4)
+            }
+            .defaultScrollAnchor(WorkoutDemo.name == "saved-foot" ? .bottom : .top)
+        }
+    }
+
+    private func stops(_ n: WorkoutFigures, _ sport: WristSport) -> [WorkoutStop] {
+        var out: [WorkoutStop] = []
+        func add(_ title: String, _ figure: String, _ detail: String? = nil, zone: Int? = 1) {
+            out.append(WorkoutStop(id: title, title: title, detail: detail, figure: figure, state: .done, zone: zone))
+        }
+        if sport.travels {
+            add("Time", WorkoutWords.clock(n.elapsed))
+            if sport.isRide { add("Speed", WorkoutWords.one(n.speedMean.map { $0 * 3.6 }), "km/h, \(WorkoutWords.one(n.speedMax * 3.6)) at most") } else { add("Pace", WorkoutWords.pace(n.paceMean), "a kilometre") }
+        }
+        if let mean = n.bpmMean { add("Heart", WorkoutWords.whole(mean), n.bpmMax.map { "up to \(Int($0.rounded()))" }, zone: ZoneClock.zone(mean, max: recorder.heartMax)) }
+        if sport.travels, recorder.choice?.indoors == false { add("Climb", WorkoutWords.whole(n.climb), "metres", zone: 2) }
+        add("Energy", WorkoutWords.whole(n.kcal), "kcal", zone: 3)
+        return out
+    }
+
+    @ViewBuilder private var asks: some View {
+        let ink = WatchPoster.cream.ground
+        VStack(alignment: .leading, spacing: 6) {
+            if recorder.takesEffort {
+                Text("How hard was it?").font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(WatchInk.cream)
+                Text("1 hardly anything, 10 all you had").font(.system(.caption2, design: .rounded, weight: .medium)).foregroundStyle(WatchInk.creamFaint)
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    ForEach([1, 6], id: \.self) { from in
+                        GridRow {
+                            ForEach(from..<(from + 5), id: \.self) { i in
+                                Button("\(i)") { effort = effort == i ? 0 : i }
+                                    .buttonStyle(WatchBlock(ink: ink, ground: WatchInk.ground, filled: effort == i, tall: 36))
+                            }
+                        }
+                    }
+                }
+            }
+            Button("Done") {
+                if effort > 0 { recorder.rate(effort) }
+                recorder.close()
+            }
+            .buttonStyle(WatchBlock(ink: WatchInk.accent, ground: WatchInk.ground))
+            .padding(.top, 4)
+            Text("It’s in Apple Health. Your iPhone sends it on to SR.").font(.system(.caption2, design: .rounded, weight: .medium)).foregroundStyle(WatchInk.creamFaint)
+        }
+    }
+}
+
+/// North up, in a ring of the time it took by how hard the heart was going.
+private struct RouteRing: View {
+    let shape: [CGPoint]
+    let symbol: String
+    let zones: ZoneClock
 
     var body: some View {
-        let n = recorder.now
-        let sport = recorder.choice?.sport ?? .other
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(recorder.choice?.title ?? "").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(WatchInk.cream)
-                HStack {
-                    Cell(name: "Time", value: WorkoutWords.clock(n.elapsed), tint: WatchInk.accent)
-                    if sport.travels { Cell(name: "Distance", value: WorkoutWords.km(n.metres), unit: "km") }
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height), line = side * 0.095
+            ZStack {
+                Circle().stroke(WatchInk.cream.opacity(0.14), lineWidth: line).padding(line / 2)
+                ForEach(0..<5, id: \.self) { i in
+                    let total = max(1, zones.total), before = zones.seconds.prefix(i).reduce(0, +)
+                    Circle().trim(from: before / total, to: (before + zones.seconds[i]) / total)
+                        .stroke(WorkoutInk.zones[i], lineWidth: line)
+                        .rotationEffect(.degrees(-90))
+                        .padding(line / 2)
                 }
-                HStack {
-                    Cell(name: "Heart", value: WorkoutWords.whole(n.bpmMean), unit: "average")
-                    if sport.isRide {
-                        Cell(name: "Speed", value: WorkoutWords.one(n.speedMean.map { $0 * 3.6 }), unit: "km/h")
-                    } else if sport.travels {
-                        Cell(name: "Pace", value: WorkoutWords.pace(n.paceMean), unit: "/km")
+                if shape.count > 1 {
+                    Canvas { context, size in
+                        let room = size.width * 0.52, off = (size.width - room) / 2
+                        let points = shape.map { CGPoint(x: off + $0.x * room, y: off + $0.y * room) }
+                        var path = Path()
+                        path.addLines(points)
+                        context.stroke(path, with: .color(WatchInk.cream), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                        for (at, open) in [(points.last, true), (points.first, false)] {
+                            guard let at else { continue }
+                            let spot = Path(ellipseIn: CGRect(x: at.x - 4, y: at.y - 4, width: 8, height: 8))
+                            context.stroke(spot, with: .color(WatchInk.ground), lineWidth: 4)
+                            context.fill(spot, with: .color(open ? WatchInk.ground : WatchInk.cream))
+                            if open { context.stroke(spot, with: .color(WatchInk.cream), lineWidth: 2) }
+                        }
                     }
+                } else {
+                    Image(systemName: symbol).font(.system(size: side * 0.3, weight: .semibold)).foregroundStyle(WatchInk.cream)
                 }
-                HStack {
-                    Cell(name: "Energy", value: WorkoutWords.whole(n.kcal), unit: "kcal")
-                    if sport.travels, recorder.choice?.indoors == false { Cell(name: "Climb", value: WorkoutWords.whole(n.climb), unit: "m") }
-                }
-                ZoneBars(zones: n.zones)
-                if recorder.takesEffort {
-                    Picker("How hard was it?", selection: $effort) {
-                        ForEach(0..<Self.words.count, id: \.self) { Text(Self.words[$0]).tag($0) }
-                    }
-                    .pickerStyle(.navigationLink)
-                }
-                Button {
-                    if effort > 0 { recorder.rate(effort) }
-                    recorder.close()
-                } label: { Text("Done").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(WatchInk.accent)
-                    .foregroundStyle(WatchInk.ground)
-                Text("Saved to Apple Health. Your iPhone sends it on.").font(WatchInk.mono(12)).foregroundStyle(WatchInk.creamFaint)
             }
-            .padding(.horizontal, 4)
+            .frame(width: side, height: side)
         }
+        .accessibilityHidden(true)
     }
 }

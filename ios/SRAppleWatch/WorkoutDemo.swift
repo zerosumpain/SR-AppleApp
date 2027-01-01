@@ -19,68 +19,103 @@ enum WorkoutDemo {
         switch name {
         case "controls": return .controls
         case "music": return .music
-        default: return .figures
+        case "lifts": return .lifts
+        default: return .line
         }
     }
 
-    static var page: WorkoutPage {
-        guard let name else { return .now }
-        return WorkoutPage(rawValue: name.replacingOccurrences(of: "ride-", with: "")) ?? .now
-    }
+    static var lens: WorkoutLens? { name.flatMap { WorkoutLens(rawValue: $0.replacingOccurrences(of: "ride-", with: "")) } }
 
     #if DEBUG
     static let plan: WristPlan = {
-        let easy: [Double] = [131, 145]
-        let hard: [Double] = [167, 176]
+        let easy: [Double] = [131, 145], hard: [Double] = [167, 176]
         var reps = [WristStep(kind: .warm, seconds: 600, bpm: easy)]
         for i in 0..<4 {
             reps.append(WristStep(kind: .work, seconds: 240, bpm: hard))
             if i < 3 { reps.append(WristStep(kind: .ease, seconds: 180)) }
         }
         reps.append(WristStep(kind: .cool, seconds: 300))
-        return WristPlan(day: WristPlan.day(of: Date()), word: "Intervals", line: "Rested, so today is the hard one.", stop: false,
+        return WristPlan(day: WristPlan.day(of: Date()), word: "Intervals", line: "Rested, so today is the hard one.", ground: "orange", stop: false,
                          heart: .init(rest: 50, max: 186, easy: easy), sessions: [
             WristSession(id: "today", title: "Intervals", sport: "run", minutes: 40, km: 7.2, how: "Four hard efforts of four minutes, with three minutes easy between.", first: nil, steps: reps, lifts: []),
-            WristSession(id: "easier", title: "Keep it easy", sport: "run", minutes: 35, km: 5.6, how: "You should be able to talk the whole way.", first: nil, steps: [WristStep(kind: .steady, seconds: 2100, bpm: easy)], lifts: []),
-            WristSession(id: "strength", title: "Weights", sport: "strength", minutes: 40, km: nil, how: "Stop each set with two left in you.", first: nil, steps: [], lifts: ["Leg press, 3 × 8", "Romanian deadlift, 3 × 8", "Calf raise, 3 × 12", "Row, 3 × 10"]),
+            WristSession(id: "easier", title: "Easy", label: "Make it easier", sport: "run", minutes: 50, km: 7.6, how: "You should be able to talk the whole way.", first: nil, steps: [WristStep(kind: .steady, seconds: 3000, bpm: easy)], lifts: []),
+            WristSession(id: "strength", title: "Strength A", sport: "strength", minutes: 40, km: nil, how: "Stop each set with two left in you.", first: nil, steps: [], lifts: ["Leg press, 3 × 8", "Romanian deadlift, 3 × 8", "Calf raise, 3 × 12", "Row, 3 × 10"]),
         ])
     }()
+
+    private static let snapshot: WatchSnapshot = {
+        func figure(_ key: String, _ label: String, _ display: String, _ unit: String?, _ fraction: Double? = nil) -> WatchSnapshot.Figure {
+            .init(key: key, label: label, display: display, unit: unit, fraction: fraction)
+        }
+        return WatchSnapshot(generatedAt: Date(), readiness: figure("readiness", "Primed", "72", nil, 0.72), recovery: figure("recovery", "Recovery", "68", "%", 0.68),
+                             figures: [figure("hrv", "HRV", "64", "ms"), figure("rhr", "Resting", "52", "bpm"), figure("sleep", "Sleep", "7h 24m", nil)],
+                             healthUpdatedAt: nil, alerts: [], unread: 0, showsAlerts: false, sync: .init(queued: 0, lastUpload: nil, gate: nil),
+                             connectionNeedsFixing: false, pinnedFlows: [], canAsk: false, workouts: plan)
+    }()
+
+    private enum Kind { case reps, easy, free, ride, lifts }
 
     /// Call once, at launch.
     static func begin() {
         guard let name else { return }
-        WatchModel.shared.pretend(plan: plan)
-        guard !["today", "train", "session", "free", "voice"].contains(name) else { return }
-        let recorder = WorkoutRecorder.shared
-        let ride = name.hasPrefix("ride-")
+        WatchModel.shared.pretend(snapshot)
+        guard !["today", "train", "train-foot", "session", "session-foot", "free", "voice"].contains(name) else { return }
+
+        let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : name == "open" ? .free : .reps
         let choice: WorkoutChoice
-        if ride {
-            choice = .free(.ride, indoors: false, minutes: 90, easy: true, heart: plan.heart)
-        } else {
-            choice = .planned(plan.sessions[name == "lifts" ? 2 : 0], heart: plan.heart, indoors: false)
+        let end: Int
+        switch kind {
+        case .reps: (choice, end) = (.planned(plan.sessions[0], heart: plan.heart, indoors: false), 1183)
+        case .easy: (choice, end) = (.planned(plan.sessions[1], heart: plan.heart, indoors: false), 1690)
+        case .lifts: (choice, end) = (.planned(plan.sessions[2], heart: plan.heart, indoors: false), 754)
+        case .free: (choice, end) = (.free(.run, indoors: false, minutes: nil, easy: false, heart: plan.heart), 1562)
+        case .ride: (choice, end) = (.free(.ride, indoors: false, minutes: nil, easy: false, heart: plan.heart), 2950)
         }
-        // Run through the real rules to where the photograph is taken.
-        var guide = WorkoutGuide(choice)
-        let at: Double = ride ? 2950 : 1103
-        for t in 0...Int(at) { _ = guide.tick(.init(at: Double(t), bpm: 150)) }
-        var n = WorkoutFigures()
-        (n.elapsed, n.bpm, n.bpmMean, n.bpmMax, n.kcal) = (at, ride ? 139 : 171, ride ? 134 : 152, ride ? 156 : 179, ride ? 412 : 236)
-        for (bpm, seconds) in [(100.0, 62), (120, 240), (138, 431), (158, 212), (172, 158)] {
-            for _ in 0..<seconds { n.zones.add(1, bpm: bpm, max: 186) }
+
+        // A run through the real rules, a second at a time, to where the
+        // photograph is taken.
+        var guide = WorkoutGuide(choice), story = WorkoutStory(), n = WorkoutFigures()
+        var book = SplitBook(every: kind == .ride ? 5000 : 1000), cue: WorkoutGuide.Cue?
+        var track: [(lat: Double, lon: Double)] = [], bpm = 96.0, metres = 0.0, cueAt = 0
+        for t in 0...end {
+            let x = Double(t), wander = 6 * sin(x / 41) + 4 * sin(x / 13)
+            let hard = guide.step?.kind == .work, easing = guide.step?.kind == .ease
+            let target: Double = kind == .lifts ? 112 + 14 * sin(x / 40) : kind == .ride ? 138 + 14 * sin(x / 260) : hard ? 173 : easing ? 138 : name == "over" && t > 1400 ? 160 : 139
+            bpm += (target + wander - bpm) / 32
+            let speed = kind == .lifts ? 0 : kind == .ride ? 7.4 + sin(x / 90) * 1.6 : (hard ? 3.55 : easing ? 2.2 : 2.68) + sin(x / 50) * 0.12
+            metres += speed
+            (n.elapsed, n.metres, n.bpm) = (x, metres, bpm)
+            (n.pace, n.speed, n.speedMax) = (speed > 0 ? 1000 / speed : nil, speed, max(n.speedMax, speed * 1.3))
+            n.height = 14 * sin(x / 310) + 5 * sin(x / 90)
+            if kind != .ride && kind != .lifts { (n.cadence, n.power) = (164 + (hard ? 12 : 0) + 3 * sin(x / 30), (hard ? 318 : 241) + 14 * sin(x / 22)) }
+            n.bpmMax = max(n.bpmMax ?? 0, bpm)
+            n.zones.add(1, bpm: bpm, max: 186)
+            let split = kind == .lifts ? nil : book.add(at: x, dt: 1, metres: metres, bpm: bpm)
+            for said in guide.tick(.init(at: x, bpm: bpm, pace: n.pace, split: split)) where said.kind != .soon {
+                if name.hasPrefix("cue"), wants(name, said) { (cue, cueAt) = (said, t) }
+            }
+            story.entered(guide.index, at: guide.stepBegan)
+            story.add(n.sample)
+            if t % 12 == 0 {
+                let a = x / 1183 * 2 * .pi
+                track.append((54.52 + 0.006 * sin(a) + 0.002 * sin(3 * a), -1.55 + 0.011 * cos(a) + 0.003 * sin(2 * a)))
+            }
         }
-        (n.climb, n.altitude, n.fix) = (ride ? 214 : 31, 58, 6)
-        if name != "lifts" {
-            n.metres = ride ? 21_340 : 3280
-            (n.pace, n.speed, n.speedMax) = (288, ride ? 7.4 : 3.47, 12.9)
-            (n.cadence, n.power) = ride ? (nil, nil) : (174, 288)
-            (n.stride, n.bounce, n.contact) = (1.19, 8.4, 236)
-            n.splits = ride
-                ? [.init(n: 1, seconds: 702, bpm: 128), .init(n: 2, seconds: 688, bpm: 133), .init(n: 3, seconds: 731, bpm: 139), .init(n: 4, seconds: 655, bpm: 137)]
-                : [.init(n: 1, seconds: 372, bpm: 138), .init(n: 2, seconds: 341, bpm: 149), .init(n: 3, seconds: 318, bpm: 163)]
+        _ = cueAt
+        n.splits = book.splits
+        (n.bpmMean, n.kcal, n.climb, n.altitude, n.fix) = (kind == .lifts ? 109 : 152, kind == .ride ? 412 : kind == .lifts ? 131 : 286, kind == .ride ? 214 : 31, 58, 6)
+        (n.stride, n.bounce, n.contact) = (1.19, 8.4, 236)
+        let stage: WorkoutRecorder.Stage = name == "count" ? .counting(3) : name.hasPrefix("saved") ? .saved : name == "paused" ? .paused : .running
+        WorkoutRecorder.shared.pretend(choice, guide: guide, now: n, story: story, track: track, lifts: [0, 1], cue: cue, stage: stage)
+    }
+
+    private static func wants(_ name: String, _ cue: WorkoutGuide.Cue) -> Bool {
+        switch name {
+        case "cue-slow": return cue.kind == .slower
+        case "cue-hard": return cue.kind == .step && cue.word == "Hard"
+        case "cue-split": return cue.kind == .split
+        default: return cue.kind == .step
         }
-        let cue = name == "cue" ? WorkoutGuide.Cue(kind: .slower, say: nil, show: "Slow down · 181") : nil
-        let stage: WorkoutRecorder.Stage = name == "count" ? .counting(3) : name == "saved" ? .saved : name == "paused" ? .paused : .running
-        recorder.pretend(choice, guide: guide, now: n, cue: cue, stage: stage)
     }
     #endif
 }

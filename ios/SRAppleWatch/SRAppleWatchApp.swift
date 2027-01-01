@@ -72,7 +72,7 @@ struct WatchRoot: View {
         Group {
             if recorder.isOn {
                 WorkoutScreen()
-            } else if ["session", "free", "voice"].contains(WorkoutDemo.name ?? "") {
+            } else if ["session", "session-foot", "free", "voice"].contains(WorkoutDemo.name ?? "") {
                 NavigationStack { demoPage }
             } else {
                 pages
@@ -111,7 +111,7 @@ struct WatchRoot: View {
 
     private enum Page: Hashable { case today, train, alerts, flows, status }
 
-    private static var opensOn: Page { WorkoutDemo.name == "train" ? .train : .today }
+    private static var opensOn: Page { WorkoutDemo.name?.hasPrefix("train") == true ? .train : .today }
 
     private var pages: some View {
         NavigationStack {
@@ -130,7 +130,7 @@ struct WatchRoot: View {
     @ViewBuilder private var demoPage: some View {
         if let plan = model.snapshot.workouts, let first = plan.sessions.first {
             switch WorkoutDemo.name {
-            case "session": WorkoutPlannedPage(session: first, heart: plan.heart)
+            case "session", "session-foot": WorkoutPlannedPage(session: first, plan: plan)
             case "free": WorkoutFreePage(sport: .ride, heart: plan.heart)
             default: WorkoutSettingsPage()
             }

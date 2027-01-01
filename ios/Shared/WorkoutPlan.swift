@@ -20,6 +20,8 @@ struct WristPlan: Codable, Hashable {
     /// The coach's word and line for the day, which still stand on a day off.
     let word: String
     let line: String
+    /// The poster it's on: "orange", "petrol". The site's name for the colour.
+    var ground: String?
     /// Told not to train. Nothing is offered, and the line is shown first.
     let stop: Bool
     let heart: Heart
@@ -36,6 +38,8 @@ struct WristPlan: Codable, Hashable {
 struct WristSession: Codable, Hashable, Identifiable {
     let id: String
     let title: String
+    /// What picks it out of a list: "Only 20 minutes". The title is what it is.
+    var label: String?
     let sport: String
     let minutes: Double
     let km: Double?
@@ -78,6 +82,13 @@ struct WristStep: Codable, Hashable {
     private static func pair(_ v: [Double]??) -> [Double]? {
         guard let v = v ?? nil, v.count == 2, v[0] > 0, v[0] <= v[1] else { return nil }
         return v
+    }
+
+    /// What it's held to, as a wrist shows it.
+    var target: String? {
+        if let b = bpm { return kind == .work ? "\(Int(b[0]))–\(Int(b[1])) bpm" : "under \(Int(b[1]))" }
+        if let p = pace { return "\(WorkoutWords.pace(p[0]))–\(WorkoutWords.pace(p[1])) /km" }
+        return nil
     }
 
     var name: String {

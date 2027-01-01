@@ -19,7 +19,10 @@ struct WorkoutGuide: Codable, Equatable {
         let kind: Kind
         /// Nil is a tap on the wrist and nothing said.
         let say: String?
-        let show: String
+        /// What the screen becomes for a moment: a word or two as big as they go,
+        /// and a line under them.
+        let word: String
+        var line: String = ""
     }
 
     struct Settings: Codable, Equatable {
@@ -55,6 +58,8 @@ struct WorkoutGuide: Codable, Equatable {
     private var okSince: Double?
     private var toldAt: Double?
     private var told = 0
+    /// Times brought back to it in this step. After the first, it's said half as often.
+    private var backs = 0
     private var praisedAt: Double?
     private var highSince: Double?
     private var highAt: Double?
@@ -107,7 +112,7 @@ struct WorkoutGuide: Codable, Equatable {
         var out: [Cue] = []
         if !started {
             started = true
-            out.append(Cue(kind: .start, say: opening, show: title))
+            out.append(Cue(kind: .start, say: opening, word: title, line: first))
         }
         out += move(r.at)
         if let split = r.split, settings.splits, sport.travels { out.append(said(split)) }
@@ -138,13 +143,20 @@ struct WorkoutGuide: Codable, Equatable {
     private mutating func enter(_ to: Int, at: Double) -> [Cue] {
         index = to
         stepBegan = at
-        (offSince, okSince, toldAt, told, offWay) = (nil, nil, nil, 0, 0)
+        (offSince, okSince, toldAt, told, offWay, backs) = (nil, nil, nil, 0, 0, 0)
         guard to < steps.count else {
             finished = true
-            return [Cue(kind: .done, say: ending, show: "Done")]
+            return [Cue(kind: .done, say: ending, word: "Done", line: "\(WorkoutWords.spell(steps.reduce(0) { $0 + $1.seconds })). Still recording.")]
         }
         let s = steps[to]
-        return [Cue(kind: .step, say: words(for: s), show: s.name)]
+        return [Cue(kind: .step, say: words(for: s), word: s.name, line: [rep.map { "\($0.n) of \($0.of)" }, WorkoutWords.clock(s.seconds), s.target].compactMap { $0 }.joined(separator: " · "))]
+    }
+
+    /// The first thing asked for, under the title.
+    private var first: String {
+        guard let s = steps.first else { return "Off you go" }
+        let time = s.seconds > 86_400 ? nil : WorkoutWords.clock(s.seconds)
+        return [steps.count > 1 ? s.name : nil, time, s.target].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var opening: String {
@@ -186,10 +198,11 @@ struct WorkoutGuide: Codable, Equatable {
 
     private func said(_ s: SplitBook.Split) -> Cue {
         let pulse = s.bpm.map { " Heart rate \(Int($0.rounded()))." } ?? ""
+        let beat = s.bpm.map { " · \(Int($0.rounded())) bpm" } ?? ""
         if sport.isRide {
-            return Cue(kind: .split, say: "\(s.n * 5) kilometres. \(WorkoutWords.spell(s.seconds)) for the last five.\(pulse)", show: "\(s.n * 5) km · \(WorkoutWords.clock(s.seconds))")
+            return Cue(kind: .split, say: "\(s.n * 5) kilometres. \(WorkoutWords.spell(s.seconds)) for the last five.\(pulse)", word: WorkoutWords.clock(s.seconds), line: "\(s.n * 5) km\(beat)")
         }
-        return Cue(kind: .split, say: "\(WorkoutWords.counted(s.n, "kilometre")). \(WorkoutWords.spellPace(s.seconds)) for that one.\(pulse)", show: "\(s.n) km · \(WorkoutWords.clock(s.seconds))")
+        return Cue(kind: .split, say: "\(WorkoutWords.counted(s.n, "kilometre")). \(WorkoutWords.spellPace(s.seconds)) for that one.\(pulse)", word: WorkoutWords.clock(s.seconds), line: "Kilometre \(s.n)\(beat)")
     }
 
     // MARK: Keeping to it
@@ -204,15 +217,15 @@ struct WorkoutGuide: Codable, Equatable {
             if okSince == nil { okSince = r.at }
             guard told > 0, let ok = okSince, r.at - ok >= 20 else { return nil }
             told = 0
-            toldAt = nil
+            backs += 1
             guard praisedAt.map({ r.at - $0 > 300 }) ?? true else { return nil }
             praisedAt = r.at
-            return Cue(kind: .good, say: "That’s it. Hold that.", show: "On it")
+            return Cue(kind: .good, say: "That’s it. Hold that.", word: "That’s it", line: "Hold that")
         }
         okSince = nil
         if way != offWay { (offSince, offWay) = (r.at, way) }
         guard gone >= grace(s), s.seconds - gone > 20, r.at - (offSince ?? r.at) >= (s.bpm != nil ? Self.sustained : Self.paceSustained) else { return nil }
-        if let toldAt, r.at - toldAt < Self.gap * pow(2, Double(min(3, told - 1))) { return nil }
+        if let toldAt, r.at - toldAt < Self.gap * pow(2, Double(min(3, max(0, told - 1) + min(1, backs)))) { return nil }
         toldAt = r.at
         told += 1
         return wording(s, r, way)
@@ -240,22 +253,22 @@ struct WorkoutGuide: Codable, Equatable {
     }
 
     private func wording(_ s: WristStep, _ r: Reading, _ way: Int) -> Cue {
-        let again = told > 1
         if let b = s.bpm, let bpm {
             let now = Int(bpm.rounded())
             if way > 0 {
-                let text = s.kind == .work ? "Heart rate \(now). Hold back a little, so you can finish them all."
-                    : again ? "Still \(now). \(sport.isRun ? "Walk for a minute if you need to." : "Ease right off.") You want under \(Int(b[1]))."
-                    : "Slow down a little. Heart rate \(now), and you want under \(Int(b[1]))."
-                return Cue(kind: .slower, say: text, show: "Slow down · \(now)")
+                let text = s.kind == .work ? "Heart rate \(now). Hold back a little, so you can finish."
+                    : told == 1 ? "Slow down a little. Heart rate \(now), and you want under \(Int(b[1]))."
+                    : told == 2 ? "Still \(now). \(sport.isRun ? "Walk for a minute if you need to." : "Ease right off.") You want under \(Int(b[1]))."
+                    : "Heart rate \(now). Still too high."
+                return Cue(kind: .slower, say: text, word: s.kind == .work ? "Hold back" : "Slow down", line: "\(now). You want under \(Int(b[1]))")
             }
-            return Cue(kind: .faster, say: "Push on. Heart rate \(now), and you’re after \(Int(b[0])).", show: "Push on · \(now)")
+            return Cue(kind: .faster, say: "Push on. Heart rate \(now), and you’re after \(Int(b[0])).", word: "Push on", line: "\(now). You’re after \(Int(b[0]))")
         }
         let pace = r.pace ?? 0
         let p = s.pace ?? [0, 0]
         return way > 0
-            ? Cue(kind: .slower, say: "Too quick. That’s \(WorkoutWords.spellPace(pace)) a kilometre. Ease back to \(WorkoutWords.spellPace(p[0])).", show: "Ease back · \(WorkoutWords.pace(pace))")
-            : Cue(kind: .faster, say: "Pick it up. That’s \(WorkoutWords.spellPace(pace)) a kilometre, and you’re after \(WorkoutWords.spellPace(p[1])).", show: "Pick it up · \(WorkoutWords.pace(pace))")
+            ? Cue(kind: .slower, say: "Too quick. That’s \(WorkoutWords.spellPace(pace)) a kilometre. Ease back to \(WorkoutWords.spellPace(p[0])).", word: "Ease back", line: "\(WorkoutWords.pace(pace)). You want \(WorkoutWords.pace(p[0]))")
+            : Cue(kind: .faster, say: "Pick it up. That’s \(WorkoutWords.spellPace(pace)) a kilometre, and you’re after \(WorkoutWords.spellPace(p[1])).", word: "Pick it up", line: "\(WorkoutWords.pace(pace)). You’re after \(WorkoutWords.pace(p[1]))")
     }
 
     /// As high as it goes, with nothing hard asked for. Said whatever the settings are.
@@ -264,19 +277,19 @@ struct WorkoutGuide: Codable, Equatable {
         if highSince == nil { highSince = at }
         guard at - (highSince ?? at) >= 30, highAt.map({ at - $0 > 180 }) ?? true else { return nil }
         highAt = at
-        return Cue(kind: .high, say: "Your heart rate is \(Int(bpm.rounded())), about as high as it goes. Slow to a walk. If you feel unwell, stop.", show: "Very high · \(Int(bpm.rounded()))")
+        return Cue(kind: .high, say: "Your heart rate is \(Int(bpm.rounded())), about as high as it goes. Slow to a walk. If you feel unwell, stop.", word: "Walk", line: "\(Int(bpm.rounded())). That’s as high as it goes")
     }
 
     // MARK: How long is left
 
     private mutating func timing(_ at: Double) -> Cue? {
         guard let s = step, let left = left(at: at) else { return nil }
-        if left <= 3, mark("soon\(index)") { return Cue(kind: .soon, say: nil, show: "\(next?.name ?? "Done") next") }
+        if left <= 3, mark("soon\(index)") { return Cue(kind: .soon, say: nil, word: next?.name ?? "Done", line: "In three") }
         if steps.count == 1, s.seconds >= 1200 {
-            if left <= s.seconds / 2, left > s.seconds / 2 - 30, mark("half") { return Cue(kind: .time, say: "Halfway. \(WorkoutWords.spell(left)) to go.", show: "Halfway") }
-            if left <= 300, left > 270, mark("five") { return Cue(kind: .time, say: "5 minutes left.", show: "5 min left") }
+            if left <= s.seconds / 2, left > s.seconds / 2 - 30, mark("half") { return Cue(kind: .time, say: "Halfway. \(WorkoutWords.spell(left)) to go.", word: "Halfway", line: "\(WorkoutWords.clock(left.rounded())) to go") }
+            if left <= 300, left > 270, mark("five") { return Cue(kind: .time, say: "5 minutes left.", word: "5:00", line: "left") }
         }
-        if s.kind == .work, s.seconds >= 240, left <= 60, left > 40, mark("minute\(index)") { return Cue(kind: .time, say: "One minute left.", show: "1 min left") }
+        if s.kind == .work, s.seconds >= 240, left <= 60, left > 40, mark("minute\(index)") { return Cue(kind: .time, say: "One minute left.", word: "1:00", line: "left of this one") }
         return nil
     }
 

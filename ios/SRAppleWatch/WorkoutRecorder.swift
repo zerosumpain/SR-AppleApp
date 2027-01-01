@@ -28,10 +28,16 @@ struct WorkoutFigures: Equatable {
     var contact: Double?
     var climb: Double = 0
     var altitude: Double?
+    /// Up or down from where it started, by the barometer.
+    var height: Double?
     /// How many metres out a fix may be. Nil is none yet.
     var fix: Double?
     var zones = ZoneClock()
     var splits: [SplitBook.Split] = []
+
+    var sample: WorkoutSample {
+        WorkoutSample(at: elapsed, metres: metres, bpm: bpm, pace: pace, cadence: cadence, power: power, height: height)
+    }
 
     var paceMean: Double? { metres > 50 ? elapsed / metres * 1000 : nil }
     var speedMean: Double? { metres > 50 && elapsed > 0 ? metres / elapsed : nil }
@@ -55,6 +61,11 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     @Published private(set) var choice: WorkoutChoice?
     @Published private(set) var guide: WorkoutGuide?
     @Published private(set) var now = WorkoutFigures()
+    /// What the line is drawn from.
+    @Published private(set) var story = WorkoutStory()
+    /// Where it has been, a fix every few metres.
+    private(set) var track: [(lat: Double, lon: Double)] = []
+    @Published private(set) var liftsDone: Set<Int> = []
     /// The last thing said, on the screen for a few seconds.
     @Published private(set) var cue: WorkoutGuide.Cue?
 
@@ -217,6 +228,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
                     Task { @MainActor in
                         guard let self, self.stage == .running else { return }
                         self.climb.add(height)
+                        self.now.height = height
                     }
                 }
             }
@@ -248,6 +260,9 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         for fix in good {
             if let lastFix { gpsMetres += fix.distance(from: lastFix) }
             lastFix = fix
+            if track.last.map({ CLLocation(latitude: $0.lat, longitude: $0.lon).distance(from: fix) > 8 }) ?? true {
+                track.append((fix.coordinate.latitude, fix.coordinate.longitude))
+            }
         }
         route?.insertRouteData(good) { _, _ in }
     }
@@ -307,8 +322,11 @@ final class WorkoutRecorder: NSObject, ObservableObject {
 
         let cues = guide.tick(.init(at: at, bpm: n.bpm, pace: n.pace, split: split))
         self.guide = guide
+        story.entered(guide.index, at: guide.stepBegan)
+        story.add(n.sample)
         cues.forEach(give)
         if Int(at) % 15 == 0 { keep() }
+        if Int(at) % 60 == 0 { keepStory() }
     }
 
     private func latest(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, within seconds: Double) -> Double? {
@@ -326,17 +344,28 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         self.cue = cue
         cueTask?.cancel()
         cueTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             self?.cue = nil
         }
         if let say = cue.say { WatchVoice.shared.say(say) }
     }
 
+    /// Seen, and out of the way.
+    func seen() {
+        cueTask?.cancel()
+        cue = nil
+    }
+
+    func toggleLift(_ i: Int) {
+        if liftsDone.remove(i) == nil { liftsDone.insert(i) }
+    }
+
     func skipStep() {
         guard var guide, stage == .running else { return }
         let cues = guide.skip(at: now.elapsed)
         self.guide = guide
+        story.entered(guide.index, at: guide.stepBegan)
         cues.forEach(give)
     }
 
@@ -388,6 +417,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         stage = .saving
         stopSensors()
         Self.defaults.removeObject(forKey: Self.keptKey)
+        Self.defaults.removeObject(forKey: Self.storyKey)
         guard keeping else {
             builder.discardWorkout()
             session.end()
@@ -428,6 +458,9 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     /// How hard it felt, 1 to 10, where Apple Health keeps it. The coach weighs
     /// a session by it.
     var takesEffort: Bool {
+        #if DEBUG
+        if WorkoutDemo.name != nil { return true }
+        #endif
         if #available(watchOS 11.0, *) { return workout != nil }
         return false
     }
@@ -451,6 +484,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         (session, builder, route, workout) = (nil, nil, nil, nil)
         (choice, guide, cue) = (nil, nil, nil)
         now = WorkoutFigures()
+        (story, track, liftsDone) = (WorkoutStory(), [], [])
         (lastAt, gpsMetres, steps, lastFix) = (0, 0, nil, nil)
         climb = ClimbCounter()
         (keeping, finishing) = (true, false)
@@ -469,13 +503,26 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         let speedMax: Double
     }
 
+    /// Longer, so it's put away less often. Losing the last minute of a drawing is no loss.
+    private struct KeptStory: Codable {
+        let story: WorkoutStory
+        let track: [[Double]]
+        let lifts: Set<Int>
+    }
+
     private static let keptKey = "workout.kept"
+    private static let storyKey = "workout.story"
     private static let defaults = UserDefaults.standard
 
     private func keep() {
         guard let choice, let guide else { return }
         let kept = Kept(choice: choice, guide: guide, book: book, climb: climb, zones: now.zones, gpsMetres: gpsMetres, speedMax: now.speedMax)
         Self.defaults.set(try? JSONEncoder().encode(kept), forKey: Self.keptKey)
+    }
+
+    private func keepStory() {
+        let kept = KeptStory(story: story, track: track.map { [$0.lat, $0.lon] }, lifts: liftsDone)
+        Self.defaults.set(try? JSONEncoder().encode(kept), forKey: Self.storyKey)
     }
 
     /// watchOS opens the app again after a crash with the workout still going.
@@ -505,6 +552,11 @@ final class WorkoutRecorder: NSObject, ObservableObject {
             now.speedMax = kept.speedMax
             gpsMetres = kept.gpsMetres
         }
+        if let data = Self.defaults.data(forKey: Self.storyKey), let kept = try? JSONDecoder().decode(KeptStory.self, from: data) {
+            story = kept.story
+            track = kept.track.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
+            liftsDone = kept.lifts
+        }
         lastAt = builder?.elapsedTime ?? 0
         startSensors(choice)
         stage = session.state == .paused ? .paused : .running
@@ -514,7 +566,8 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     #if DEBUG
     /// A screen with figures on it, for the simulator, which has no heart and
     /// goes nowhere. See `WorkoutDemo`.
-    func pretend(_ choice: WorkoutChoice, guide: WorkoutGuide?, now: WorkoutFigures, cue: WorkoutGuide.Cue?, stage: Stage) {
+    func pretend(_ choice: WorkoutChoice, guide: WorkoutGuide?, now: WorkoutFigures, story: WorkoutStory, track: [(lat: Double, lon: Double)], lifts: Set<Int>, cue: WorkoutGuide.Cue?, stage: Stage) {
+        (self.story, self.track, liftsDone) = (story, track, lifts)
         self.choice = choice
         self.guide = guide
         self.now = now

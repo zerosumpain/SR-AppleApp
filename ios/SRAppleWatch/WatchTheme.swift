@@ -47,32 +47,6 @@ enum WatchInk {
     }
 }
 
-/// A score as a ring with its number inside.
-struct WatchRing: View {
-    let fraction: Double?
-    let value: String
-    let tint: Color
-    var lineWidth: CGFloat = 5
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(tint.opacity(0.2), lineWidth: lineWidth)
-            if let fraction {
-                Circle()
-                    .trim(from: 0, to: max(0, min(1, fraction)))
-                    .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            Text(value)
-                .font(WatchInk.figure(15))
-                .foregroundStyle(fraction == nil ? WatchInk.creamFaint : WatchInk.cream)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .padding(lineWidth + 2)
-        }
-    }
-}
-
 /// "12m", "3h", "2d" — a compact age for a wrist.
 func watchAgo(_ iso: String, now: Date = Date()) -> String {
     let withFraction = ISO8601DateFormatter()

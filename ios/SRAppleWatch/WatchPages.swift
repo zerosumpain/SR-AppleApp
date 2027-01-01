@@ -2,8 +2,9 @@ import SwiftUI
 
 // MARK: - Today
 
-/// Three rings — Move (read here), Recovery and Readiness (from the phone) —
-/// then the figures /health leads with, and a way to start a question.
+/// Three rings in one — Move (read here), Recovery and Readiness (from the
+/// phone) — and the line out of them, as on the phone: today's session, the
+/// figures /health leads with, then a way to start a question.
 struct WatchTodayPage: View {
     @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var move: WatchMove
@@ -12,42 +13,25 @@ struct WatchTodayPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    ring(label: "MOVE", fraction: move.reading?.fraction,
-                         value: move.reading.map { "\(Int(($0.fraction * 100).rounded()))" } ?? "—",
-                         tint: WatchInk.move)
-                    ring(label: "RECOV", fraction: snapshot.recovery?.fraction,
-                         value: snapshot.recovery?.display ?? "—", tint: WatchInk.recovery)
-                    ring(label: "READY", fraction: snapshot.readiness?.fraction,
-                         value: snapshot.readiness?.display ?? "—", tint: WatchInk.readiness)
-                }
-
-                if let readiness = snapshot.readiness {
-                    Text(readiness.label.uppercased())
-                        .font(WatchInk.label())
-                        .foregroundStyle(WatchInk.readiness)
-                        .lineLimit(1)
-                }
-
-                if let plan = snapshot.workouts, plan.isFor(Date()), let session = plan.sessions.first {
-                    NavigationLink {
-                        WorkoutPlannedPage(session: session, heart: plan.heart)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: WristSport(coach: session.sport).symbol).font(.title3.weight(.semibold))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(session.title).font(.system(.body, design: .rounded, weight: .heavy))
-                                Text(session.summary).font(WatchInk.mono(12)).opacity(0.75)
-                            }
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(WatchInk.ground)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    WatchRings(shares: [(move.reading?.fraction, WatchInk.move), (snapshot.recovery?.fraction, WatchInk.recovery), (snapshot.readiness?.fraction, WatchInk.readiness)])
+                        .frame(width: 78, height: 78)
+                    VStack(alignment: .leading, spacing: -3) {
+                        Text(snapshot.readiness?.display ?? "—")
+                            .font(.system(size: 46, weight: .black, design: .rounded)).foregroundStyle(WatchInk.cream)
+                        Text(snapshot.readiness?.label ?? "No reading yet")
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy)).foregroundStyle(WatchInk.readiness)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(WatchInk.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                WatchLineFall(from: 39, tint: WatchInk.readiness, tall: 18)
+                let stops = self.stops
+                ForEach(Array(stops.enumerated()), id: \.offset) { i, stop in
+                    row(stop, last: i == stops.count - 1, next: i + 1 < stops.count ? stops[i + 1].tint : stop.tint)
                 }
 
                 if move.needsPermission {
@@ -55,23 +39,6 @@ struct WatchTodayPage: View {
                         Task { await move.requestPermission() }
                     }
                     .font(WatchInk.mono(12))
-                }
-
-                ForEach(snapshot.figures) { figure in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(figure.label.uppercased())
-                            .font(WatchInk.label())
-                            .foregroundStyle(WatchInk.creamFaint)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(figure.display)
-                            .font(WatchInk.figure(15))
-                            .foregroundStyle(WatchInk.cream)
-                        if let unit = figure.unit {
-                            Text(unit).font(WatchInk.mono(11)).foregroundStyle(WatchInk.creamFaint)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
                 }
 
                 if snapshot.canAsk {
@@ -103,24 +70,75 @@ struct WatchTodayPage: View {
         .navigationTitle("Today")
     }
 
-    private func ring(label: String, fraction: Double?, value: String, tint: Color) -> some View {
-        VStack(spacing: 3) {
-            WatchRing(fraction: fraction, value: value, tint: tint)
-                .frame(width: 44, height: 44)
-            Text(label)
-                .font(WatchInk.label(10))
-                .foregroundStyle(WatchInk.creamFaint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    private struct Stop {
+        let symbol: String
+        let tint: Color
+        let title: String
+        var detail: String?
+        var figure: String?
+        var unit: String?
+        var session: WristSession?
+    }
+
+    /// Today's session first: it's the one thing here that can be done.
+    private var stops: [Stop] {
+        var out: [Stop] = []
+        if let plan = snapshot.workouts, plan.isFor(Date()) {
+            if let session = plan.sessions.first(where: { $0.id == "today" }) {
+                out.append(Stop(symbol: WristSport(coach: session.sport).symbol, tint: WatchInk.warn, title: plan.word, detail: session.summary, session: session))
+            } else {
+                out.append(Stop(symbol: plan.stop ? "exclamationmark" : "moon.fill", tint: plan.stop ? WatchInk.bad : WatchInk.warn, title: plan.word, detail: "Your coach, today"))
+            }
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label.capitalized) \(value)")
+        if let move = move.reading {
+            out.append(Stop(symbol: "flame.fill", tint: WatchInk.move, title: "Move", figure: "\(Int(move.value.rounded()))", unit: "of \(Int(move.goal.rounded()))"))
+        }
+        if let recovery = snapshot.recovery {
+            out.append(Stop(symbol: "battery.75percent", tint: WatchInk.recovery, title: recovery.label, figure: recovery.display, unit: recovery.unit))
+        }
+        let symbols = ["hrv": "waveform.path.ecg", "rhr": "heart.fill", "sleep": "bed.double.fill"]
+        for figure in snapshot.figures {
+            out.append(Stop(symbol: symbols[figure.key] ?? "circle.fill", tint: WatchInk.accent, title: figure.label, figure: figure.display, unit: figure.unit))
+        }
+        return out
+    }
+
+    @ViewBuilder private func row(_ stop: Stop, last: Bool, next: Color) -> some View {
+        let line = WatchLineRow(mark: .symbol(stop.symbol, stop.tint), below: last ? .none : .solid, tintAbove: stop.tint, tintBelow: next, tall: stop.session == nil ? 36 : 46) {
+            HStack(spacing: 4) {
+                WatchStopWords(title: stop.title, detail: stop.detail, figure: stop.figure, unit: stop.unit, strong: stop.session != nil)
+                if stop.session != nil { Image(systemName: "play.fill").font(.footnote.weight(.bold)).foregroundStyle(stop.tint) }
+            }
+        }
+        if let session = stop.session, let plan = snapshot.workouts {
+            NavigationLink { WorkoutPlannedPage(session: session, plan: plan) } label: { line.contentShape(Rectangle()) }.buttonStyle(.plain)
+        } else {
+            line
+        }
     }
 
     private var freshness: String {
         if snapshot.generatedAt == .distantPast { return "Open the iPhone app to connect" }
         return "From iPhone · \(watchAgo(snapshot.generatedAt)) ago"
+    }
+}
+
+/// Three goals, one inside another.
+private struct WatchRings: View {
+    let shares: [(share: Double?, tint: Color)]
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(shares.enumerated()), id: \.offset) { i, ring in
+                let inset = 4.5 + CGFloat(i) * 11
+                Circle().stroke(ring.tint.opacity(0.2), lineWidth: 9).padding(inset)
+                Circle().trim(from: 0, to: max(0, min(1, ring.share ?? 0)))
+                    .stroke(ring.tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(inset)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
