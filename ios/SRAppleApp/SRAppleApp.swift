@@ -693,6 +693,8 @@ import Combine
                             // A capture that was waiting — recorded offline,
                             // or stopped as the app was killed — goes up.
                             await CaptureStore.shared.drain()
+                            // So does a note the Watch left here.
+                            await NoteQueue.shared.send()
                             if companion.paired { await companion.sync() }
                             // A re-send of older workouts left part-way carries on.
                             await companion.continueBackfill()
@@ -708,6 +710,7 @@ import Combine
                                 Task { await RecordingQueue.shared.flush() }
                                 Task { await AlarmReach.shared.askOnce() }
                                 Task { await CaptureStore.shared.drain() }
+                                Task { await NoteQueue.shared.send() }
                             }
                             if phase == .background {
                                 battery.sample()

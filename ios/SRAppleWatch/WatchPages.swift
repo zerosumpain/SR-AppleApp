@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Three rings in one — Move (read here), Recovery and Readiness (from the
 /// phone) — and the line out of them, as on the phone: today's session, the
-/// figures /health leads with, then a way to start a question.
+/// figures /health leads with.
 struct WatchTodayPage: View {
     @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var move: WatchMove
@@ -41,33 +41,12 @@ struct WatchTodayPage: View {
                     .font(WatchInk.mono(12))
                 }
 
-                if snapshot.canAsk {
-                    // Dictated here, sent to the phone's composer UNSENT: a turn
-                    // sent where you cannot watch it go wrong is not sent for you.
-                    TextFieldLink(prompt: Text("Ask jkai")) {
-                        Label("Ask jkai", systemImage: "sparkle")
-                            .font(WatchInk.mono(13))
-                    } onSubmit: { question in
-                        model.send(.ask(question: question), key: "ask")
-                    }
-                    .tint(WatchInk.accent)
-                    // Answered here, read-only, into the Quick answers thread.
-                    TextFieldLink(prompt: Text("Quick answer")) {
-                        Label("Quick answer", systemImage: "waveform")
-                            .font(WatchInk.mono(13))
-                    } onSubmit: { question in
-                        model.send(.askAloud(question: question), key: "askAloud")
-                    }
-                    .tint(WatchInk.accent)
-                }
-
                 Text(freshness)
                     .font(WatchInk.mono(11))
                     .foregroundStyle(model.isStale ? WatchInk.warn : WatchInk.creamFaint)
             }
             .padding(.horizontal, 4)
         }
-        .navigationTitle("Today")
     }
 
     private struct Stop {
@@ -144,9 +123,11 @@ private struct WatchRings: View {
 
 // MARK: - Alerts
 
-/// Today's uncleared alerts. Swipe to mark read or clear; the phone does it.
+/// Today's uncleared alerts. Tap one to mark it read or clear it; the phone does
+/// it. Not a swipe: across is the way to the next area.
 struct WatchAlertsPage: View {
     @EnvironmentObject private var model: WatchModel
+    @State private var open: WatchSnapshot.Alert?
 
     var body: some View {
         List {
@@ -161,27 +142,30 @@ struct WatchAlertsPage: View {
                     .foregroundStyle(WatchInk.creamFaint)
             }
             ForEach(model.snapshot.alerts) { alert in
-                HStack(alignment: .top, spacing: 6) {
-                    Circle().fill(WatchInk.severity(alert.severity)).frame(width: 6, height: 6).padding(.top, 5)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(alert.title)
-                            .font(.system(.footnote))
-                            .foregroundStyle(WatchInk.cream)
-                            .lineLimit(3)
-                        Text(watchAgo(alert.createdAt))
-                            .font(WatchInk.mono(11))
-                            .foregroundStyle(WatchInk.creamFaint)
+                Button { open = alert } label: {
+                    HStack(alignment: .top, spacing: 6) {
+                        Circle().fill(WatchInk.severity(alert.severity)).frame(width: 6, height: 6).padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(alert.title)
+                                .font(.system(.footnote))
+                                .foregroundStyle(WatchInk.cream)
+                                .lineLimit(3)
+                            Text(watchAgo(alert.createdAt))
+                                .font(WatchInk.mono(11))
+                                .foregroundStyle(WatchInk.creamFaint)
+                        }
                     }
                 }
-                .swipeActions(edge: .trailing) {
-                    Button { model.clear(alert) } label: { Label("Clear", systemImage: "xmark") }
-                        .tint(WatchInk.creamFaint)
-                    Button { model.markRead(alert) } label: { Label("Read", systemImage: "checkmark") }
-                        .tint(WatchInk.good)
-                }
+                .accessibilityHint("Mark it read or clear it")
             }
         }
-        .navigationTitle(model.snapshot.unread > 0 ? "Alerts · \(model.snapshot.unread)" : "Alerts")
+        .confirmationDialog(open?.title ?? "", isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } }), titleVisibility: .visible) {
+            if let alert = open {
+                Button("Mark read") { model.markRead(alert) }
+                Button("Clear") { model.clear(alert) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }
 
@@ -213,7 +197,6 @@ struct WatchFlowsPage: View {
             }
             .disabled(model.busy.contains("run-\(flow.slug)"))
         }
-        .navigationTitle("Workflows")
         .confirmationDialog(
             confirming.map { "Run \($0.title)?" } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -257,7 +240,6 @@ struct WatchStatusPage: View {
             }
             .padding(.horizontal, 4)
         }
-        .navigationTitle("iPhone")
     }
 
     private var gateLine: String {

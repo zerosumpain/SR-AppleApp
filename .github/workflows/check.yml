@@ -178,7 +178,7 @@ jobs:
             xcrun simctl bootstatus "$WATCH" -b
             xcrun simctl install "$WATCH" "$APP"
             sleep 20
-            for SCREEN in today today train train-foot session session-foot free count heart pace form power climb over easy open ride-heart ride-pace ride-climb whole whole-easy cue-hard cue-slow cue-split controls music lifts paused saved saved-foot; do
+            for SCREEN in today today note note-waiting note-on note-saved alerts flows status train train-foot session session-foot free count heart pace form power climb over easy open ride-heart ride-pace ride-climb whole whole-easy cue-hard cue-slow cue-split controls music lifts paused saved saved-foot; do
               xcrun simctl launch --terminate-running-process "$WATCH" "$ID" -SRWorkoutDemo "$SCREEN" || true
               sleep 5
               xcrun simctl io "$WATCH" screenshot "shots/$SIZE-$SCREEN.png" || true

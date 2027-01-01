@@ -30,14 +30,13 @@ final class WatchBridgeTests: XCTestCase {
         WatchSnapshot.PinnedFlow(slug: "c", title: "C"), WatchSnapshot.PinnedFlow(slug: "d", title: "D"),
     ]
 
-    private func build(access: AppAccess, ownerSite: Bool) throws -> WatchSnapshot {
+    private func build(ownerSite: Bool) throws -> WatchSnapshot {
         WatchSnapshotBuilder.build(
             health: try health(),
             recent: [alert("1"), alert("2"), alert("3"), alert("4")],
             latest: [],
             cleared: ["2"],
             unread: 3,
-            access: access,
             ownerSite: ownerSite,
             sync: WatchSnapshot.Sync(queued: 4, lastUpload: nil, gate: "armed"),
             connectionNeedsFixing: true,
@@ -49,35 +48,31 @@ final class WatchBridgeTests: XCTestCase {
     // MARK: - Who sees what
 
     func testTheOwnerGetsTheInboxTheWorkflowsAndTheConnections() throws {
-        let snapshot = try build(access: .everything, ownerSite: true)
+        let snapshot = try build(ownerSite: true)
         XCTAssertTrue(snapshot.showsAlerts)
         XCTAssertEqual(snapshot.alerts.map(\.id), ["1", "3", "4"], "cleared rows stay off, three at most")
         XCTAssertEqual(snapshot.unread, 3)
         XCTAssertTrue(snapshot.connectionNeedsFixing)
         XCTAssertEqual(snapshot.pinnedFlows.map(\.slug), ["a", "b", "c"], "three pins at most")
-        XCTAssertTrue(snapshot.canAsk)
+        XCTAssertEqual(snapshot.notesWaiting, 0, "offered, with none waiting")
     }
 
     func testAFamilyMembersWatchNeverCarriesTheOwnersInbox() throws {
-        let snapshot = try build(access: AppAccess(family: true), ownerSite: false)
+        let snapshot = try build(ownerSite: false)
         XCTAssertFalse(snapshot.showsAlerts)
         XCTAssertTrue(snapshot.alerts.isEmpty)
         XCTAssertEqual(snapshot.unread, 0)
         XCTAssertFalse(snapshot.connectionNeedsFixing)
         XCTAssertTrue(snapshot.pinnedFlows.isEmpty)
-        XCTAssertFalse(snapshot.canAsk)
+        XCTAssertNil(snapshot.notesWaiting, "the notebook is the owner's")
         // Their own body's numbers still go: Today and Health are everybody's.
         XCTAssertEqual(snapshot.readiness?.display, "72")
-    }
-
-    func testAMemberWithChatMayAskFromTheWrist() throws {
-        XCTAssertTrue(try build(access: AppAccess(chat: true), ownerSite: false).canAsk)
     }
 
     // MARK: - Health
 
     func testHealthCarriesReadinessRecoveryAndTheLeadFigures() throws {
-        let snapshot = try build(access: .everything, ownerSite: true)
+        let snapshot = try build(ownerSite: true)
         XCTAssertEqual(snapshot.readiness?.label, "Primed")
         XCTAssertEqual(snapshot.readiness?.fraction ?? 0, 0.716, accuracy: 0.0001)
         XCTAssertEqual(snapshot.recovery?.display, "64")
@@ -94,22 +89,22 @@ final class WatchBridgeTests: XCTestCase {
     // MARK: - The wire
 
     func testTheSnapshotSurvivesTheApplicationContext() throws {
-        let sent = try build(access: .everything, ownerSite: true)
+        let sent = try build(ownerSite: true)
         let received = WatchSnapshot.from(context: sent.context())
         XCTAssertEqual(received, sent)
     }
 
     func testOnlyTheTimestampMovingIsNotANewSnapshot() throws {
-        let a = try build(access: .everything, ownerSite: true)
+        let a = try build(ownerSite: true)
         let b = WatchSnapshotBuilder.build(
             health: try health(), recent: [alert("1"), alert("2"), alert("3"), alert("4")], latest: [],
-            cleared: ["2"], unread: 3, access: .everything, ownerSite: true,
+            cleared: ["2"], unread: 3, ownerSite: true,
             sync: WatchSnapshot.Sync(queued: 4, lastUpload: nil, gate: "armed"),
             connectionNeedsFixing: true, pinned: pins, now: Date(timeIntervalSince1970: 1_900_000_000))
         XCTAssertTrue(WatchSnapshotBuilder.sameContent(a, b))
         let c = WatchSnapshotBuilder.build(
             health: try health(), recent: [alert("1")], latest: [], cleared: [], unread: 1,
-            access: .everything, ownerSite: true, sync: a.sync, connectionNeedsFixing: true,
+            ownerSite: true, sync: a.sync, connectionNeedsFixing: true,
             pinned: pins, now: a.generatedAt)
         XCTAssertFalse(WatchSnapshotBuilder.sameContent(a, c))
     }
@@ -117,7 +112,6 @@ final class WatchBridgeTests: XCTestCase {
     func testEveryCommandSurvivesTheTrip() {
         let commands: [WatchCommand] = [
             .markRead(id: "a1"), .clearFromToday(id: "a1"), .syncNow,
-            .ask(question: "How did I sleep?"), .askAloud(question: "What's on today?"),
             .runFlow(slug: "morning"), .refresh,
             .say(text: "Slow down a little.", by: Date(timeIntervalSince1970: 1_800_000_004), anyway: true),
         ]
@@ -130,7 +124,7 @@ final class WatchBridgeTests: XCTestCase {
         XCTAssertNil(WatchCommand(message: [:]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "launchMissiles"]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "markRead"]))
-        XCTAssertNil(WatchCommand(message: [WatchCommand.key: "ask", "question": "   "]))
+        XCTAssertNil(WatchCommand(message: [WatchCommand.key: "ask", "question": "How did I sleep?"]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "runFlow", "slug": ""]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "say", "text": "Slow down"]), "with no time it could be said an hour late")
     }
@@ -142,7 +136,7 @@ final class WatchBridgeTests: XCTestCase {
 
     private func build(plan: WristPlan?, ownerSite: Bool) -> WatchSnapshot {
         WatchSnapshotBuilder.build(
-            health: nil, recent: [], latest: [], cleared: [], unread: 0, access: .everything, ownerSite: ownerSite,
+            health: nil, recent: [], latest: [], cleared: [], unread: 0, ownerSite: ownerSite,
             sync: WatchSnapshot.Sync(queued: 0, lastUpload: nil, gate: nil), connectionNeedsFixing: false,
             pinned: [], workouts: plan, now: Date(timeIntervalSince1970: 1_800_000_000))
     }
@@ -155,7 +149,7 @@ final class WatchBridgeTests: XCTestCase {
     }
 
     func testAPhoneWokenWithNothingLoadedLeavesTheWristWhatItHad() throws {
-        let was = try build(access: .everything, ownerSite: true)
+        let was = try build(ownerSite: true)
         let woken = build(plan: nil, ownerSite: true)
         let kept = WatchSnapshotBuilder.keeping(was, in: woken, figures: true, inbox: true, plan: true)
         XCTAssertEqual(kept.readiness, was.readiness)
@@ -164,11 +158,6 @@ final class WatchBridgeTests: XCTestCase {
         XCTAssertNil(WatchSnapshotBuilder.keeping(was, in: woken, figures: false, inbox: false, plan: false).readiness)
         let member = WatchSnapshotBuilder.keeping(was, in: build(plan: nil, ownerSite: false), figures: true, inbox: true, plan: true)
         XCTAssertTrue(member.alerts.isEmpty)
-    }
-
-    func testADictatedQuestionIsTrimmed() {
-        XCTAssertEqual(WatchCommand(message: [WatchCommand.key: "ask", "question": "  Hello \n"]),
-                       .ask(question: "Hello"))
     }
 
     func testARepliesDefaultsAreHonest() {
@@ -212,7 +201,7 @@ final class WatchBridgeTests: XCTestCase {
 
     func testTheWatchWearsThePalettePickedOnThePhone() throws {
         var snapshot = WatchSnapshotBuilder.build(
-            health: nil, recent: [], latest: [], cleared: [], unread: 0, access: .everything, ownerSite: true,
+            health: nil, recent: [], latest: [], cleared: [], unread: 0, ownerSite: true,
             sync: WatchSnapshot.Sync(queued: 0, lastUpload: nil, gate: nil), connectionNeedsFixing: false,
             pinned: [], palette: SRPalette.ocean.watch, now: Date(timeIntervalSince1970: 1_800_000_000)
         )

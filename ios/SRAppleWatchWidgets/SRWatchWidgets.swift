@@ -155,6 +155,6 @@ extension WatchSnapshot {
         recovery: Figure(key: "recovery", label: "Recovery", display: "68", unit: "%", fraction: 0.68),
         figures: [], healthUpdatedAt: nil, alerts: [], unread: 2, showsAlerts: true,
         sync: Sync(queued: 0, lastUpload: nil, gate: nil), connectionNeedsFixing: false,
-        pinnedFlows: [], canAsk: false
+        pinnedFlows: []
     )
 }

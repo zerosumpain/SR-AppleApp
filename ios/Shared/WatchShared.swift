@@ -48,7 +48,7 @@ struct WatchSnapshot: Codable, Equatable {
     /// Bumped when a field changes meaning. A Watch reading a snapshot from a
     /// newer phone shows what it recognises and ignores the rest.
     var version = 1
-    let generatedAt: Date
+    var generatedAt: Date
 
     /// nil when the site sent no readiness today.
     let readiness: Figure?
@@ -58,7 +58,7 @@ struct WatchSnapshot: Codable, Equatable {
     let healthUpdatedAt: String?
 
     /// The uncleared alerts Today would show. Empty for anyone but the owner.
-    let alerts: [Alert]
+    var alerts: [Alert]
     let unread: Int
     /// Whether this person may see the inbox at all. Hides the tab, rather than
     /// showing an empty one that reads as "nothing happened".
@@ -69,8 +69,6 @@ struct WatchSnapshot: Codable, Equatable {
 
     /// Up to three, owner only.
     let pinnedFlows: [PinnedFlow]
-    /// Whether a question may be started from the wrist (this person has chat).
-    let canAsk: Bool
     /// The reader's palette, chosen on the phone (Settings → Colours). Nil
     /// from a phone older than palettes; the Watch then wears Daylight.
     var palette: WatchPalette? = nil
@@ -78,12 +76,15 @@ struct WatchSnapshot: Codable, Equatable {
     /// Nil for anyone but the owner, whose coach it is: everybody else still has
     /// every activity to pick from.
     var workouts: WristPlan? = nil
+    /// Notes spoken on the Watch that the phone has and the site hasn't yet. Nil
+    /// for anyone but the owner, whose notebook it is: they're offered no notes.
+    var notesWaiting: Int? = nil
 
     static let empty = WatchSnapshot(
         generatedAt: .distantPast, readiness: nil, recovery: nil, figures: [], healthUpdatedAt: nil,
         alerts: [], unread: 0, showsAlerts: false,
         sync: Sync(queued: 0, lastUpload: nil, gate: nil), connectionNeedsFixing: false,
-        pinnedFlows: [], canAsk: false
+        pinnedFlows: []
     )
 
     // MARK: Wire format
@@ -145,13 +146,6 @@ enum WatchCommand: Equatable {
     case markRead(id: String)
     case clearFromToday(id: String)
     case syncNow
-    /// Put in the phone's composer, NEVER sent — see `AskJkaiIntent`.
-    case ask(question: String)
-    /// A quick answer, said back to the wrist: the phone runs the same
-    /// read-only turn as `QuickAnswerIntent`, with surface 'watch', and
-    /// replies with the text. Only while the phone is reachable — nobody is
-    /// waiting on a queued one.
-    case askAloud(question: String)
     case runFlow(slug: String)
     /// "Send me what you have": the Watch opened with nothing, or a stale copy.
     case refresh
@@ -169,8 +163,6 @@ enum WatchCommand: Equatable {
         case .markRead(let id): return [Self.key: "markRead", "id": id]
         case .clearFromToday(let id): return [Self.key: "clear", "id": id]
         case .syncNow: return [Self.key: "sync"]
-        case .ask(let question): return [Self.key: "ask", "question": question]
-        case .askAloud(let question): return [Self.key: "askAloud", "question": question]
         case .runFlow(let slug): return [Self.key: "runFlow", "slug": slug]
         case .refresh: return [Self.key: "refresh"]
         case .say(let text, let by, let anyway):
@@ -187,14 +179,6 @@ enum WatchCommand: Equatable {
             guard let id = message["id"] as? String, !id.isEmpty else { return nil }
             self = .clearFromToday(id: id)
         case "sync": self = .syncNow
-        case "ask":
-            let question = (message["question"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !question.isEmpty else { return nil }
-            self = .ask(question: question)
-        case "askAloud":
-            let question = (message["question"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !question.isEmpty else { return nil }
-            self = .askAloud(question: question)
         case "runFlow":
             guard let slug = message["slug"] as? String, !slug.isEmpty else { return nil }
             self = .runFlow(slug: slug)

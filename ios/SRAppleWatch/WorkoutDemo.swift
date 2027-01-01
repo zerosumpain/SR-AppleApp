@@ -49,8 +49,12 @@ enum WorkoutDemo {
         }
         return WatchSnapshot(generatedAt: Date(), readiness: figure("readiness", "Primed", "72", nil, 0.72), recovery: figure("recovery", "Recovery", "68", "%", 0.68),
                              figures: [figure("hrv", "HRV", "64", "ms"), figure("rhr", "Resting", "52", "bpm"), figure("sleep", "Sleep", "7h 24m", nil)],
-                             healthUpdatedAt: nil, alerts: [], unread: 0, showsAlerts: false, sync: .init(queued: 0, lastUpload: nil, gate: nil),
-                             connectionNeedsFixing: false, pinnedFlows: [], canAsk: false, workouts: plan)
+                             healthUpdatedAt: nil,
+                             alerts: [.init(id: "1", title: "Nightly backup finished", severity: "info", createdAt: "2027-01-01T06:40:00Z"),
+                                      .init(id: "2", title: "The boiler sensor has stopped reporting", severity: "warning", createdAt: "2027-01-01T05:10:00Z")],
+                             unread: 2, showsAlerts: true, sync: .init(queued: 0, lastUpload: nil, gate: nil),
+                             connectionNeedsFixing: false, pinnedFlows: [.init(slug: "morning", title: "Morning briefing"), .init(slug: "lights", title: "Lights off")], workouts: plan,
+                             notesWaiting: name == "note-waiting" ? 1 : 0)
     }()
 
     /// Round an invented park, from its gate and back.
@@ -65,7 +69,20 @@ enum WorkoutDemo {
     static func begin() {
         guard let name else { return }
         WatchModel.shared.pretend(snapshot)
-        guard !["today", "train", "train-foot", "session", "session-foot", "free", "voice"].contains(name) else { return }
+        if name.hasPrefix("note") {
+            // Six seconds of somebody talking: words, and the gaps between them.
+            let voice = (0..<WristNote.trace).map { i -> Double in
+                let x = Double(i), word = max(0, sin(x / 4.1)) * (0.55 + 0.45 * sin(x / 1.7 + 1))
+                return max(0.04, min(1, word)) * (i.isMultiple(of: 2) ? 1 : -1)
+            }
+            switch name {
+            case "note-on": WatchNotes.shared.pretend(.recording, seconds: 23, levels: Array(voice.prefix(44)))
+            case "note-saved": WatchNotes.shared.pretend(.kept(23), seconds: 23, levels: [])
+            default: break
+            }
+            return
+        }
+        guard !["alerts", "flows", "status", "today", "train", "train-foot", "session", "session-foot", "free", "voice"].contains(name) else { return }
 
         let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : name == "open" ? .free : .reps
         let choice: WorkoutChoice

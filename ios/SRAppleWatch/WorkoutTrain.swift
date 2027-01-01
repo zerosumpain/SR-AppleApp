@@ -25,7 +25,6 @@ struct WatchTrainPage: View {
             .padding(.horizontal, 2)
         }
         .defaultScrollAnchor(WorkoutDemo.name == "train-foot" ? .bottom : .top)
-        .navigationTitle("Train")
     }
 
     @ViewBuilder private func today(_ plan: WristPlan) -> some View {

@@ -116,12 +116,18 @@ does not run between simulators reliably, so all of this is device-only.
   match the Activity app; before that, "Show my Move ring" asks once.
 - Pull the phone's Today to refresh after a health upload. The Watch's numbers
   follow without opening the Watch app again.
-- **Alerts:** swipe a row, press **Clear**. It leaves the Watch at once and the
-  phone's Today card. Press **Read** on another: the phone's badge drops by one.
+- **Areas:** swipe left and right through all of them. The stop on the line at the
+  foot follows, a tap on a stop goes there, and the crown still scrolls the area.
+- **Alerts:** tap a row, press **Clear**. It leaves the Watch at once and the
+  phone's Today card. Press **Mark read** on another: the phone's badge drops by one.
   With the phone in flight mode the Watch says "Queued for your iPhone", and
   both happen when the phone is back.
-- **Ask jkai:** dictate a question. The phone's chat composer must open with
-  it waiting, UNSENT. Nothing may send on its own.
+- **Note:** the first press asks for the microphone. Talk, lower your wrist, keep
+  talking, press **Save**. Within a minute it is at the top of the site's notebook
+  with its recording, and the words follow. Then with the phone in flight mode:
+  the Note page says one is waiting, and it goes when the phone is back. Play music
+  on the phone while recording: it carries on afterwards. Throw one away: nothing
+  arrives. Ring the Watch while recording: what was said up to then is kept.
 - **iPhone page:** the queue count, the last upload and the location gate match
   Settings on the phone. **Sync now** says "Syncing on your iPhone" and the
   queue drops.
@@ -131,8 +137,8 @@ does not run between simulators reliably, so all of this is device-only.
   it leaves the Watch, and an old copy of the page must not be able to run it.
 - **Complications:** add Readiness and Alerts to a face. They show the same
   numbers as the app and update when the phone sends new ones.
-- **A family member's Watch:** no Alerts or Workflows page, no unread count in
-  the complication, and Ask only if they have chat.
+- **A family member's Watch:** no Note, Alerts or Workflows, and no unread count
+  in the complication.
 - Revoke the phone's pairing on the website. The Watch keeps its last numbers
   (it holds no credential) but nothing it asks for succeeds.
 

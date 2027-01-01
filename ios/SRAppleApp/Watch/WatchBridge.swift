@@ -68,6 +68,7 @@ final class WatchBridge: NSObject, ObservableObject {
             }
         }
         bag["access"] = AccessStore.shared.$current.sink { [weak self] _ in self?.setNeedsPublish() }
+        bag["notes"] = NoteQueue.shared.$waiting.removeDuplicates().sink { [weak self] _ in self?.setNeedsPublish() }
         bag["pins"] = PinnedFlows.shared.$pins.sink { [weak self] _ in self?.setNeedsPublish() }
         // The wrist wears the reader's palette too.
         bag["palette"] = SRPaletteStore.shared.$epoch.dropFirst().sink { [weak self] _ in self?.setNeedsPublish() }
@@ -166,13 +167,13 @@ final class WatchBridge: NSObject, ObservableObject {
             latest: latestAlerts,
             cleared: cleared,
             unread: unread,
-            access: AccessStore.shared.current,
             ownerSite: AccessStore.ownerSite,
             sync: sync,
             connectionNeedsFixing: connectionNeedsFixing,
             pinned: PinnedFlows.shared.pins,
             palette: SRPaint.current.still.watch,
             workouts: plan,
+            notesWaiting: NoteQueue.shared.waiting,
             now: Date()
         )
         guard let left else { return next }
@@ -244,31 +245,6 @@ final class WatchBridge: NSObject, ObservableObject {
             Task { await companion.sync(collectingFor: 15) }
             return WatchReply(ok: true, text: "Syncing on your iPhone")
 
-        case .ask(let question):
-            guard AccessStore.shared.allows(.chat) else { return WatchReply(ok: false, text: "No chat on this iPhone") }
-            // In the composer, unsent — the rule `AskJkaiIntent` keeps.
-            AppDelegate.pending.question = question
-            NotificationCenter.default.post(name: PendingEntry.changed, object: nil)
-            return WatchReply(ok: true, text: "Waiting in the composer on your iPhone")
-
-        case .askAloud(let question):
-            // The owner's quick answer, read-only on the server; see
-            // `QuickAnswerIntent`. It reads private tools, and nothing proves
-            // the Watch is on a wrist and unlocked (no such API reaches the
-            // bridge), so the iPhone must be unlocked now or a moment ago —
-            // `QuickAnswer.watchGate` has the reasoning. A locked phone answers
-            // nothing private: the Watch is told to unlock it instead.
-            guard AccessStore.ownerSite, AccessStore.shared.allows(.chat), AccessStore.shared.viewingAs == nil else {
-                return WatchReply(ok: false, text: "Quick answers are the owner's")
-            }
-            if case .refuse(let text) = QuickAnswer.watchGate(
-                phoneUnlockedRecently: UIApplication.shared.isProtectedDataAvailable
-            ) {
-                return WatchReply(ok: false, text: text)
-            }
-            let line = await QuickAnswerRunner.ask(question, surface: "watch")
-            return WatchReply(ok: true, text: line)
-
         case .runFlow(let slug):
             guard AccessStore.ownerSite else { return WatchReply(ok: false, text: "Workflows are the owner's") }
             guard let pin = PinnedFlows.shared.pins.first(where: { $0.slug == slug }) else {
@@ -295,6 +271,8 @@ extension WatchBridge: WCSessionDelegate {
             self.left = left
             self.watchAppInstalled = session.isPaired && session.isWatchAppInstalled
             self.publish(force: true)
+            // Whatever woke the app is a chance to send what's waiting.
+            await NoteQueue.shared.send()
         }
     }
 
@@ -324,12 +302,18 @@ extension WatchBridge: WCSessionDelegate {
         }
     }
 
+    /// A note spoken on the Watch. The system deletes the file when this returns,
+    /// so it is moved before anything else happens.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let note = WristNote(metadata: file.metadata) else { return }
+        NoteQueue.take(file.fileURL, as: note)
+        Task { @MainActor in await NoteQueue.shared.send() }
+    }
+
     /// The queued form, sent when the phone was out of reach. No one is waiting
     /// on the answer; the snapshot that follows is the answer.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         guard let command = WatchCommand(message: userInfo) else { return }
-        // A queued quick answer has nobody waiting to hear it.
-        if case .askAloud = command { return }
         if case .say = command { return }
         Task { @MainActor in _ = await self.handle(command) }
     }
@@ -343,13 +327,13 @@ enum WatchSnapshotBuilder {
         latest: [TodayAlerts.Latest],
         cleared: Set<String>,
         unread: Int,
-        access: AppAccess,
         ownerSite: Bool,
         sync: WatchSnapshot.Sync,
         connectionNeedsFixing: Bool,
         pinned: [WatchSnapshot.PinnedFlow],
         palette: WatchPalette? = nil,
         workouts: WristPlan? = nil,
+        notesWaiting: Int = 0,
         now: Date
     ) -> WatchSnapshot {
         // The inbox and the workflows are the owner's, on the Watch as on the
@@ -372,9 +356,9 @@ enum WatchSnapshotBuilder {
             sync: sync,
             connectionNeedsFixing: ownerSite && connectionNeedsFixing,
             pinnedFlows: ownerSite ? Array(pinned.prefix(PinnedFlows.limit)) : [],
-            canAsk: AccessPolicy.allows(.chat, access),
             palette: palette,
-            workouts: ownerSite ? workouts : nil
+            workouts: ownerSite ? workouts : nil,
+            notesWaiting: ownerSite ? notesWaiting : nil
         )
     }
 
@@ -389,8 +373,8 @@ enum WatchSnapshotBuilder {
             figures: figures ? was.figures : next.figures, healthUpdatedAt: figures ? was.healthUpdatedAt : next.healthUpdatedAt,
             alerts: inbox ? was.alerts : next.alerts, unread: inbox ? was.unread : next.unread, showsAlerts: next.showsAlerts,
             sync: next.sync, connectionNeedsFixing: inbox ? was.connectionNeedsFixing : next.connectionNeedsFixing,
-            pinnedFlows: next.pinnedFlows, canAsk: next.canAsk, palette: next.palette,
-            workouts: plan && next.showsAlerts ? was.workouts : next.workouts
+            pinnedFlows: next.pinnedFlows, palette: next.palette,
+            workouts: plan && next.showsAlerts ? was.workouts : next.workouts, notesWaiting: next.notesWaiting
         )
     }
 
@@ -427,18 +411,8 @@ enum WatchSnapshotBuilder {
     }
 
     static func sameContent(_ a: WatchSnapshot, _ b: WatchSnapshot) -> Bool {
-        var a = a, b = b
-        a = a.with(generatedAt: .distantPast)
-        b = b.with(generatedAt: .distantPast)
+        var b = b
+        b.generatedAt = a.generatedAt
         return a == b
-    }
-}
-
-private extension WatchSnapshot {
-    func with(generatedAt: Date) -> WatchSnapshot {
-        WatchSnapshot(version: version, generatedAt: generatedAt, readiness: readiness, recovery: recovery,
-                      figures: figures, healthUpdatedAt: healthUpdatedAt, alerts: alerts, unread: unread,
-                      showsAlerts: showsAlerts, sync: sync, connectionNeedsFixing: connectionNeedsFixing,
-                      pinnedFlows: pinnedFlows, canAsk: canAsk, palette: palette, workouts: workouts)
     }
 }

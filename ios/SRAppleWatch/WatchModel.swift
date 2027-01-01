@@ -59,11 +59,6 @@ final class WatchModel: NSObject, ObservableObject {
             toast = WatchReply(ok: false, text: "No iPhone connection")
             return
         }
-        // A quick answer is only worth having now: never queued for later.
-        if case .askAloud = command, !session.isReachable {
-            toast = WatchReply(ok: false, text: "No iPhone connection")
-            return
-        }
         busy.insert(key)
         if session.isReachable {
             session.sendMessage(command.message, replyHandler: { reply in
@@ -73,11 +68,6 @@ final class WatchModel: NSObject, ObservableObject {
                 }
             }, errorHandler: { _ in
                 Task { @MainActor in
-                    if case .askAloud = command {
-                        self.busy.remove(key)
-                        self.toast = WatchReply(ok: false, text: "No iPhone connection")
-                        return
-                    }
                     // Reachable a moment ago and not now: queue it rather than lose it.
                     session.transferUserInfo(command.message)
                     self.busy.remove(key)
@@ -91,7 +81,7 @@ final class WatchModel: NSObject, ObservableObject {
         }
     }
 
-    /// Optimistic, so a swiped row goes at once; the phone's next snapshot is
+    /// Optimistic, so a cleared row goes at once; the phone's next snapshot is
     /// the truth either way.
     func clear(_ alert: WatchSnapshot.Alert) {
         dropAlert(alert.id)
@@ -102,16 +92,7 @@ final class WatchModel: NSObject, ObservableObject {
         send(.markRead(id: alert.id), key: "read-\(alert.id)")
     }
 
-    private func dropAlert(_ id: String) {
-        let s = snapshot
-        snapshot = WatchSnapshot(
-            version: s.version, generatedAt: s.generatedAt, readiness: s.readiness, recovery: s.recovery,
-            figures: s.figures, healthUpdatedAt: s.healthUpdatedAt,
-            alerts: s.alerts.filter { $0.id != id }, unread: s.unread, showsAlerts: s.showsAlerts,
-            sync: s.sync, connectionNeedsFixing: s.connectionNeedsFixing,
-            pinnedFlows: s.pinnedFlows, canAsk: s.canAsk, palette: s.palette, workouts: s.workouts
-        )
-    }
+    private func dropAlert(_ id: String) { snapshot.alerts.removeAll { $0.id == id } }
 
     #if DEBUG
     /// For `WorkoutDemo`.
@@ -171,6 +152,7 @@ extension WatchModel: WCSessionDelegate {
             if let snapshot = WatchSnapshot.from(context: context) { self.adopt(snapshot) }
             self.reachable = session.isReachable
             if self.isStale { self.requestRefresh() }
+            WatchNotes.shared.handOver()
         }
     }
 
@@ -178,7 +160,14 @@ extension WatchModel: WCSessionDelegate {
         Task { @MainActor in
             self.reachable = session.isReachable
             if session.isReachable, self.isStale { self.requestRefresh() }
+            if session.isReachable { WatchNotes.shared.handOver() }
         }
+    }
+
+    /// A note reached the iPhone, or didn't.
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        guard let note = WristNote(metadata: fileTransfer.file.metadata) else { return }
+        Task { @MainActor in WatchNotes.shared.handedOver(note, failed: error != nil) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {

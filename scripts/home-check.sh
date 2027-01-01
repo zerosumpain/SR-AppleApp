@@ -39,8 +39,8 @@ PURE+=(Health/Coach/CoachModels.swift Health/Coach/GoalModels.swift Health/Coach
 TESTS+=(CoachTests.swift)
 
 # The Watch's workouts: what is asked for, what is said, and the sums.
-PURE+=(../Shared/WorkoutPlan.swift ../Shared/WorkoutWords.swift ../Shared/WorkoutSums.swift ../Shared/WorkoutGuide.swift ../Shared/WorkoutStory.swift ../Shared/RouteShape.swift)
-TESTS+=(WorkoutGuideTests.swift WorkoutStoryTests.swift)
+PURE+=(../Shared/WorkoutPlan.swift ../Shared/WorkoutWords.swift ../Shared/WorkoutSums.swift ../Shared/WorkoutGuide.swift ../Shared/WorkoutStory.swift ../Shared/RouteShape.swift ../Shared/WristNote.swift)
+TESTS+=(WristNoteTests.swift WorkoutGuideTests.swift WorkoutStoryTests.swift)
 
 # The pages about routes.
 PURE+=(Health/Reads/RouteLine.swift)

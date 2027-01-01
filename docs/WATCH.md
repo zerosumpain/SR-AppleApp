@@ -19,8 +19,7 @@ and the phone uploads it. So the watch app mirrors no tab, and the only thing it
 collects is a workout you start on it (Phase 4). It is three things:
 
 1. **A glance:** Today, shrunk to what fits on a wrist.
-2. **A few verbs that need no reading:** clear an alert, sync now, start a
-   question to jkai.
+2. **A few verbs that need no reading:** clear an alert, sync now, speak a note.
 3. **A workout recorder** that knows what the coach asked for today.
 
 ## Two constraints that shape it
@@ -108,6 +107,15 @@ As built, and where it differs from the plan below:
   shell holds, the connections, the upload queue and gate, the pins, the
   access) and sends when any moves, coalesced to one send per burst and
   skipped when only the timestamp changed. Still no network call of its own.
+- **Areas, side by side.** Today, Train, Note, Alerts, Workflows, iPhone, with
+  the phone's line lying along the foot of the screen and a stop on it for each
+  (`WatchArea`). Across is always another area; up and down is always more of
+  this one. They were vertical pages until January 2027, which nobody could tell
+  from a long page. So nothing inside an area may use a sideways swipe: an
+  alert is tapped, then marked read or cleared.
+- **Nothing is asked from here.** Ask jkai and the quick answer were on Today
+  until January 2027 and went because they weren't wanted. Siri still gives a quick
+  answer (`QuickAnswerIntent`).
 - **Figures.** Readiness and recovery (same sources as Today's rings), then
   HRV, resting heart rate and sleep when the site sent them.
 - **Sync now** answers at once ("Syncing on your iPhone") and runs a sync with
@@ -155,12 +163,6 @@ The plan, as written before it was built:
      source of truth.
   3. **Status:** queue, last upload, gate state, and **Sync now** (the
      `SyncNowIntent` path).
-- **Ask jkai.** Dictate on the Watch; the question lands in the phone's
-  composer as `pendingQuestion`, **unsent**. This keeps the rule in
-  `AskJkaiIntent`: a turn sent where you cannot watch it go wrong is not sent for
-  you, and the Watch cannot answer any of chat's four gates. **Decided
-  (2026-09-26):** it stays unsent. Sending from the wrist and reading the reply
-  there was considered and turned down for that reason.
 - **Design.** `SRRegister.ink`: cream type on ink. watchOS is always dark,
   the phone is light-locked, and the ink register exists for exactly this. Bundle
   two faces only: JetBrains Mono for labels, Inter Display for figures.
@@ -289,6 +291,28 @@ checklist.
 **Screens in CI.** `gh workflow run check.yml --ref <branch> -f watch_only=true`
 builds the Watch alone and photographs every screen on invented figures
 (`WorkoutDemo`, DEBUG only).
+
+## Phase 5: spoken notes (built; no new profile)
+
+Press, talk, save, and it is a note in the site's notebook, with the recording on
+it and the words written out. The owner's only, as the notebook is.
+
+**The path of a note.** `WatchNotes` records it to a file named by a new id
+(`WristNote`, in both apps). `transferFile` hands it to the iPhone, now or when
+the two next meet; the Watch's copy goes only when watchOS says it arrived.
+`NoteQueue` on the phone holds it until `POST api/native/notes/voice` says the site
+has it, trying again each time the app is opened or woken. The id becomes the
+note's own, so a repeat is the same note and not a second one. The site writes the
+words out afterwards, so nothing waits on that.
+
+- The Note page says how many are still here or still on the phone, and nothing
+  when there are none.
+- Half an hour at most, then it saves itself. Under a second is not kept. A call
+  ends it and keeps what was said. Lowering the wrist doesn't (`audio`).
+- A recording cut off by a crash is lost: the file can't be read without its end.
+- The phone sends notes while it is locked, so its copies are readable from the
+  first unlock after a restart, and not before.
+- Not during a workout, whose screen has no room for another button.
 
 ## Deliberately not on the Watch
 
