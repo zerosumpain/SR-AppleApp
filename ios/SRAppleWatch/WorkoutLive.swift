@@ -168,7 +168,7 @@ private struct StretchView: View {
                     RadialGradient(colors: [said.tint.opacity(0.42), .clear], center: UnitPoint(x: across / wide, y: down / tall), startRadius: 4, endRadius: wide * 0.72)
                         .ignoresSafeArea()
                 }
-                rail(wide: rail, tall: tall, end: end, down: down, across: across, bends: bends, stretch: stretch, tint: said.tint)
+                line(wide: rail, tall: tall, end: end, down: down, across: across, bends: bends, stretch: stretch, tint: said.tint)
                 words(stretch, said, wide: wide, tall: tall)
                     .padding(.leading, rail + 3)
                     .padding(.trailing, 9)
@@ -179,7 +179,7 @@ private struct StretchView: View {
 
     // MARK: The line
 
-    private func rail(wide: CGFloat, tall: CGFloat, end: CGFloat, down: CGFloat, across: CGFloat, bends: [Double], stretch: WorkoutStretch, tint: Color) -> some View {
+    private func line(wide: CGFloat, tall: CGFloat, end: CGFloat, down: CGFloat, across: CGFloat, bends: [Double], stretch: WorkoutStretch, tint: Color) -> some View {
         let swing = wide * 0.32, middle = wide / 2
         let zones = recorder.story.zones(from: stretch.from, now: n.sample, max: recorder.heartMax)
         return ZStack(alignment: .topLeading) {
