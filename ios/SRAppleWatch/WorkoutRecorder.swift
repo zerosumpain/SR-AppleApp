@@ -417,7 +417,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         stage = .saving
         stopSensors()
         Self.defaults.removeObject(forKey: Self.keptKey)
-        Self.defaults.removeObject(forKey: Self.storyKey)
+        try? FileManager.default.removeItem(at: Self.storyFile)
         guard keeping else {
             builder.discardWorkout()
             session.end()
@@ -511,7 +511,8 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     }
 
     private static let keptKey = "workout.kept"
-    private static let storyKey = "workout.story"
+    /// A file and not a default: after hours on a bike it can be a megabyte.
+    private static let storyFile = URL.cachesDirectory.appending(path: "workout-story.json")
     private static let defaults = UserDefaults.standard
 
     private func keep() {
@@ -522,7 +523,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
 
     private func keepStory() {
         let kept = KeptStory(story: story, track: track.map { [$0.lat, $0.lon] }, lifts: liftsDone)
-        Self.defaults.set(try? JSONEncoder().encode(kept), forKey: Self.storyKey)
+        try? JSONEncoder().encode(kept).write(to: Self.storyFile, options: .atomic)
     }
 
     /// watchOS opens the app again after a crash with the workout still going.
@@ -552,7 +553,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
             now.speedMax = kept.speedMax
             gpsMetres = kept.gpsMetres
         }
-        if let data = Self.defaults.data(forKey: Self.storyKey), let kept = try? JSONDecoder().decode(KeptStory.self, from: data) {
+        if let data = try? Data(contentsOf: Self.storyFile), let kept = try? JSONDecoder().decode(KeptStory.self, from: data) {
             story = kept.story
             track = kept.track.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
             liftsDone = kept.lifts
