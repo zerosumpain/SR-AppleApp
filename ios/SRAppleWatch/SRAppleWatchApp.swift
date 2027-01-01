@@ -167,11 +167,14 @@ struct WatchRoot: View {
                     .font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(WatchInk.accent)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 16)
                     // Clear of the time.
-                    .padding(.trailing, 64)
+                    .padding(.trailing, 60)
                     .frame(height: geo.safeAreaInsets.top)
+                    // The time sits lower on the larger Watches.
+                    .offset(y: geo.size.width > 190 ? 3 : 0)
                     .accessibilityAddTraits(.isHeader)
                     .allowsHitTesting(false)
                 Spacer(minLength: 0)

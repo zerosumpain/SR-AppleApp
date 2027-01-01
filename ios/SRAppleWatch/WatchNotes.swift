@@ -178,7 +178,7 @@ struct WatchNotePage: View {
 
     var body: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width * 0.56, geo.size.height * 0.68)
+            let side = min(geo.size.width * 0.58, geo.size.height * 0.7)
             VStack(spacing: 8) {
                 Button { Task { await notes.start() } } label: {
                     Image(systemName: "mic.fill")
@@ -201,7 +201,7 @@ struct WatchNotePage: View {
         }
         .padding(.horizontal, 6)
         // It has nothing to scroll clear of the line.
-        .padding(.bottom, WatchAreas.tall)
+        .padding(.bottom, 12)
     }
 
     private var onPhone: Int { model.snapshot.notesWaiting ?? 0 }
@@ -210,7 +210,7 @@ struct WatchNotePage: View {
     /// Where the ones not yet on the site are.
     private var line: String {
         if notes.waiting > 0 { return notes.waiting == 1 ? "1 waiting for your iPhone" : "\(notes.waiting) waiting for your iPhone" }
-        if onPhone > 0 { return "\(onPhone) still to send from your iPhone" }
+        if onPhone > 0 { return "\(onPhone) waiting on your iPhone" }
         return "Tap and talk"
     }
 }
@@ -259,7 +259,7 @@ struct WatchNoteScreen: View {
     private func said(_ word: String, _ line: String, poster: WatchPoster) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
-            WatchWord(text: word, size: 72)
+            WatchWord(text: word, size: 68)
             Text(line).font(.system(.footnote, design: .rounded, weight: .bold)).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
         }
