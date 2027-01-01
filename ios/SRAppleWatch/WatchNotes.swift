@@ -21,8 +21,9 @@ final class WatchNotes: NSObject, ObservableObject {
         case failed(String)
     }
 
-    /// Half an hour. More would be too large for the site to take.
-    static let longest: Double = 1800
+    /// Ten minutes. The site's transcriber writes about that much speech down in
+    /// one go, and the end of a longer note would have no words.
+    static let longest: Double = 600
 
     @Published private(set) var stage: Stage = .idle
     @Published private(set) var seconds: Double = 0
@@ -80,8 +81,8 @@ final class WatchNotes: NSObject, ObservableObject {
         guard stage == .recording, let recorder else { return }
         recorder.updateMeters()
         seconds = max(seconds, recorder.currentTime)
-        // Silence is about −50 dB here and a voice at the wrist −10.
-        let loud = Double(recorder.averagePower(forChannel: 0) + 50) / 40
+        // Silence is about −45 dB here and a voice at the wrist −15.
+        let loud = Double(recorder.averagePower(forChannel: 0) + 45) / 30
         levels.append(max(0.03, min(1, loud)) * ((levels.last ?? -1) < 0 ? 1 : -1))
         if levels.count > WristNote.trace { levels.removeFirst(levels.count - WristNote.trace) }
     }
@@ -89,7 +90,7 @@ final class WatchNotes: NSObject, ObservableObject {
     func save() {
         guard stage == .recording else { return }
         // `audioRecorderDidFinishRecording` does the rest. It comes by itself at
-        // the half hour.
+        // the limit.
         recorder?.stop()
     }
 
@@ -177,7 +178,7 @@ struct WatchNotePage: View {
 
     var body: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width * 0.56, geo.size.height * 0.66)
+            let side = min(geo.size.width * 0.56, geo.size.height * 0.68)
             VStack(spacing: 8) {
                 Button { Task { await notes.start() } } label: {
                     Image(systemName: "mic.fill")
@@ -199,6 +200,8 @@ struct WatchNotePage: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .padding(.horizontal, 6)
+        // It has nothing to scroll clear of the line.
+        .padding(.bottom, WatchAreas.tall)
     }
 
     private var onPhone: Int { model.snapshot.notesWaiting ?? 0 }
@@ -207,7 +210,7 @@ struct WatchNotePage: View {
     /// Where the ones not yet on the site are.
     private var line: String {
         if notes.waiting > 0 { return notes.waiting == 1 ? "1 waiting for your iPhone" : "\(notes.waiting) waiting for your iPhone" }
-        if onPhone > 0 { return onPhone == 1 ? "1 on your iPhone, waiting to send" : "\(onPhone) on your iPhone, waiting to send" }
+        if onPhone > 0 { return "\(onPhone) still to send from your iPhone" }
         return "Tap and talk"
     }
 }
@@ -235,8 +238,9 @@ struct WatchNoteScreen: View {
         let poster = WatchPoster.orange
         return VStack(alignment: .leading, spacing: 6) {
             Text(WorkoutWords.clock(notes.seconds))
-                .font(.system(size: 58, weight: .black, design: .rounded).monospacedDigit())
+                .font(.system(size: 62, weight: .black, design: .rounded).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(height: 54)
             VoiceLine(levels: notes.levels, ink: poster.words).frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 6) {
                 Button { notes.discard() } label: { Image(systemName: "trash.fill") }

@@ -49,6 +49,6 @@ struct WristNote: Equatable {
         return names.sorted().compactMap { WristNote(name: $0) }
     }
 
-    /// How much of the voice the line on the screen remembers: six seconds.
-    static let trace = 60
+    /// How much of the voice the line on the screen remembers: four seconds.
+    static let trace = 40
 }

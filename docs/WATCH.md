@@ -307,7 +307,8 @@ words out afterwards, so nothing waits on that.
 
 - The Note page says how many are still here or still on the phone, and nothing
   when there are none.
-- Half an hour at most, then it saves itself. Under a second is not kept. A call
+- Ten minutes at most, about what the site's transcriber writes down in one go; then
+  it saves itself. Under a second is not kept. A call
   ends it and keeps what was said. Lowering the wrist doesn't (`audio`).
 - A recording cut off by a crash is lost: the file can't be read without its end.
 - The phone sends notes while it is locked, so its copies are readable from the

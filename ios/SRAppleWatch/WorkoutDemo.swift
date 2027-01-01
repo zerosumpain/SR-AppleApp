@@ -51,7 +51,7 @@ enum WorkoutDemo {
                              figures: [figure("hrv", "HRV", "64", "ms"), figure("rhr", "Resting", "52", "bpm"), figure("sleep", "Sleep", "7h 24m", nil)],
                              healthUpdatedAt: nil,
                              alerts: [.init(id: "1", title: "Nightly backup finished", severity: "info", createdAt: "2027-01-01T06:40:00Z"),
-                                      .init(id: "2", title: "The boiler sensor has stopped reporting", severity: "warning", createdAt: "2027-01-01T05:10:00Z")],
+                                      .init(id: "2", title: "The boiler sensor has stopped reporting", severity: "warn", createdAt: "2027-01-01T05:10:00Z")],
                              unread: 2, showsAlerts: true, sync: .init(queued: 0, lastUpload: nil, gate: nil),
                              connectionNeedsFixing: false, pinnedFlows: [.init(slug: "morning", title: "Morning briefing"), .init(slug: "lights", title: "Lights off")], workouts: plan,
                              notesWaiting: name == "note-waiting" ? 1 : 0)
@@ -70,13 +70,13 @@ enum WorkoutDemo {
         guard let name else { return }
         WatchModel.shared.pretend(snapshot)
         if name.hasPrefix("note") {
-            // Six seconds of somebody talking: words, and the gaps between them.
+            // Four seconds of somebody talking: words, and the gaps between them.
             let voice = (0..<WristNote.trace).map { i -> Double in
-                let x = Double(i), word = max(0, sin(x / 4.1)) * (0.55 + 0.45 * sin(x / 1.7 + 1))
+                let x = Double(i), word = abs(sin(x / 4.6)) * (0.7 + 0.3 * sin(x / 1.3))
                 return max(0.04, min(1, word)) * (i.isMultiple(of: 2) ? 1 : -1)
             }
             switch name {
-            case "note-on": WatchNotes.shared.pretend(.recording, seconds: 23, levels: Array(voice.prefix(44)))
+            case "note-on": WatchNotes.shared.pretend(.recording, seconds: 23, levels: Array(voice.prefix(31)))
             case "note-saved": WatchNotes.shared.pretend(.kept(23), seconds: 23, levels: [])
             default: break
             }

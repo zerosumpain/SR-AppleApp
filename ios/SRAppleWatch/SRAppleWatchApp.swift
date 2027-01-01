@@ -131,33 +131,54 @@ struct WatchRoot: View {
 
     private var pages: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                TabView(selection: $page) {
-                    ForEach(areas) { area in
-                        Group {
-                            switch area {
-                            case .today: WatchTodayPage()
-                            case .train: WatchTrainPage()
-                            case .note: WatchNotePage()
-                            case .alerts: WatchAlertsPage()
-                            case .flows: WatchFlowsPage()
-                            case .status: WatchStatusPage()
-                            }
+            TabView(selection: $page) {
+                ForEach(areas) { area in
+                    Group {
+                        switch area {
+                        case .today: WatchTodayPage()
+                        case .train: WatchTrainPage()
+                        case .note: WatchNotePage()
+                        case .alerts: WatchAlertsPage()
+                        case .flows: WatchFlowsPage()
+                        case .status: WatchStatusPage()
                         }
-                        .tag(area)
                     }
+                    // The last of it scrolls clear of the line.
+                    .contentMargins(.bottom, WatchAreas.tall, for: .scrollContent)
+                    .tag(area)
                 }
-                // Its own dots are laid over the words; the line below isn't.
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                WatchAreas(areas: areas, page: $page)
             }
+            // Its own dots are laid over the words; the line's ground isn't.
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea(.container, edges: .bottom)
+            .overlay { furniture }
             .background(WatchInk.ground)
-            .navigationTitle(page == .alerts && model.snapshot.unread > 0 ? "Alerts · \(model.snapshot.unread)" : page.title)
-            .navigationBarTitleDisplayMode(.inline)
         }
         // The area he was on can go: a workflow unpinned, another person's phone.
         .onChange(of: areas) { _, areas in if !areas.contains(page) { page = .today } }
+    }
+
+    /// The name of the area, beside the time rather than under it, where watchOS
+    /// puts a title and takes a quarter of the screen for it. And the line.
+    private var furniture: some View {
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                Text(page == .alerts && model.snapshot.unread > 0 ? "Alerts \(model.snapshot.unread)" : page.title)
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(WatchInk.accent)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 16)
+                    // Clear of the time.
+                    .padding(.trailing, 64)
+                    .frame(height: geo.safeAreaInsets.top)
+                    .accessibilityAddTraits(.isHeader)
+                    .allowsHitTesting(false)
+                Spacer(minLength: 0)
+                WatchAreas(areas: areas, page: $page)
+            }
+            .ignoresSafeArea()
+        }
     }
 
     @ViewBuilder private var demoPage: some View {
@@ -201,28 +222,34 @@ enum WatchArea: String, CaseIterable, Identifiable {
 
 /// The phone's line lying along the foot of the screen, a stop for each area:
 /// where he is, and that there is more to either side. A tap goes straight there.
-private struct WatchAreas: View {
+struct WatchAreas: View {
     let areas: [WatchArea]
     @Binding var page: WatchArea
+
+    static let tall: CGFloat = 38
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(areas) { area in
                 let here = area == page
-                Image(systemName: area.symbol)
-                    .font(.system(size: here ? 12 : 10, weight: .bold))
-                    .foregroundStyle(here ? WatchInk.ground : WatchInk.creamSoft)
-                    .frame(width: here ? 24 : 20, height: here ? 24 : 20)
-                    .background(Circle().fill(here ? WatchInk.accent : WatchInk.ground))
-                    .frame(width: 26, height: 30)
-                    .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(.snappy) { page = area } }
-                if area != areas.last {
-                    Capsule().fill(WatchInk.accent.opacity(0.45)).frame(maxWidth: 14).frame(height: 3.5)
+                if area != areas.first {
+                    Capsule().fill(WatchInk.accent.opacity(0.55)).frame(width: 7, height: 3.5)
                 }
+                Image(systemName: area.symbol)
+                    .font(.system(size: here ? 13 : 9, weight: .bold))
+                    .foregroundStyle(here ? WatchInk.ground : WatchInk.creamSoft)
+                    .frame(width: here ? 25 : 17, height: here ? 25 : 17)
+                    .background(Circle().fill(WatchInk.accent.opacity(here ? 1 : 0.22)))
+                    // A finger is taller than the line.
+                    .frame(height: Self.tall)
+                    .contentShape(Rectangle())
+                    .onTapGesture { page = area }
             }
         }
+        .padding(.bottom, 2)
         .frame(maxWidth: .infinity)
+        // What scrolls behind it fades out rather than being cut off.
+        .background(LinearGradient(stops: [.init(color: WatchInk.ground.opacity(0), location: 0), .init(color: WatchInk.ground, location: 0.3)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
         .animation(.snappy, value: page)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Area")
