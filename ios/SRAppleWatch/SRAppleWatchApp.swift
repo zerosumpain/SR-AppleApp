@@ -1,19 +1,26 @@
 import SwiftUI
 import UserNotifications
+import WatchKit
 
-/// The Watch app: a glance and a few verbs. See docs/WATCH.md.
+/// The Watch app: a glance, a few verbs, and a workout recorder. See docs/WATCH.md.
 ///
-/// Pages, top to bottom, by the crown: Today, then the alerts and the pinned
+/// Pages, top to bottom, by the crown: Today, Train, then the alerts and the pinned
 /// workflows when this person has them, then the phone's sync status. Every
 /// number comes from the iPhone's last snapshot, except the Move ring, which is
-/// read here.
+/// read here, and a workout's, which are measured here. A workout has the screen
+/// to itself until it is over.
 @main
 struct SRAppleWatchApp: App {
     @StateObject private var model = WatchModel.shared
     @StateObject private var move = WatchMove()
+    @StateObject private var recorder = WorkoutRecorder.shared
+    @WKApplicationDelegateAdaptor(WatchDelegate.self) private var delegate
 
     init() {
         WatchModel.shared.start()
+        #if DEBUG
+        WorkoutDemo.begin()
+        #endif
         UNUserNotificationCenter.current().delegate = WatchNotices.shared
     }
 
@@ -22,7 +29,15 @@ struct SRAppleWatchApp: App {
             WatchRoot()
                 .environmentObject(model)
                 .environmentObject(move)
+                .environmentObject(recorder)
         }
+    }
+}
+
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    /// Opened again by watchOS with a workout still going: carry on with it.
+    func handleActiveWorkoutRecovery() {
+        Task { @MainActor in WorkoutRecorder.shared.recover() }
     }
 }
 
@@ -49,18 +64,13 @@ final class WatchNotices: NSObject, UNUserNotificationCenterDelegate {
 struct WatchRoot: View {
     @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var move: WatchMove
+    @EnvironmentObject private var recorder: WorkoutRecorder
+    @State private var page = WatchRoot.opensOn
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NavigationStack {
-            TabView {
-                WatchTodayPage()
-                if model.snapshot.showsAlerts { WatchAlertsPage() }
-                if !model.snapshot.pinnedFlows.isEmpty { WatchFlowsPage() }
-                WatchStatusPage()
-            }
-            .tabViewStyle(.verticalPage)
-            .background(WatchInk.ground)
+        Group {
+            if recorder.isOn { WorkoutScreen() } else { pages }
         }
         .tint(WatchInk.accent)
         // A new palette from the phone: every page redrawn in it, including
@@ -90,6 +100,37 @@ struct WatchRoot: View {
             guard phase == .active else { return }
             move.start()
             if model.isStale { model.requestRefresh() }
+        }
+    }
+
+    private enum Page: Hashable { case today, train, alerts, flows, status }
+
+    private static var opensOn: Page { WorkoutDemo.name == "train" ? .train : .today }
+
+    private var pages: some View {
+        NavigationStack {
+            TabView(selection: $page) {
+                WatchTodayPage().tag(Page.today)
+                WatchTrainPage().tag(Page.train)
+                if model.snapshot.showsAlerts { WatchAlertsPage().tag(Page.alerts) }
+                if !model.snapshot.pinnedFlows.isEmpty { WatchFlowsPage().tag(Page.flows) }
+                WatchStatusPage().tag(Page.status)
+            }
+            .tabViewStyle(.verticalPage)
+            .background(WatchInk.ground)
+            .navigationDestination(isPresented: .constant(["session", "free", "voice"].contains(WorkoutDemo.name ?? ""))) {
+                demoPage
+            }
+        }
+    }
+
+    @ViewBuilder private var demoPage: some View {
+        if let plan = model.snapshot.workouts, let first = plan.sessions.first {
+            switch WorkoutDemo.name {
+            case "session": WorkoutPlannedPage(session: first, heart: plan.heart)
+            case "free": WorkoutFreePage(sport: .ride, heart: plan.heart)
+            default: WorkoutSettingsPage()
+            }
         }
     }
 }

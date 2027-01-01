@@ -45,6 +45,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      watch_only:
+        description: 'Only build the Watch app and photograph its screens'
+        type: boolean
+        default: false
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
@@ -72,6 +77,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ '${{ inputs.watch_only }}' = 'true' ]; then
+            echo 'Only the Watch was asked for.'
+            echo 'ios=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           EVENT='${{ github.event_name }}'
           if [ "$EVENT" = 'pull_request' ]; then
             BASE='${{ github.event.pull_request.base.sha }}'
@@ -133,6 +143,56 @@ jobs:
       # demo harness does not exist. An unguarded reference is green here and
       # fails only at upload.
       - run: node scripts/check-demo-guard.mjs
+  # The Watch's screens, photographed on the largest and the smallest it has. By
+  # hand only: nothing here can fail a change but the build, which `ios-build`
+  # does anyway. A simulator has no heart and goes nowhere, so the workout
+  # screens are opened on invented figures (`WorkoutDemo`, DEBUG only).
+  watch-screens:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate --spec ios/project.yml
+      - name: Build the Watch app
+        run: |
+          set -o pipefail
+          if ! xcodebuild -showsdks | grep -q watchsimulator; then
+            xcodebuild -downloadPlatform watchOS
+          fi
+          xcodebuild build -project ios/SRAppleApp.xcodeproj -scheme SRAppleWatch -destination 'generic/platform=watchOS Simulator' -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | tee watch-build.log
+      - name: Photograph it
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          xcrun simctl list devices available | grep -i watch || true
+          APP=$(find DerivedData/Build/Products/Debug-watchsimulator -maxdepth 1 -name '*.app' | head -1)
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          for SIZE in 46mm 40mm; do
+            WATCH=$(xcrun simctl list devices available -j | SIZE=$SIZE python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(next((x["udid"] for group in d["devices"].values() for x in group if "Watch" in x["name"] and os.environ["SIZE"] in x["name"]), ""))')
+            if [ -z "$WATCH" ]; then echo "No $SIZE Watch here."; continue; fi
+            xcrun simctl boot "$WATCH" || true
+            xcrun simctl bootstatus "$WATCH" -b
+            xcrun simctl install "$WATCH" "$APP"
+            sleep 20
+            for SCREEN in today today train session free voice count now cue target heart pace form climb controls music lifts paused saved ride-now ride-target ride-pace; do
+              xcrun simctl launch --terminate-running-process "$WATCH" "$ID" -SRWorkoutDemo "$SCREEN" || true
+              sleep 5
+              xcrun simctl io "$WATCH" screenshot "shots/$SIZE-$SCREEN.png" || true
+            done
+            xcrun simctl shutdown "$WATCH" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: watch-screens
+          path: |
+            shots
+            watch-build.log
+          retention-days: 7
   # The simulator check is three steps on separate runners: `ios-build` compiles
   # once, `ios-test` runs the suite from that build on three machines, and `ios`
   # is the one answer. On 2026-12-22 the single job took 56 minutes, 29 of them

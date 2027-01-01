@@ -104,6 +104,8 @@ struct HealthScreen: View {
         // screen, which on a phone is the thing actually being asked for.
         .navigationBarTitleDisplayMode(.inline)
         .srTabBar()
+        // The Watch offers what the coach says, and hears of it from here.
+        .onAppear { WatchBridge.shared.attach(coach: coach) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.openSettings(.health) } label: { Image(systemName: "gearshape") }

@@ -33,6 +33,14 @@ final class WatchBridge: NSObject, ObservableObject {
     private var connectionNeedsFixing = false
     private var sync = WatchSnapshot.Sync(queued: 0, lastUpload: nil, gate: nil)
 
+    /// The coach's sessions, and when they were last asked for.
+    private var plan: WristPlan?
+    private var planAskedAt: Date?
+
+    /// What the wrist was left with. A Watch can wake this app in the background,
+    /// where no screen has loaded anything, and the snapshot sent then must not
+    /// wipe what it already had.
+    private var left: WatchSnapshot?
     private var lastSent: WatchSnapshot?
     private var publishTask: Task<Void, Never>?
 
@@ -94,7 +102,29 @@ final class WatchBridge: NSObject, ObservableObject {
             self.health = payload.health
             self.latestAlerts = payload.alerts?.latest ?? []
             self.setNeedsPublish()
+            Task { await self.readPlan() }
         }
+    }
+
+    /// The coach's page has an answer: what the wrist offers is what it says.
+    func attach(coach: ReadStore<CoachRead>) {
+        bag["coach"] = coach.$value.compactMap { $0?.brief.wrist }.removeDuplicates().sink { [weak self] wrist in
+            self?.plan = wrist
+            self?.planAskedAt = Date()
+            self?.setNeedsPublish()
+        }
+    }
+
+    /// Asked for when Today is read and nobody has opened the coach. The plan
+    /// moves when something is done or said, so half an hour is often enough.
+    private func readPlan(fresh: Bool = false) async {
+        guard AccessStore.ownerSite, !SRDemo.isOn else { return }
+        if !fresh, let plan, plan.isFor(Date()), let at = planAskedAt, Date().timeIntervalSince(at) < 1800 { return }
+        if !fresh, let at = planAskedAt, Date().timeIntervalSince(at) < 60 { return }
+        planAskedAt = Date()
+        guard let read: CoachRead = try? await SiteClient.shared.send(CoachPath.coach), let wrist = read.brief.wrist else { return }
+        plan = wrist
+        setNeedsPublish()
     }
 
     private func noteSync(queued: Int? = nil, lastUpload: Date?? = nil, gate: String? = nil) {
@@ -130,7 +160,7 @@ final class WatchBridge: NSObject, ObservableObject {
     }
 
     var snapshot: WatchSnapshot {
-        WatchSnapshotBuilder.build(
+        let next = WatchSnapshotBuilder.build(
             health: health,
             recent: recent,
             latest: latestAlerts,
@@ -142,8 +172,11 @@ final class WatchBridge: NSObject, ObservableObject {
             connectionNeedsFixing: connectionNeedsFixing,
             pinned: PinnedFlows.shared.pins,
             palette: SRPaint.current.still.watch,
+            workouts: plan,
             now: Date()
         )
+        guard let left else { return next }
+        return WatchSnapshotBuilder.keeping(left, in: next, figures: health == nil, inbox: bag["recent"] == nil, plan: plan == nil)
     }
 
     private func publish(force: Bool = false) {
@@ -172,8 +205,10 @@ final class WatchBridge: NSObject, ObservableObject {
                 publish(force: true)
                 return WatchReply(ok: true, text: "Up to date")
             }
+            async let coached: Void = readPlan(fresh: true)
             do {
                 let fetched: TodayPayload = try await SiteClient.shared.send("api/native/today")
+                await coached
                 health = fetched.health
                 latestAlerts = fetched.alerts?.latest ?? []
                 publish(force: true)
@@ -182,6 +217,10 @@ final class WatchBridge: NSObject, ObservableObject {
                 publish(force: true)
                 return WatchReply(ok: false, text: "Could not refresh. Showing the last copy.")
             }
+
+        case .say(let text, let by, let anyway):
+            guard Date() < by, WorkoutVoice.shared.say(text, anyway: anyway) else { return WatchReply(ok: false, text: "Not said") }
+            return WatchReply(ok: true, text: "Said")
 
         case .markRead(let id):
             guard AccessStore.ownerSite else { return WatchReply(ok: false, text: "Not on this iPhone's access") }
@@ -251,7 +290,9 @@ final class WatchBridge: NSObject, ObservableObject {
 
 extension WatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        let left = WatchSnapshot.from(context: session.applicationContext)
         Task { @MainActor in
+            self.left = left
             self.watchAppInstalled = session.isPaired && session.isWatchAppInstalled
             self.publish(force: true)
         }
@@ -289,6 +330,7 @@ extension WatchBridge: WCSessionDelegate {
         guard let command = WatchCommand(message: userInfo) else { return }
         // A queued quick answer has nobody waiting to hear it.
         if case .askAloud = command { return }
+        if case .say = command { return }
         Task { @MainActor in _ = await self.handle(command) }
     }
 }
@@ -307,6 +349,7 @@ enum WatchSnapshotBuilder {
         connectionNeedsFixing: Bool,
         pinned: [WatchSnapshot.PinnedFlow],
         palette: WatchPalette? = nil,
+        workouts: WristPlan? = nil,
         now: Date
     ) -> WatchSnapshot {
         // The inbox and the workflows are the owner's, on the Watch as on the
@@ -330,7 +373,24 @@ enum WatchSnapshotBuilder {
             connectionNeedsFixing: ownerSite && connectionNeedsFixing,
             pinnedFlows: ownerSite ? Array(pinned.prefix(PinnedFlows.limit)) : [],
             canAsk: AccessPolicy.allows(.chat, access),
-            palette: palette
+            palette: palette,
+            workouts: ownerSite ? workouts : nil
+        )
+    }
+
+    /// What has not been loaded since this app was started, as it was left: today's
+    /// only, and only what this person may still see.
+    static func keeping(_ was: WatchSnapshot, in next: WatchSnapshot, figures: Bool, inbox: Bool, plan: Bool) -> WatchSnapshot {
+        guard Calendar.current.isDate(was.generatedAt, inSameDayAs: next.generatedAt) else { return next }
+        let inbox = inbox && next.showsAlerts
+        return WatchSnapshot(
+            version: next.version, generatedAt: next.generatedAt,
+            readiness: figures ? was.readiness : next.readiness, recovery: figures ? was.recovery : next.recovery,
+            figures: figures ? was.figures : next.figures, healthUpdatedAt: figures ? was.healthUpdatedAt : next.healthUpdatedAt,
+            alerts: inbox ? was.alerts : next.alerts, unread: inbox ? was.unread : next.unread, showsAlerts: next.showsAlerts,
+            sync: next.sync, connectionNeedsFixing: inbox ? was.connectionNeedsFixing : next.connectionNeedsFixing,
+            pinnedFlows: next.pinnedFlows, canAsk: next.canAsk, palette: next.palette,
+            workouts: plan && next.showsAlerts ? was.workouts : next.workouts
         )
     }
 
@@ -379,6 +439,6 @@ private extension WatchSnapshot {
         WatchSnapshot(version: version, generatedAt: generatedAt, readiness: readiness, recovery: recovery,
                       figures: figures, healthUpdatedAt: healthUpdatedAt, alerts: alerts, unread: unread,
                       showsAlerts: showsAlerts, sync: sync, connectionNeedsFixing: connectionNeedsFixing,
-                      pinnedFlows: pinnedFlows, canAsk: canAsk, palette: palette)
+                      pinnedFlows: pinnedFlows, canAsk: canAsk, palette: palette, workouts: workouts)
     }
 }

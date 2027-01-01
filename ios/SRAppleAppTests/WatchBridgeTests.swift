@@ -119,6 +119,7 @@ final class WatchBridgeTests: XCTestCase {
             .markRead(id: "a1"), .clearFromToday(id: "a1"), .syncNow,
             .ask(question: "How did I sleep?"), .askAloud(question: "What's on today?"),
             .runFlow(slug: "morning"), .refresh,
+            .say(text: "Slow down a little.", by: Date(timeIntervalSince1970: 1_800_000_004), anyway: true),
         ]
         for command in commands {
             XCTAssertEqual(WatchCommand(message: command.message), command)
@@ -131,6 +132,38 @@ final class WatchBridgeTests: XCTestCase {
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "markRead"]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "ask", "question": "   "]))
         XCTAssertNil(WatchCommand(message: [WatchCommand.key: "runFlow", "slug": ""]))
+        XCTAssertNil(WatchCommand(message: [WatchCommand.key: "say", "text": "Slow down"]), "with no time it could be said an hour late")
+    }
+
+    // MARK: - Workouts
+
+    private let plan = WristPlan(day: "2027-01-15", word: "Easy", line: "A run.", stop: false,
+                                 heart: .init(rest: 50, max: 186, easy: [131, 145]), sessions: [])
+
+    private func build(plan: WristPlan?, ownerSite: Bool) -> WatchSnapshot {
+        WatchSnapshotBuilder.build(
+            health: nil, recent: [], latest: [], cleared: [], unread: 0, access: .everything, ownerSite: ownerSite,
+            sync: WatchSnapshot.Sync(queued: 0, lastUpload: nil, gate: nil), connectionNeedsFixing: false,
+            pinned: [], workouts: plan, now: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    func testTheCoachsSessionsReachTheOwnersWristAndNobodyElses() {
+        let sent = build(plan: plan, ownerSite: true)
+        XCTAssertEqual(WatchSnapshot.from(context: sent.context())?.workouts, plan)
+        XCTAssertNil(build(plan: plan, ownerSite: false).workouts)
+        XCTAssertFalse(WatchSnapshotBuilder.sameContent(sent, build(plan: nil, ownerSite: true)), "a new plan is sent")
+    }
+
+    func testAPhoneWokenWithNothingLoadedLeavesTheWristWhatItHad() throws {
+        let was = try build(access: .everything, ownerSite: true)
+        let woken = build(plan: nil, ownerSite: true)
+        let kept = WatchSnapshotBuilder.keeping(was, in: woken, figures: true, inbox: true, plan: true)
+        XCTAssertEqual(kept.readiness, was.readiness)
+        XCTAssertEqual(kept.alerts, was.alerts)
+        // What has been loaded since is what it says, and somebody else's wrist keeps nothing of the inbox.
+        XCTAssertNil(WatchSnapshotBuilder.keeping(was, in: woken, figures: false, inbox: false, plan: false).readiness)
+        let member = WatchSnapshotBuilder.keeping(was, in: build(plan: nil, ownerSite: false), figures: true, inbox: true, plan: true)
+        XCTAssertTrue(member.alerts.isEmpty)
     }
 
     func testADictatedQuestionIsTrimmed() {

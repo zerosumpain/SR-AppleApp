@@ -345,6 +345,8 @@ struct CoachBrief: Decodable, Hashable {
     @CoachPart var weights: CoachWeights?
     @CoachPart var history: CoachHistory?
     @CoachPart var review: CoachReview?
+    /// Today in steps, for the Watch. Passed on as it comes.
+    @CoachPart var wrist: WristPlan?
 }
 
 /// What was said about a morning. Sent whole each time; the site keeps what an

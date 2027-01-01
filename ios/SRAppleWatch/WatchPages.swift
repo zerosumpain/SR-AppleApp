@@ -30,6 +30,26 @@ struct WatchTodayPage: View {
                         .lineLimit(1)
                 }
 
+                if let plan = snapshot.workouts, plan.isFor(Date()), let session = plan.sessions.first {
+                    NavigationLink {
+                        WorkoutPlannedPage(session: session, heart: plan.heart)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: WristSport(coach: session.sport).symbol).font(.title3.weight(.semibold))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(session.title).font(.system(.body, design: .rounded, weight: .heavy))
+                                Text(session.summary).font(WatchInk.mono(12)).opacity(0.75)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(WatchInk.ground)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(WatchInk.accent)
+                }
+
                 if move.needsPermission {
                     Button("Show my Move ring") {
                         Task { await move.requestPermission() }

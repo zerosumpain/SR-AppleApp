@@ -74,6 +74,10 @@ struct WatchSnapshot: Codable, Equatable {
     /// The reader's palette, chosen on the phone (Settings → Colours). Nil
     /// from a phone older than palettes; the Watch then wears Daylight.
     var palette: WatchPalette? = nil
+    /// The coach's sessions for today, for the Watch to record and talk through.
+    /// Nil for anyone but the owner, whose coach it is: everybody else still has
+    /// every activity to pick from.
+    var workouts: WristPlan? = nil
 
     static let empty = WatchSnapshot(
         generatedAt: .distantPast, readiness: nil, recovery: nil, figures: [], healthUpdatedAt: nil,
@@ -151,6 +155,12 @@ enum WatchCommand: Equatable {
     case runFlow(slug: String)
     /// "Send me what you have": the Watch opened with nothing, or a stale copy.
     case refresh
+    /// Say this over whatever is playing on the phone, in the middle of a
+    /// workout. Only the phone can turn its own music down. Worth nothing late,
+    /// so it carries when that is. `anyway` is when the phone was chosen for it;
+    /// otherwise it speaks only with something playing or headphones in, and the
+    /// wrist does it instead.
+    case say(text: String, by: Date, anyway: Bool)
 
     static let key = "command"
 
@@ -163,6 +173,8 @@ enum WatchCommand: Equatable {
         case .askAloud(let question): return [Self.key: "askAloud", "question": question]
         case .runFlow(let slug): return [Self.key: "runFlow", "slug": slug]
         case .refresh: return [Self.key: "refresh"]
+        case .say(let text, let by, let anyway):
+            return [Self.key: "say", "text": text, "by": by.timeIntervalSince1970, "anyway": anyway]
         }
     }
 
@@ -187,6 +199,9 @@ enum WatchCommand: Equatable {
             guard let slug = message["slug"] as? String, !slug.isEmpty else { return nil }
             self = .runFlow(slug: slug)
         case "refresh": self = .refresh
+        case "say":
+            guard let text = message["text"] as? String, !text.isEmpty, let by = message["by"] as? Double else { return nil }
+            self = .say(text: text, by: Date(timeIntervalSince1970: by), anyway: message["anyway"] as? Bool ?? false)
         default: return nil
         }
     }

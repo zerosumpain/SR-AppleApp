@@ -13,7 +13,7 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UILaunchScreen</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
-<key>NSHealthUpdateUsageDescription</key><string>SR Companion reads your selected Apple Health data for your private dashboard. It does not write or change data in Apple Health.</string>
+<key>NSHealthUpdateUsageDescription</key><string>SR Companion reads your selected Apple Health data for your private dashboard. This iPhone app does not write or change data in Apple Health. Workouts you record with SR on your Watch are saved there by the Watch.</string>
 <key>NSCameraUsageDescription</key><string>SR Companion uses the camera to scan the pairing QR code shown on the Strange Ramblings website when you connect this iPhone, to take a photo you choose to attach to a chat message, and to photograph a sign or menu you want translated in the Travel kit. The words are read on this iPhone. Nothing is recorded unless you press the shutter.</string>
 <!-- Site/Presence.swift: a yes to something jkai asks is signed behind Face ID. -->
 <key>NSFaceIDUsageDescription</key><string>SR Companion asks for Face ID before it approves something your assistant wants to do, so that a yes from this iPhone can only have come from you.</string>

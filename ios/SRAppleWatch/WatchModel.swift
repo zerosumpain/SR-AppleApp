@@ -33,7 +33,10 @@ final class WatchModel: NSObject, ObservableObject {
     }
 
     /// How old the numbers are, for the line that says so.
-    var isStale: Bool { Date().timeIntervalSince(snapshot.generatedAt) > 30 * 60 }
+    var isStale: Bool {
+        if let plan = snapshot.workouts, !plan.isFor(Date()) { return true }
+        return Date().timeIntervalSince(snapshot.generatedAt) > 30 * 60
+    }
 
     private func adopt(_ next: WatchSnapshot) {
         guard next.generatedAt >= snapshot.generatedAt else { return }
@@ -106,13 +109,58 @@ final class WatchModel: NSObject, ObservableObject {
             figures: s.figures, healthUpdatedAt: s.healthUpdatedAt,
             alerts: s.alerts.filter { $0.id != id }, unread: s.unread, showsAlerts: s.showsAlerts,
             sync: s.sync, connectionNeedsFixing: s.connectionNeedsFixing,
-            pinnedFlows: s.pinnedFlows, canAsk: s.canAsk, palette: s.palette
+            pinnedFlows: s.pinnedFlows, canAsk: s.canAsk, palette: s.palette, workouts: s.workouts
         )
+    }
+
+    #if DEBUG
+    /// For `WorkoutDemo`.
+    func pretend(plan: WristPlan) { snapshot.workouts = plan }
+    #endif
+
+    /// Whether the phone would hear a message sent now.
+    var inReach: Bool { session?.isReachable ?? false }
+
+    /// Ask, and wait only so long for the answer. Nil is none: nothing is queued,
+    /// and nothing is shown. What a workout says through the phone comes here.
+    func tell(_ command: WatchCommand, within seconds: Double) async -> WatchReply? {
+        guard let session, session.activationState == .activated, session.isReachable else { return nil }
+        return await withCheckedContinuation { continuation in
+            let once = AnsweredOnce(continuation)
+            session.sendMessage(command.message, replyHandler: { once.answer(WatchReply(message: $0)) },
+                                errorHandler: { _ in once.answer(nil) })
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                once.answer(nil)
+            }
+        }
+    }
+
+    /// Queued for whenever the phone is next about, with nothing said of it here.
+    func pass(_ command: WatchCommand) {
+        guard let session, session.activationState == .activated else { return }
+        session.transferUserInfo(command.message)
     }
 
     func requestRefresh() {
         guard let session, session.activationState == .activated, session.isReachable else { return }
         session.sendMessage(WatchCommand.refresh.message, replyHandler: nil, errorHandler: nil)
+    }
+}
+
+/// A reply, an error and a deadline all race to answer, and only the first may.
+private final class AnsweredOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<WatchReply?, Never>?
+
+    init(_ waiting: CheckedContinuation<WatchReply?, Never>) { self.waiting = waiting }
+
+    func answer(_ reply: WatchReply?) {
+        lock.lock()
+        let waiting = self.waiting
+        self.waiting = nil
+        lock.unlock()
+        waiting?.resume(returning: reply)
     }
 }
 
