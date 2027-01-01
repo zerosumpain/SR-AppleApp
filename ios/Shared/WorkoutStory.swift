@@ -143,9 +143,18 @@ struct WorkoutStory: Codable, Equatable {
         guard known.count > 1, count > 1 else { return Array(repeating: known.first.map { place($0.v, lens, step, known.map(\.v)) } ?? 0, count: count) }
         let all = known.map(\.v)
         var out: [Double] = [], k = 0
+        let half = (now.at - from) / Double(count - 1) / 2
         for i in 0..<count {
             let t = from + (now.at - from) * Double(i) / Double(count - 1)
             while k + 1 < known.count, known[k + 1].at <= t { k += 1 }
+            // Half an hour is forty points of a minute each, and each is the mean of it.
+            if half > Self.every, i < count - 1 {
+                let near = known.filter { abs($0.at - t) <= half }
+                if near.count > 1 {
+                    out.append(place(near.reduce(0) { $0 + $1.v } / Double(near.count), lens, step, all))
+                    continue
+                }
+            }
             let a = known[k], b = known[min(k + 1, known.count - 1)]
             let share = b.at > a.at ? max(0, min(1, (t - a.at) / (b.at - a.at))) : 0
             out.append(place(a.v + (b.v - a.v) * share, lens, step, all))

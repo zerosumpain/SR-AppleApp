@@ -31,7 +31,7 @@ struct WatchMarkView: View {
                 .background(Circle().fill(colour))
                 .overlay(Circle().stroke(behind, lineWidth: 1.5))
         case .dot(let colour):
-            Circle().fill(colour).frame(width: 13, height: 13).overlay(Circle().stroke(behind, lineWidth: 2.5).padding(-1))
+            Circle().fill(colour).frame(width: 13, height: 13).background(Circle().fill(behind).padding(-2))
         case .ring(let colour):
             Circle().fill(behind).overlay(Circle().strokeBorder(colour, lineWidth: 3)).frame(width: 13, height: 13)
         }
@@ -194,10 +194,12 @@ struct WatchBlock: ButtonStyle {
     let ground: Color
     var filled = true
     var tall: CGFloat = 44
+    /// Most are the size of what's around them.
+    var size: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, design: .rounded, weight: .heavy))
+            .font(size.map { .system(size: $0, weight: .black, design: .rounded) } ?? .system(.body, design: .rounded, weight: .heavy))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundStyle(filled ? ground : ink)

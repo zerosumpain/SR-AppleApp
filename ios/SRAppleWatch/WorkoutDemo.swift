@@ -76,11 +76,11 @@ enum WorkoutDemo {
         // photograph is taken.
         var guide = WorkoutGuide(choice), story = WorkoutStory(), n = WorkoutFigures()
         var book = SplitBook(every: kind == .ride ? 5000 : 1000), cue: WorkoutGuide.Cue?
-        var track: [(lat: Double, lon: Double)] = [], bpm = 96.0, metres = 0.0, cueAt = 0
+        var track: [(lat: Double, lon: Double)] = [], bpm = 96.0, metres = 0.0
         for t in 0...end {
-            let x = Double(t), wander = 6 * sin(x / 41) + 4 * sin(x / 13)
+            let x = Double(t), wander = 5 * sin(x / 97) + 3 * sin(x / 212 + 1) + 2 * sin(x / 31)
             let hard = guide.step?.kind == .work, easing = guide.step?.kind == .ease
-            let target: Double = kind == .lifts ? 112 + 14 * sin(x / 40) : kind == .ride ? 138 + 14 * sin(x / 260) : hard ? 173 : easing ? 138 : name == "over" && t > 1400 ? 160 : 139
+            let target: Double = kind == .lifts ? 112 + 14 * sin(x / 40) : kind == .ride ? 138 + 14 * sin(x / 260) : hard ? 173 : easing ? 138 : (name == "over" && t > 1380) || (name == "cue-slow" && t > 1540) ? 158 : 137
             bpm += (target + wander - bpm) / 32
             let speed = kind == .lifts ? 0 : kind == .ride ? 7.4 + sin(x / 90) * 1.6 : (hard ? 3.55 : easing ? 2.2 : 2.68) + sin(x / 50) * 0.12
             metres += speed
@@ -92,16 +92,16 @@ enum WorkoutDemo {
             n.zones.add(1, bpm: bpm, max: 186)
             let split = kind == .lifts ? nil : book.add(at: x, dt: 1, metres: metres, bpm: bpm)
             for said in guide.tick(.init(at: x, bpm: bpm, pace: n.pace, split: split)) where said.kind != .soon {
-                if name.hasPrefix("cue"), wants(name, said) { (cue, cueAt) = (said, t) }
+                if name.hasPrefix("cue"), wants(name, said) { cue = said }
             }
             story.entered(guide.index, at: guide.stepBegan)
             story.add(n.sample)
             if t % 12 == 0 {
-                let a = x / 1183 * 2 * .pi
-                track.append((54.52 + 0.006 * sin(a) + 0.002 * sin(3 * a), -1.55 + 0.011 * cos(a) + 0.003 * sin(2 * a)))
+                // Out by the river and home by the road.
+                let a = x / Double(end) * 2 * .pi
+                track.append((0.0052 * sin(a) + 0.0016 * sin(2 * a + 0.8) + 0.0007 * sin(5 * a), 0.0125 * cos(a) + 0.0021 * cos(3 * a + 1) + 0.0008 * sin(7 * a)))
             }
         }
-        _ = cueAt
         n.splits = book.splits
         (n.bpmMean, n.kcal, n.climb, n.altitude, n.fix) = (kind == .lifts ? 109 : 152, kind == .ride ? 412 : kind == .lifts ? 131 : 286, kind == .ride ? 214 : 31, 58, 6)
         (n.stride, n.bounce, n.contact) = (1.19, 8.4, 236)
