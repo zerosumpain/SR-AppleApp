@@ -34,7 +34,7 @@ struct WorkoutScreen: View {
             }
         case .saved: WorkoutSummary()
         case .failed(let why):
-            let poster = WatchPoster.cream
+            let poster = WatchPoster.ink
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     WatchWord(text: "Not recorded", size: 64)
@@ -176,6 +176,7 @@ private struct StretchView: View {
                 if !dimmed, !paused {
                     // The state of things, before anything is read.
                     RadialGradient(colors: [said.state.opacity(0.42), .clear], center: UnitPoint(x: across / wide, y: down / tall), startRadius: 4, endRadius: wide * 0.78)
+                        .padding(.horizontal, -12)
                 }
                 line(wide: rail, top: top, foot: foot, down: down, across: across, bends: bends, stretch: stretch, tint: paused ? WatchInk.warn : said.state)
                 words(stretch, said, wide: wide, tall: tall)
@@ -242,7 +243,6 @@ private struct StretchView: View {
             Spacer(minLength: 0)
             Text(said.value)
                 .font(.system(size: size, weight: .heavy, design: .rounded))
-                .tracking(-size * 0.03)
                 .foregroundStyle(said.wrong ? said.state : WatchInk.cream)
                 .contentTransition(.numericText())
                 .lineLimit(1)
@@ -402,17 +402,16 @@ private struct CuePoster: View {
 
     /// Broken between its parts, if anywhere, and never in the middle of one.
     private static func whole(_ line: String) -> String {
-        line.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") }.joined(separator: " ·\u{00A0}")
+        line.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") }.joined(separator: "\u{00A0}· ")
     }
 
     private var poster: WatchPoster {
         switch cue.kind {
         case .step: return cue.word == "Hard" ? .orange : .petrol
         case .start, .faster: return .orange
-        case .slower, .high: return .cream
+        case .slower, .high: return .pale
         case .good, .done: return .olive
-        case .split: return .sky
-        case .time, .soon: return .pale
+        case .split, .time, .soon: return .sky
         }
     }
 
@@ -623,6 +622,7 @@ private struct WorkoutSummary: View {
                     asks.padding(.top, 10)
                 }
                 .padding(.horizontal, 4)
+                .padding(.top, 12)
             }
             .defaultScrollAnchor(WorkoutDemo.name == "saved-foot" ? .bottom : .top)
             .overlay(alignment: .top) { UnderTheTime() }

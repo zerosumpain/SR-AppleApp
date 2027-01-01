@@ -251,12 +251,32 @@ a capture is recording, or when the words arrive more than four seconds late, an
 then the Watch speaks (`WatchVoice`). Settings on the Watch can pin it to either
 or turn it off. Every cue is a tap on the wrist as well.
 
-**The screen.** Across: buttons, figures, music (`NowPlayingView`, which must have
-the screen to itself). Up and down through the figures: now, the step, heart
-zones, pace or speed with splits, running form, climb.
+**The screen.** The session is the phone's line, and whoever is running is the
+dot going down it (`WorkoutLive`, `WatchLine`; what it shows is decided in
+`WorkoutStory`, which is pure and tested with the guide).
+
+- The stop at the top is the step just left, the one at the foot is the next. With
+  no plan they are kilometres, or ten minutes indoors.
+- Behind the dot the line is what was measured, and swings right for harder. Its
+  colour is the heart's zone. When the step is held to that figure, the faint lane
+  is what was asked for. Ahead it is dotted.
+- The light behind it means one thing on every figure: whether this is what was
+  asked for. With nothing asked for, it is the zone.
+- The crown, or a finger up and down, changes the figure and bends the line into
+  the new one: heart, pace or speed, form, power, climb. Only those that can be
+  measured are there.
+- A tap stands back from it: every stop so far, every one to come, and the time of
+  day it ends.
+- Across: the buttons, the line, the music (`NowPlayingView`, which must have the
+  screen to itself). Weights have a page more, with a stop for each lift.
+- What is said is also a poster for four seconds, for a wrist raised at the tap.
+
+Screens are photographed on two sizes of Watch by running `check.yml` by hand
+(`watch-screens`), from invented figures in `WorkoutDemo`.
 
 **If it crashes.** watchOS opens the app again and hands the session back; the
-step, the splits and the zones are kept every fifteen seconds and picked up.
+step, the splits and the zones are kept every fifteen seconds and picked up, and
+the line and the route once a minute.
 
 **Background modes.** `workout-processing`, plus `audio` and `location` for the
 voice and the route with the wrist down. Info.plist only: no capability, so no

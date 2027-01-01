@@ -53,6 +53,12 @@ enum WorkoutDemo {
                              connectionNeedsFixing: false, pinnedFlows: [], canAsk: false, workouts: plan)
     }()
 
+    /// Round an invented park, from its gate and back.
+    private static let way: [(Double, Double)] = [
+        (0.52, 0.98), (0.4, 0.95), (0.33, 0.86), (0.35, 0.74), (0.28, 0.65), (0.14, 0.62), (0.05, 0.52), (0.07, 0.38), (0.18, 0.3), (0.22, 0.18), (0.33, 0.06),
+        (0.48, 0.03), (0.58, 0.1), (0.57, 0.24), (0.64, 0.33), (0.78, 0.32), (0.91, 0.4), (0.97, 0.54), (0.9, 0.67), (0.77, 0.71), (0.72, 0.83), (0.64, 0.94), (0.54, 0.98),
+    ]
+
     private enum Kind { case reps, easy, free, ride, lifts }
 
     /// Call once, at launch.
@@ -97,9 +103,8 @@ enum WorkoutDemo {
             story.entered(guide.index, at: guide.stepBegan)
             story.add(n.sample)
             if t % 12 == 0 {
-                // Out by the river and home by the road.
-                let a = x / Double(end) * 2 * .pi
-                track.append((0.0052 * sin(a) + 0.0016 * sin(2 * a + 0.8) + 0.0007 * sin(5 * a), 0.0125 * cos(a) + 0.0021 * cos(3 * a + 1) + 0.0008 * sin(7 * a)))
+                let along = Double(t) / Double(end) * Double(way.count - 1), k = min(way.count - 2, Int(along)), share = along - Double(k)
+                track.append((-0.01 * (way[k].1 + (way[k + 1].1 - way[k].1) * share), 0.01 * (way[k].0 + (way[k + 1].0 - way[k].0) * share)))
             }
         }
         n.splits = book.splits

@@ -106,7 +106,7 @@ struct WatchStopWords: View {
                 if let detail { Text(detail).font(.system(.caption2, design: .rounded, weight: .medium)).foregroundStyle(ink.opacity(0.62)) }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.6)
             Spacer(minLength: 0)
             if let figure {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -159,6 +159,9 @@ enum WatchPoster: String {
         case .cream: return (0xEDE4D4, 0x1A1008)
         }
     }
+
+    /// For the whole screen. The time of day is white, whatever it's over.
+    var full: WatchPoster { self == .cream ? .ink : self }
 
     var ground: Color { WatchInk.hex(hexes.ground) }
     var words: Color { WatchInk.hex(hexes.words) }

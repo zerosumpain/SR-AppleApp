@@ -155,7 +155,7 @@ struct WorkoutPlannedPage: View {
     let session: WristSession
     let plan: WristPlan
 
-    private var poster: WatchPoster { session.id == "today" ? WatchPoster(plan.ground) : session.sport == "strength" ? .olive : .petrol }
+    private var poster: WatchPoster { session.id == "today" ? WatchPoster(plan.ground).full : session.sport == "strength" ? .olive : .petrol }
 
     var body: some View {
         ScrollView {

@@ -141,7 +141,8 @@ does not run between simulators reliably, so all of this is device-only.
 None of this can be shown in a simulator.
 
 - Start today's session from the Watch. It asks for Health and then location, once.
-  Within a few seconds of the count there is a heart rate, and outside "GPS good".
+  Within a few seconds of the count there is a heart rate. Outside, the climb
+  figure doesn't say "no GPS".
 - **The voice, with music on the iPhone, the iPhone LOCKED in a pocket:** the music
   dips, the words are heard in the same headphones, the music comes back up. Try a
   podcast too: it should pause and carry on.
@@ -150,7 +151,10 @@ None of this can be shown in a simulator.
   minute. Come back under it: "That's it."
 - Put the wrist down for five minutes. The time, distance and route have no gap.
 - Swipe to the music and back. Press the crown and side button together: it pauses.
-- On a run outside, the form page fills in after a few minutes.
+- Turn the crown at a run, and again with wet fingers, up and down and across. A tap
+  shows the whole line, and another goes back.
+- On a run outside, the form figures fill in after a few minutes.
+- With the wrist down the numbers are still there, without the light behind them.
 - End and save. It is in Apple Health with a map, and on the site's Activities
   within a few minutes, with its splits, and counted once.
 - After the first outdoor run, look in Health at Cardio Fitness for a new reading
