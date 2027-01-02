@@ -84,7 +84,7 @@ enum WorkoutDemo {
         }
         guard !["alerts", "flows", "status", "today", "train", "train-foot", "session", "session-foot", "free", "voice"].contains(name) else { return }
 
-        let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : ["open", "controls-free", "zones", "chase", "chase-ahead"].contains(name) || name.hasPrefix("home") ? .free : .reps
+        let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : ["open", "controls-free", "chase", "chase-ahead"].contains(name) || name.hasPrefix("home") ? .free : .reps
         let choice: WorkoutChoice
         let end: Int
         switch kind {

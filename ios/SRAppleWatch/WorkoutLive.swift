@@ -188,7 +188,11 @@ private struct StretchView: View {
                 }
                 line(wide: rail, top: top, foot: foot, down: down, across: across, bends: bends, stretch: stretch, tint: paused ? WatchInk.warn : said.state)
                 Group {
-                    if lens == .zones { ZoneWords(n: n, max: recorder.heartMax, paused: paused, wide: wide) } else { words(stretch, said, wide: wide, tall: tall) }
+                    if lens == .zones {
+                        ZoneWords(n: n, max: recorder.heartMax, paused: paused, wide: wide)
+                    } else if lens == .chase {
+                        ChaseWords(standing: recorder.standing, sport: sport, tint: said.state, wide: wide, tall: tall)
+                    } else { words(stretch, said, wide: wide, tall: tall) }
                 }
                     .padding(.leading, rail + 3)
                     .padding(.trailing, 9)
@@ -244,10 +248,10 @@ private struct StretchView: View {
     // MARK: The words
 
     private func words(_ stretch: WorkoutStretch, _ said: Reading, wide: CGFloat, tall: CGFloat) -> some View {
-        let size = min(wide * 0.5, tall * 0.42) * (said.also.isEmpty ? 1 : 0.8)
+        let size = min(wide * 0.5, tall * 0.42) * 0.88
         return VStack(alignment: .leading, spacing: 0) {
             // The time of day is in the other half of this.
-            Text(said.title ?? stretch.title)
+            Text(stretch.title)
                 .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: wide * 0.45, height: 22, alignment: .leading)
@@ -271,20 +275,14 @@ private struct StretchView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             Spacer(minLength: 0)
-            ViewThatFits(in: .horizontal) {
-                more(said.more, size: wide * 0.102)
-                more(Array(said.more.prefix(2)), size: wide * 0.102)
-                more(Array(said.more.prefix(2)), size: wide * 0.085)
-                more(Array(said.more.prefix(2)), size: wide * 0.085, squeezed: true)
-            }
-            if !said.also.isEmpty { more(said.also, size: wide * 0.085, squeezed: true) }
+            chart(said.state)
+            Spacer(minLength: 0)
+            more(Array(said.more.prefix(1)), size: wide * 0.102)
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline) {
-                Text(said.foot?.0 ?? stretch.next).font(.system(size: said.foot == nil ? 16 : min(16, wide * 0.105), weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
+                Text(stretch.next).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
                 Spacer(minLength: 4)
-                if let foot = said.foot {
-                    Text(foot.1).font(.system(size: min(18, wide * 0.122), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
-                } else if let left = stretch.left {
+                if let left = stretch.left {
                     Text(WorkoutWords.clock(left.rounded(.up))).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
                 }
             }
@@ -307,6 +305,17 @@ private struct StretchView: View {
         .fixedSize(horizontal: !squeezed, vertical: true)
     }
 
+    /// The rest of this figure, drawn.
+    @ViewBuilder
+    private func chart(_ tint: Color) -> some View {
+        switch lens {
+        case .heart: HeartScale(bpm: n.bpm, max: recorder.heartMax, asked: step?.bpm)
+        case .pace where n.splits.count > 1: SplitBars(splits: n.splits, max: recorder.heartMax)
+        case .pace, .form, .power, .climb: RecentArea(values: recorder.story.recent(lens, now: n.sample), tint: tint)
+        case .zones, .chase: EmptyView()
+        }
+    }
+
     /// Which of them it's on, beside the crown that turns them.
     private var lensDots: some View {
         VStack(spacing: 3) {
@@ -326,10 +335,6 @@ private struct StretchView: View {
         let state: Color
         var wrong = false
         var more: [(value: String, unit: String)] = []
-        /// A second row of them, where it takes two.
-        var also: [(value: String, unit: String)] = []
-        var title: String?
-        var foot: (String, String)?
     }
 
     /// Against what this is held to, whichever figure is being looked at.
@@ -361,7 +366,9 @@ private struct StretchView: View {
             return Reading(value: value, unit: unit, verdict: verdict, state: state.tint, wrong: here && state.wrong, more: more)
         }
         switch lens {
-        case .chase: return chasing(pace.value, far, state)
+        case .chase:
+            let tint = recorder.standing.map(ChaseWords.tint) ?? state.tint
+            return Reading(value: "", unit: "", state: tint)
         case .heart, .zones:
             return say(beats.value, beats.unit, sport.travels ? [pace, far] : [(WorkoutWords.whole(n.kcal), "kcal"), (WorkoutWords.whole(n.bpmMean), "avg")])
         case .pace: return say(pace.value, pace.unit, state.by == .pace ? [beats, far] : [mean, far])
@@ -375,30 +382,9 @@ private struct StretchView: View {
         }
     }
 
-    /// Against the best go at the segment it's on, or the next one.
-    private func chasing(_ pace: String, _ far: (value: String, unit: String), _ state: (tint: Color, verdict: String, wrong: Bool, by: WorkoutLens?)) -> Reading {
-        guard let s = recorder.standing else {
-            return Reading(value: "—", unit: "none just here", state: state.tint, more: [(pace, "now"), far], title: "Segment")
-        }
-        func rate(_ perKm: Double?) -> String { sport.isRide ? WorkoutWords.one(perKm.map { 3600 / $0 }) : WorkoutWords.pace(perKm) }
-        let tint: Color = switch s.hope {
-        case .on: WatchInk.good
-        case .near: WatchInk.accent
-        case .hard: WatchInk.warn
-        case .unlikely: WatchInk.bad
-        case .gone: WatchInk.creamFaint
-        }
-        let beats = s.beats(speed: n.speed, bpm: n.bpm).map { [(value: String(format: "%.2f", $0.need), unit: "m a beat"), (value: String(format: "%.2f", $0.now), unit: "now")] } ?? []
-        let value: String, unit: String
-        if let ahead = s.ahead { (value, unit) = ("\(Int((ahead / 10).rounded()) * 10)", "m to it") } else {
-            (value, unit) = (s.gapWords ?? "—", (s.gap ?? 0) > 0 ? "behind" : "in front")
-        }
-        return Reading(value: value, unit: unit, verdict: s.word, state: tint, wrong: s.ahead == nil && s.hope != .gone, more: [(rate(s.pace), "needed"), (pace, "now")],
-                       also: beats, title: s.ahead == nil ? "Segment" : "Next segment", foot: (s.ask ?? "best \(WorkoutWords.clock(s.segment.best.seconds))", WayHome.words(s.left)))
-    }
 }
 
-/// How long in each, hardest at the top, and which it's in now.
+/// How long in the zone it's in, and that against the others.
 private struct ZoneWords: View {
     let n: WorkoutFigures
     let max: Double
@@ -406,43 +392,95 @@ private struct ZoneWords: View {
     let wide: CGFloat
 
     var body: some View {
-        let now = n.bpm.flatMap { ZoneClock.zone($0, max: max) }, most = Swift.max(1, n.zones.seconds.max() ?? 1)
+        let now = n.bpm.flatMap { ZoneClock.zone($0, max: max) }
         VStack(alignment: .leading, spacing: 0) {
-            Text("Heart zones").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
+            Text(now.map { ZoneClock.names[$0] } ?? "Heart zones").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(now.map { WorkoutInk.zones[$0] } ?? WatchInk.cream)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: wide * 0.45, height: 22, alignment: .leading)
-            ForEach((0..<5).reversed(), id: \.self) { i in
-                let here = i == now
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(ZoneClock.names[i]).foregroundStyle(here ? WorkoutInk.zones[i] : WatchInk.creamSoft)
-                        Spacer(minLength: 2)
-                        Text(WorkoutWords.clock(n.zones.seconds[i])).monospacedDigit().foregroundStyle(here ? WatchInk.cream : WatchInk.creamSoft)
-                    }
-                    .font(.system(size: here ? 15 : 12.5, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(WatchInk.cream.opacity(0.14))
-                            Capsule().fill(WorkoutInk.zones[i]).frame(width: n.zones.seconds[i] < 1 ? 0 : Swift.max(geo.size.height, geo.size.width * n.zones.seconds[i] / most))
-                        }
-                    }
-                    .frame(height: here ? 8 : 5)
+            Text(WorkoutWords.clock(now.map { n.zones.seconds[$0] } ?? n.zones.total))
+                .font(.system(size: wide * 0.25, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(height: wide * 0.24)
+                .opacity(paused ? 0.5 : 1)
+            ZoneBars(seconds: n.zones.seconds, now: now).padding(.vertical, 8)
+            HStack(spacing: 4) {
+                Image(systemName: "heart.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(now.map { WorkoutInk.zones[$0] } ?? WatchInk.creamFaint)
+                Text(WorkoutWords.whole(n.bpm)).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+                if paused {
+                    Spacer(minLength: 4)
+                    Text("Paused").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.warn)
                 }
-                .accessibilityElement(children: .combine)
-            }
-            Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline) {
-                (Text(WorkoutWords.whole(n.bpm)).font(.system(size: min(20, wide * 0.15), weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
-                    + Text(" bpm").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(WatchInk.creamFaint))
-                Spacer(minLength: 4)
-                Text(paused ? "Paused" : WorkoutWords.clock(n.elapsed)).font(.system(size: min(15, wide * 0.12), weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(paused ? WatchInk.warn : WatchInk.creamSoft)
             }
             .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(height: 24)
         }
+    }
+}
+
+/// Against the best go at the segment it's on, or the next one: a race, and a
+/// dial for how hard the rest of it would be.
+private struct ChaseWords: View {
+    let standing: SegmentChase.Standing?
+    let sport: WristSport
+    let tint: Color
+    let wide: CGFloat
+    let tall: CGFloat
+
+    static func tint(_ s: SegmentChase.Standing) -> Color {
+        switch s.hope {
+        case .on: return WatchInk.good
+        case .near: return WatchInk.accent
+        case .hard: return WatchInk.warn
+        case .unlikely: return WatchInk.bad
+        case .gone: return WatchInk.creamFaint
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(standing?.ahead == nil ? "Segment" : "Next segment").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: wide * 0.45, height: 22, alignment: .leading)
+            Spacer(minLength: 0)
+            if let s = standing { chase(s) } else {
+                Text("None just here").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chase(_ s: SegmentChase.Standing) -> some View {
+        let size = min(wide * 0.5, tall * 0.42) * 0.8
+        Text(s.ahead.map { "\(Int(($0 / 10).rounded()) * 10) m" } ?? s.gapWords ?? "—")
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .foregroundStyle(s.ahead == nil && s.hope != .gone ? tint : WatchInk.cream)
+            .contentTransition(.numericText())
+            .lineLimit(1).minimumScaleFactor(0.4)
+            .frame(height: size * 0.8)
+        Spacer(minLength: 2)
+        if let race = s.race {
+            RaceLanes(you: race.you, best: race.best, symbol: sport.symbol, tint: tint).frame(height: tall * 0.16)
+        } else if let ahead = s.ahead {
+            ApproachBar(ahead: ahead, tint: tint).frame(height: tall * 0.075)
+        }
+        Spacer(minLength: 2)
+        Text(s.word.prefix(1).uppercased() + s.word.dropFirst())
+            .font(.system(size: min(17, wide * 0.13), weight: .heavy, design: .rounded)).foregroundStyle(tint)
+            .lineLimit(1).minimumScaleFactor(0.7)
+        HopeDial(at: s.dial).frame(height: 18)
+        Spacer(minLength: 2)
+        HStack(alignment: .firstTextBaseline) {
+            Text(s.ask ?? "").font(.system(size: min(16, wide * 0.115), weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
+            Spacer(minLength: 4)
+            if let pace = s.pace, s.hope != .gone {
+                Text(sport.isRide ? "\(WorkoutWords.one(3600 / pace)) km/h" : WorkoutWords.pace(pace)).font(.system(size: min(18, wide * 0.13), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(height: 24)
     }
 }
 

@@ -123,12 +123,28 @@ final class SegmentChaseTests: XCTestCase {
         XCTAssertEqual(LiveSegments(segments: [bad, hill()]).sound.map(\.id), [1])
     }
 
-    func testBeats() {
-        let now = SegmentChase.Standing(segment: hill(), ahead: nil, left: 500, gap: 20, quicker: 0.1, pace: 700, hope: .hard)
-        let b = now.beats(speed: 1.5, bpm: 90)
-        XCTAssertEqual(b?.now ?? 0, 1, accuracy: 0.001)
-        XCTAssertEqual(b?.need ?? 0, 1.1, accuracy: 0.001)
+    func testTheRaceAndTheDial() throws {
+        let s = LiveSegment(id: 1, name: "x", metres: 1000, climbM: 0, efforts: 2, best: .init(seconds: 500, bpm: nil), usual: 520, line: [[50, 0, 0, 0], [50, 0.01, 1000, 500]])
+        let now = SegmentChase.Standing(segment: s, ahead: nil, left: 500, gap: 20, quicker: 0.1, pace: 460, hope: .hard)
+        let race = try XCTUnwrap(now.race)
+        XCTAssertEqual(race.you, 0.5, accuracy: 0.001)
+        XCTAssertEqual(race.best, 0.54, accuracy: 0.001, "twenty seconds up, at two metres a second")
         XCTAssertEqual(now.gapWords, "+0:20")
+        func dial(_ q: Double?) -> Double? { SegmentChase.Standing(segment: s, ahead: 90, left: 1000, gap: nil, quicker: q, pace: 500, hope: SegmentChase.hope(q)).dial }
+        XCTAssertEqual(dial(0.1) ?? 0, 0.625, accuracy: 0.001)
+        XCTAssertEqual(dial(-3) ?? 1, 0, accuracy: 0.001)
+        XCTAssertEqual(dial(3) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(dial(nil))
+    }
+
+    func testTheLastFewMinutesAsAChart() {
+        var story = WorkoutStory()
+        for t in stride(from: 0.0, to: 600, by: 5) { story.add(WorkoutSample(at: t, bpm: 100 + t / 10)) }
+        let drawn = story.recent(.heart, now: WorkoutSample(at: 600, bpm: 160))
+        XCTAssertEqual(drawn.count, 30)
+        XCTAssertLessThan(drawn[0], 0.2)
+        XCTAssertGreaterThan(drawn[29], 0.8)
+        XCTAssertEqual(story.recent(.power, now: WorkoutSample(at: 600)), [])
     }
 }
 

@@ -167,6 +167,15 @@ struct WorkoutStory: Codable, Equatable {
         }
     }
 
+    /// The last few minutes of one figure, 0 to 1 and harder higher, for a small
+    /// chart. Empty until there's enough to draw.
+    func recent(_ lens: WorkoutLens, now: WorkoutSample, seconds: Double = 300, count: Int = 30) -> [Double] {
+        let from = max(samples.first?.at ?? now.at, now.at - seconds)
+        let known = samples.filter { $0.at >= from && $0.at < now.at }.compactMap(lens.value).count
+        guard now.at - from >= 30, known >= 4 else { return [] }
+        return bends(lens, step: nil, from: from, now: now, count: count).map { min(1, max(0, 0.5 + $0 / 2)) }
+    }
+
     private func place(_ v: Double, _ lens: WorkoutLens, _ step: WristStep?, _ all: [Double]) -> Double {
         if let band = lens.band(of: step) {
             let half = max(1, (band.hi - band.lo) / 2)

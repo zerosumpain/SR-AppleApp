@@ -31,6 +31,14 @@ struct LiveSegment: Codable, Equatable, Identifiable {
         let a = line[i - 1], b = line[i]
         return a[3] + (b[3] - a[3]) * (b[2] > a[2] ? (along - a[2]) / (b[2] - a[2]) : 0)
     }
+
+    /// How far along it the best go was after this many seconds.
+    func bestPlace(at seconds: Double) -> Double {
+        guard let i = line.firstIndex(where: { $0[3] >= seconds }) else { return metres }
+        guard i > 0 else { return line[0][2] }
+        let a = line[i - 1], b = line[i]
+        return a[2] + (b[2] - a[2]) * (b[3] > a[3] ? (seconds - a[3]) / (b[3] - a[3]) : 0)
+    }
 }
 
 struct LiveSegments: Codable, Equatable {
@@ -258,12 +266,23 @@ extension SegmentChase.Standing {
         }
     }
 
-    /// Ground a heartbeat now, and what the best would take at the same pulse.
-    func beats(speed: Double?, bpm: Double?) -> (now: Double, need: Double)? {
-        guard let speed, speed > 0.4, let bpm, bpm > 40, let quicker else { return nil }
-        let now = speed * 60 / bpm
-        return (now, now * (1 + max(0, quicker)))
+    /// How far along each has got, 0 to 1, a moment apart: this go and the best.
+    var race: (you: Double, best: Double)? {
+        guard let gap else { return nil }
+        let along = segment.metres - left
+        return (Self.share(along / segment.metres), Self.share(segment.bestPlace(at: segment.bestAt(along) + gap) / segment.metres))
     }
+
+    /// Where `quicker` comes on a dial of four equal parts: on for it, close,
+    /// hard, and a long way off.
+    var dial: Double? {
+        guard let quicker, hope != .gone else { return nil }
+        let edges = [-0.10, 0.005, 0.05, 0.15, 0.30]
+        let q = min(edges[4], max(edges[0], quicker)), i = min(3, edges.lastIndex { q >= $0 } ?? 0)
+        return (Double(i) + (q - edges[i]) / (edges[i + 1] - edges[i])) / 4
+    }
+
+    private static func share(_ x: Double) -> Double { min(1, max(0, x)) }
 }
 
 extension SegmentChase.Event {

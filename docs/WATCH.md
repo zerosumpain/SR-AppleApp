@@ -276,18 +276,22 @@ dot going down it (`WorkoutLive`, `WatchLine`; what it shows is decided in
 Screens are photographed on two sizes of Watch by running `check.yml` by hand
 (`watch-screens`), from invented figures in `WorkoutDemo`.
 
-**Zones and the segment.** Two more figures on the crown. Zones are the minutes in
-each, with the one you are in lit. The segment is the nearest one ahead, or the one
-you are on: how far up or down on your best, the pace that would match it and
-whether that is likely, worked out by `SegmentChase` (pure, tested).
+**Drawn, not listed.** Each screen has one big figure and a chart of the rest
+(`WorkoutCharts`): heart on a scale of the five zones, pace as the last kilometres,
+form, power and climb as their last five minutes.
+
+**Zones and the segment.** Two more on the crown. Zones are five coloured bars, as
+tall as the time spent in each, with the one you are in lit. The segment is the one
+you are on, or the nearest ahead: you and your best go side by side down it, and a
+dial for how hard the rest would be, with the pace it takes. `SegmentChase` (pure,
+tested) works it out.
 
 - The phone fetches the segments round the start (`WatchCommand.segments`,
   `SegmentPack`), each with its best go laid along it. From then on the Watch does
   the sums alone; it asks again a few kilometres on, if the phone is there.
 - How hard it is goes by one figure: how much quicker than now the rest has to be,
   against how the best go took the same ground, so its hills are allowed for. Up to
-  5% is close, up to 15% hard, more a long way off. The heart isn't part of that; it
-  is shown beside it as metres to a heartbeat, now and what the best would take.
+  5% is close, up to 15% hard, more a long way off. The heart isn't part of that.
 
 **Coach.** A button on the controls page: easy, steady or hard, for an outing with no
 plan. It is held by the same rules as a planned step.
