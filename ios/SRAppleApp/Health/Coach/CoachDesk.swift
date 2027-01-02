@@ -26,8 +26,13 @@ final class CoachDesk: ObservableObject {
     private var turn = 0
     private var day: String?
 
-    init(store: ReadStore<CoachRead>) {
+    /// Where what's said goes, when that isn't the site.
+    typealias Keeper = @MainActor (_ path: String, _ body: Data) async throws -> CoachRead
+    private let keeper: Keeper?
+
+    init(store: ReadStore<CoachRead>, keeper: Keeper? = nil) {
         self.store = store
+        self.keeper = keeper
         settle()
     }
 
@@ -102,7 +107,9 @@ final class CoachDesk: ObservableObject {
             await before?.value
             guard let self else { return }
             do {
-                let answer: CoachRead = try await self.client.send(path, method: "POST", body: JSONEncoder().encode(body))
+                let data = try JSONEncoder().encode(body)
+                let answer: CoachRead
+                if let keeper = self.keeper { answer = try await keeper(path, data) } else { answer = try await self.client.send(path, method: "POST", body: data) }
                 guard mine == self.turn else { return }
                 self.unsaved = nil
                 self.store.take(answer.keeping(self.store.value?.evidence))

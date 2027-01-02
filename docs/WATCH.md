@@ -276,6 +276,26 @@ dot going down it (`WorkoutLive`, `WatchLine`; what it shows is decided in
 Screens are photographed on two sizes of Watch by running `check.yml` by hand
 (`watch-screens`), from invented figures in `WorkoutDemo`.
 
+**Zones and the segment.** Two more figures on the crown. Zones are the minutes in
+each, with the one you are in lit. The segment is the nearest one ahead, or the one
+you are on: how far up or down on your best, the pace that would match it and
+whether that is likely, worked out by `SegmentChase` (pure, tested).
+
+- The phone fetches the segments round the start (`WatchCommand.segments`,
+  `SegmentPack`), each with its best go laid along it. From then on the Watch does
+  the sums alone; it asks again a few kilometres on, if the phone is there.
+- How hard it is goes by one figure: how much quicker than now the rest has to be,
+  against how the best go took the same ground, so its hills are allowed for. Up to
+  5% is close, up to 15% hard, more a long way off. The heart isn't part of that; it
+  is shown beside it as metres to a heartbeat, now and what the best would take.
+
+**Coach.** A button on the controls page: easy, steady or hard, for an outing with no
+plan. It is held by the same rules as a planned step.
+
+**Way back.** Also on the controls page. `WayHome` (pure, tested) turns the route so
+far round and leads along it, with the turn by the compass and a tap when you stray.
+It needs neither the phone nor a signal, and only knows the way this workout came.
+
 **If it crashes.** watchOS opens the app again and hands the session back; the
 step, the splits and the zones are kept every fifteen seconds and picked up, and
 the line and the route once a minute.

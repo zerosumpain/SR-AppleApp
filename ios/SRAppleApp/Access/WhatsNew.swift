@@ -34,6 +34,18 @@ struct WhatsNewItem: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first.
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(id: "2027-01-02-together", when: "January 2027", title: "Out together", items: [
+            WhatsNewItem(icon: "figure.walk", title: "Beat last year",
+                         detail: "Steps has a target of your own: last year's same month, and a bit more. It starts at 5% and you choose how much. You need last year's steps in Apple Health."),
+            WhatsNewItem(icon: "figure.walk.motion", title: "A coach, if you'd like one",
+                         detail: "Under Steps. It's off until you turn it on, and what it says to a grown-up is theirs alone."),
+            WhatsNewItem(icon: "circle.dashed", title: "Press the ring",
+                         detail: "Press any part of the ring round an outing to see which heart rate zone it is and how long you were in it.", ownerOnly: true),
+            WhatsNewItem(icon: "person.2.fill", title: "Who came too",
+                         detail: "An outing says so when one of the family was on it with you.", ownerOnly: true),
+            WhatsNewItem(icon: "applewatch", title: "More on your Watch",
+                         detail: "Turn the crown in a workout for your heart rate zones and for the segment you're on: how far off your best you are and how much quicker you'd need to go. Swipe right for Coach, and for Way back, which leads you home the way you came.", ownerOnly: true),
+        ]),
         WhatsNewRelease(id: "2026-12-31-coach", when: "December 2026", title: "Your coach", items: [
             WhatsNewItem(icon: "figure.run", title: "A coach at the top of Health",
                          detail: "One word for what to do today, and why. Say how you feel, what hurts or whether you're ill and it changes on the spot.", ownerOnly: true),

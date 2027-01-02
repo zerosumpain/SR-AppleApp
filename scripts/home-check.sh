@@ -35,7 +35,8 @@ PURE+=(Health/Reads/ReadModels.swift Health/Reads/ReadWords.swift Health/Reads/R
 TESTS+=(ReadChartsTests.swift ReadDemoTests.swift OutingLineTests.swift InsightsWordsTests.swift SleepWordsTests.swift StepsLineTests.swift LandgrabLineTests.swift)
 
 # The coach and the goals.
-PURE+=(Health/Coach/CoachModels.swift Health/Coach/GoalModels.swift Health/Coach/CoachWords.swift)
+PURE+=(Health/Coach/CoachModels.swift Health/Coach/GoalModels.swift Health/Coach/CoachWords.swift Family/FamilyCoachModels.swift)
+TESTS+=(FamilyCoachTests.swift)
 TESTS+=(CoachTests.swift)
 
 # The Watch's workouts: what is asked for, what is said, and the sums.

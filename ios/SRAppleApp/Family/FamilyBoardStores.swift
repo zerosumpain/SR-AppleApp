@@ -168,7 +168,11 @@ enum LiveSteps {
     /// when Apple Health says nothing, which it also does when it was never
     /// allowed to be asked.
     static func before(days: Int, now: Date = Date()) async -> [Double] {
-        if SRDemo.isOn { return Array(ReadDemo.steps.suffix(days)) }
+        if SRDemo.isOn {
+            // Further back than the demo goes, the same year a little slower.
+            let year = ReadDemo.steps, before = year.map { ($0 * 0.93).rounded() }
+            return Array((before + before + year).suffix(days))
+        }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         guard HKHealthStore.isHealthDataAvailable(),

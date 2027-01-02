@@ -20,6 +20,8 @@ struct FamilyStepsScreen: View {
     /// The board has been asked for since this page came to the front.
     @State private var asked = false
     @AppStorage(HomeLayout.key) private var homeLayout = ""
+    /// How much more than last year, in hundredths. Theirs, on this phone.
+    @AppStorage("steps.year.percent") private var percent = StepsYear.usual
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var router: Router
 
@@ -163,6 +165,7 @@ struct FamilyStepsScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             let stops = StepsLine.lately(own.days, today: own.today)
             if !stops.isEmpty {
+                lastYear
                 SRLineHeading(text: "Yours, lately")
                 ForEach(stops) { ReadStopRow(stop: $0, hue: hue, symbol: "figure.walk") }
             }
@@ -176,6 +179,29 @@ struct FamilyStepsScreen: View {
                 ReadDoor(title: "Your year in steps", detail: "Month by month, what goes with a good day, and four weeks ahead", symbol: "chart.xyaxis.line",
                          hue: hue, identifier: "steps-year", open: openYear)
             }
+        }
+    }
+
+    /// The month against the same one last year, and what to aim for because of it.
+    @ViewBuilder
+    private var lastYear: some View {
+        SRLineHeading(text: "Against last year")
+        if let year = StepsYear(own.past, today: own.today, percent: percent) {
+            ReadStopRow(stop: year.today(count), hue: hue, symbol: "target")
+                .accessibilityIdentifier("steps-target")
+            ForEach([year.soFar, year.year].compactMap { $0 }) { ReadStopRow(stop: $0, hue: hue, symbol: "calendar") }
+            SRLineRow(mark: .symbol("slider.horizontal.3", hue), tint: hue.onPage) {
+                Stepper(value: $percent, in: StepsYear.range) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(percent == 0 ? "Match last year" : "\(percent)% more than last year").font(SR.Text.title()).foregroundStyle(SR.ink)
+                        Text(year.why(percent)).font(SR.Text.secondary(13)).foregroundStyle(SR.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .accessibilityIdentifier("steps-percent")
+        } else {
+            ReadSays(text: "This iPhone wasn\u{2019}t counting enough last \(ReadWords.months[own.today.month - 1]) to set you a target from it. Keep it with you, and next year it will have one.",
+                     identifier: "steps-no-year")
         }
     }
 
@@ -207,6 +233,7 @@ struct FamilyStepsScreen: View {
     /// so it can never hold up or break the steps above it.
     private var ground: some View {
         VStack(alignment: .leading, spacing: 0) {
+            FamilyCoachStops(hue: hue)
             LandgrabSection()
             FamilyShowOnToday(isOn: HomeShowsBinding.binding(.steps, raw: $homeLayout), what: "Your steps so far, in the line at the top.", onLine: true)
                 .padding(.top, 14)
@@ -223,10 +250,12 @@ final class StepsOwn: ObservableObject {
     @Published private(set) var hours: [[Double]] = []
     /// Oldest first and ending yesterday; nil where the phone had none.
     @Published private(set) var days: [Double?] = []
+    /// The same, and as much again before it: last year's, for this year's target.
+    @Published private(set) var past: [Double?] = []
     /// When they were read.
     @Published private(set) var at = Date()
 
-    private static let year = 365
+    private static let year = 365, twoYears = 762
 
     var today: ReadWords.Day { StepsLine.day(at) }
 
@@ -234,15 +263,17 @@ final class StepsOwn: ObservableObject {
         guard AccessStore.shared.viewingAs == nil else {
             hours = []
             days = []
+            past = []
             return
         }
         let now = Date()
         async let hourly = LiveSteps.hours(days: StepsClimb.window, now: now)
-        async let daily = LiveSteps.before(days: Self.year, now: now)
+        async let daily = LiveSteps.before(days: Self.twoYears, now: now)
         let read = await hourly, counted = await daily
         guard !Task.isCancelled else { return }
         hours = read
-        days = StepsLine.days(counted)
+        past = StepsLine.days(counted)
+        days = Array(past.suffix(Self.year))
         at = now
     }
 

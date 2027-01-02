@@ -525,6 +525,7 @@ final class SiteClient {
         FamilyViewCache.clear()
         AlertStore.clearLaunchUrgent()
         FamilyStepsStore.shared.reset()
+        FamilyCoach.shared.reset()
         FamilyTasksStore.shared.reset()
         FamilyBacklogStore.shared.reset()
         LandgrabStore.shared.reset()

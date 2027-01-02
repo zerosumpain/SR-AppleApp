@@ -341,6 +341,7 @@ enum SRDemoFixtures {
         }
         // The health pages behind the front one — `Health/Reads/ReadDemo.swift`.
         // Before the ids: "segments/overview" is not a segment.
+        if joined == "api/native/family/coach" || joined == "api/native/family/coach/today" { return CoachDemo.shared.family(joined, method: method, now: clock.now) }
         if let answer = CoachDemo.shared.route(joined, method: method, body: body, now: clock.now) { return answer }
         if method == "GET", let answer = ReadDemo.answer(joined, now: clock.now) { return answer }
         // Paths with an id in them.

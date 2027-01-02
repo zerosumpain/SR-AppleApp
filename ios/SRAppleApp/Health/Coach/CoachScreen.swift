@@ -38,11 +38,22 @@ struct CoachScreen: View {
     }
 }
 
-private struct CoachBills: View {
+private struct CoachForFamilyKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Somebody else's coach, on their own phone: the pages the site keeps about
+    /// the owner's goals and outings aren't there to be opened.
+    var coachForFamily: Bool {
+        get { self[CoachForFamilyKey.self] }
+        set { self[CoachForFamilyKey.self] = newValue }
+    }
+}
+
+struct CoachBills: View {
     let read: CoachRead
     let asOf: String?
     @ObservedObject var desk: CoachDesk
     let toTop: () -> Void
+    @Environment(\.coachForFamily) private var family
 
     var body: some View {
         let brief = read.brief
@@ -66,7 +77,7 @@ private struct CoachBills: View {
         if let weights = brief.weights { CoachWeightsBill(weights: weights, done: lifted, desk: desk) }
         if let history = brief.history { CoachHistoryBill(history: history) }
         if let review = brief.review { CoachReviewBill(review: review) }
-        CoachTalkBill(brief: brief)
+        if !family { CoachTalkBill(brief: brief) }
         CoachYouBill(profile: read.profile, advice: brief.advice, desk: desk)
     }
 }
@@ -79,10 +90,11 @@ private struct CoachToday: View {
     @ObservedObject var desk: CoachDesk
     @State private var picked: String?
     @Environment(\.openURL) private var openURL
+    @Environment(\.coachForFamily) private var family
 
     var body: some View {
         let brief = read.brief, call = brief.call, option = brief.options.first { $0.id == picked }
-        Bill(ground: call.ground, label: asOf.map { "As it was on \($0)" } ?? "Today", aside: brief.goal.map { "Training for \($0)" } ?? "No goal set") {
+        Bill(ground: call.ground, label: asOf.map { "As it was on \($0)" } ?? "Today", aside: brief.goal.map { "Training for \($0)" } ?? (family ? nil : "No goal set")) {
             BillWord(text: call.word)
                 .accessibilityIdentifier("coach-word")
             BillSays(text: option?.line ?? call.line, size: 22)
@@ -254,11 +266,13 @@ private struct CoachOutingRow: View {
     let told: Bool
     @EnvironmentObject private var router: Router
     @Environment(\.bill) private var ink
+    @Environment(\.coachForFamily) private var family
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             BillRule(thin: true)
             Button {
+                guard !family else { return }
                 SRHaptic.tap()
                 router.push(ActivityRef(id: outing.activityId, name: outing.name), on: .health)
             } label: {
@@ -277,7 +291,7 @@ private struct CoachOutingRow: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(outing.day), \(outing.name), \(outing.did). \(outing.word)")
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(family ? [] : .isButton)
             .accessibilityIdentifier("coach-outing-\(outing.activityId)")
             if !told {
                 BillNote(text: outing.line)
@@ -325,18 +339,21 @@ private struct CoachChangesBill: View {
 private struct CoachWeekBill: View {
     let week: [CoachWeekDay]
     @EnvironmentObject private var router: Router
+    @Environment(\.coachForFamily) private var family
 
     var body: some View {
         Bill(ground: "sky", label: "This week") {
             VStack(spacing: 0) {
                 ForEach(week) { CoachDayRow(day: $0) }
             }
-            Button {
-                SRHaptic.tap()
-                router.push(HealthRoute.goals, on: .health)
-            } label: { BillKey(title: "Your goals", icon: "target", filled: false) }
-            .buttonStyle(SRPressStyle())
-            .accessibilityIdentifier("coach-goals")
+            if !family {
+                Button {
+                    SRHaptic.tap()
+                    router.push(HealthRoute.goals, on: .health)
+                } label: { BillKey(title: "Your goals", icon: "target", filled: false) }
+                .buttonStyle(SRPressStyle())
+                .accessibilityIdentifier("coach-goals")
+            }
         }
     }
 }

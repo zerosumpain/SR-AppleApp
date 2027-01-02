@@ -1061,6 +1061,7 @@ struct ContentView: View {
             // Everything further in from the Wildmind page.
             .navigationDestination(for: WildmindPage.self) { WildmindPageView(page: $0) }
             .navigationDestination(for: FamilyPage.self) { familyPage($0) }
+            .navigationDestination(for: FamilyCoachRef.self) { _ in FamilyCoachScreen() }
             // One person's moves looked back over, from a name under Next moves.
             .navigationDestination(for: FamilyMoveHistoryRef.self) { FamilyMoveHistoryScreen(ref: $0).id($0.subject) }
             // A person's walking — pace, the journeys they repeat — from their page.

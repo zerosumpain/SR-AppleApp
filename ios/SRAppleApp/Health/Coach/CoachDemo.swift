@@ -11,6 +11,7 @@ final class CoachDemo: @unchecked Sendable {
     private var said: [String: Any]?
     private var profile: [String: Any]?
     private var lifted: [String: Any]?
+    private var familyOn = false
 
     init(answers: [String: Any] = ReadDemo.answers) { self.answers = answers }
 
@@ -42,6 +43,26 @@ final class CoachDemo: @unchecked Sendable {
         default:
             return method == "PATCH" && path.hasPrefix(CoachPath.goals + "/") ? #"{"ok":true}"# : nil
         }
+    }
+
+    /// The family's. The demo is the owner's phone; `-SRDemoCoach full` or `light`
+    /// makes it somebody else's, for the photographs.
+    func family(_ path: String, method: String, now: Date) -> String? {
+        var whose = "own"
+        #if DEBUG
+        let words = ProcessInfo.processInfo.arguments
+        if let i = words.firstIndex(of: "-SRDemoCoach"), i + 1 < words.count { whose = words[i + 1] }
+        #endif
+        let light = #"{"day":"2030-06-12","word":"Flying","line":"You’re having your best day this week.","notes":[{"title":"Your best day this week","line":"11,240 steps already, more than any day in the last seven."},{"title":"An hour of moving about","line":"That’s what keeps hearts and bones strong, and you’ve done it today."},{"title":"You slept well","line":"9 hours 20 last night. Sleep is when you grow."}]}"#
+        lock.lock()
+        defer { lock.unlock() }
+        if path.hasSuffix("/today") {
+            if whose == "light" { return #"{"kind":"light","light":\#(light)}"# }
+            return page(ReadDemo.day(now)).map { #"{"kind":"full","read":\#($0)}"# }
+        }
+        if method == "POST" { familyOn.toggle() }
+        if whose == "own" { return #"{"kind":"own","on":false,"children":[{"name":"Robin","light":\#(light)}],"others":["Alex"]}"# }
+        return #"{"kind":"\#(whose)","on":\#(familyOn),"children":[],"others":[]}"#
     }
 
     /// Which of the mornings this one is. PURE.

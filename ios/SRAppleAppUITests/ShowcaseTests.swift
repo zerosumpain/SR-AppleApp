@@ -1368,6 +1368,50 @@ final class ShowcaseTests: XCTestCase {
         attach(app, "Showcase — Health, scrolled further")
     }
 
+    /// An outing's ring, pressed, and who was on it.
+    @MainActor func testShowcaseOutingRing() {
+        let app = launch()
+        guard openHealth(app, "health-all-activities", page: "activities") else { return }
+        let first = byId(app, "outing-apple:6F1C2A9E-1B2C-4D5E-8F90-ABCDEF012345")
+        guard scroll(app, to: first) else { return soft(false, "no outing to open") }
+        first.tap()
+        let head = byId(app, "outing-head")
+        settle(app, on: head, seconds: 2)
+        attach(app, "Showcase — Outing")
+        // The ring is at the left, 176 across: three o'clock, then half past seven.
+        let corner = head.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        for (name, x, y) in [("right", 168.0, 0.0), ("foot", 50.0, 70.0)] {
+            corner.withOffset(CGVector(dx: x, dy: y)).tap()
+            settle(app)
+            attach(app, "Showcase — Outing, ring pressed \(name)")
+        }
+    }
+
+    /// Somebody else's phone: a grown-up's coach and a child's, and the target.
+    @MainActor func testShowcaseFamilyCoach() {
+        for whose in ["full", "light"] {
+            let app = launch(["-SRDemoCoach", whose])
+            app.open(URL(string: "sr://family/steps")!)
+            settle(app, on: byId(app, "family-steps-screen"), seconds: 2)
+            if whose == "full", scroll(app, to: byId(app, "steps-percent"), swipes: 8) { attach(app, "Showcase — Steps, against last year") }
+            let door = byId(app, "steps-coach")
+            guard scroll(app, to: door, swipes: 14) else { soft(false, "no way in to the coach"); continue }
+            attach(app, "Showcase — Steps, the coach offered, \(whose)")
+            door.tap()
+            let on = byId(app, "family-coach-on")
+            settle(app, on: on, seconds: 2)
+            attach(app, "Showcase — Family coach, off, \(whose)")
+            guard on.exists else { soft(false, "nothing to turn on"); continue }
+            on.tap()
+            settle(app, seconds: 3)
+            attach(app, "Showcase — Family coach, \(whose)")
+            for index in 2...(whose == "full" ? 4 : 2) {
+                pageDown(app)
+                attach(app, "Showcase — Family coach, \(whose), \(index)")
+            }
+        }
+    }
+
     /// The coach all the way down, with the weights asked for, and the goals.
     @MainActor func testShowcaseHealthCoach() {
         let app = launch()
