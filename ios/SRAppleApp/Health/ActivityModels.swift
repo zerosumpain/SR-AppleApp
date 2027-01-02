@@ -174,8 +174,11 @@ struct ActivityDetail: Decodable, Hashable {
     let elevation: [ElevationPoint]
     let heartRate: [HeartRatePoint]
     let splits: [ActivitySplit]
+    /// Family who were on it too. The owner's own page and nowhere else has it.
+    let together: [OutingCompany.Person]
 
     private enum CodingKeys: String, CodingKey {
+        case together
         case maxHeartrate, avgCadence, elevationLossM, temperatureC, timezone
         case route, bounds, elevation, heartRate, splits
     }
@@ -193,6 +196,7 @@ struct ActivityDetail: Decodable, Hashable {
         elevation = c.list(.elevation)
         heartRate = c.list(.heartRate)
         splits = c.list(.splits)
+        together = c.list(.together)
     }
 
     /// `[lat, lng]` pairs to coordinates, dropping anything that is not a pair

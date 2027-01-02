@@ -223,6 +223,15 @@ final class WatchBridge: NSObject, ObservableObject {
             guard Date() < by, WorkoutVoice.shared.say(text, anyway: anyway) else { return WatchReply(ok: false, text: "Not said") }
             return WatchReply(ok: true, text: "Said")
 
+        case .segments(let lat, let lon, let sport):
+            // His own, and nobody else has any.
+            guard AccessStore.ownerSite else { return WatchReply(ok: false, text: "None") }
+            var query = URLComponents()
+            query.queryItems = [.init(name: "lat", value: String(format: "%.5f", lat)), .init(name: "lon", value: String(format: "%.5f", lon)), .init(name: "type", value: sport)]
+            guard let found: LiveSegments = try? await SiteClient.shared.send("api/native/health/segments/live?" + (query.percentEncodedQuery ?? ""), timeout: 15),
+                  let data = SegmentPack.pack(found) else { return WatchReply(ok: false, text: "Could not read them") }
+            return WatchReply(ok: true, text: "Here", data: data)
+
         case .markRead(let id):
             guard AccessStore.ownerSite else { return WatchReply(ok: false, text: "Not on this iPhone's access") }
             await AlertStore.markReadFromNotification(id)
@@ -315,6 +324,7 @@ extension WatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         guard let command = WatchCommand(message: userInfo) else { return }
         if case .say = command { return }
+        if case .segments = command { return }
         Task { @MainActor in _ = await self.handle(command) }
     }
 }

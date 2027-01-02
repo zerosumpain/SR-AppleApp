@@ -224,6 +224,36 @@ enum OutingZones {
         var strength: Double { [0.16, 0.26, 0.42, 0.6, 0.8, 1][min(5, max(0, zone))] }
     }
 
+    /// Which of them a press on the ring is for: `x` and `y` from its middle, as
+    /// shares of its width. Well in from it or off it is for none. PURE.
+    static func part(atX x: Double, y: Double, of parts: [Part]) -> Part? {
+        let out = (x * x + y * y).squareRoot()
+        guard out > 0.3, out < 0.62 else { return nil }
+        // From the top, clockwise, as it's drawn.
+        let turn = atan2(x, -y) / (2 * .pi), at = turn < 0 ? turn + 1 : turn
+        // A press in a gap, or on a sliver's edge, is for whichever is nearer.
+        func away(_ p: Part) -> Double {
+            if at >= p.from, at <= p.to { return 0 }
+            return [p.from, p.to].map { min(abs(at - $0), 1 - abs(at - $0)) }.min()!
+        }
+        return parts.min { away($0) < away($1) }
+    }
+
+    /// "43% of the time"
+    static func share(_ part: Part, of parts: [Part]) -> String {
+        let share = part.seconds / max(1, parts.reduce(0) { $0 + $1.seconds }) * 100
+        return share < 1 ? "Under 1% of it" : "\(Int(share.rounded()))% of the time"
+    }
+
+    /// What puts it there, as shares of the most your heart does.
+    static func band(_ zone: Int) -> String {
+        switch zone {
+        case ..<1: return "Under half your top heart rate"
+        case 5...: return "Over 90% of your top heart rate"
+        default: return "\(40 + zone * 10) to \(50 + zone * 10)% of your top heart rate"
+        }
+    }
+
     static func name(_ zone: Int) -> String {
         switch zone {
         case ..<1: return "Hardly up"
@@ -258,6 +288,26 @@ enum OutingZones {
         let hard = parts.filter { $0.zone >= 4 }.reduce(0) { $0 + $1.seconds }
         guard most.zone < 4, hard >= 60 else { return "Mostly \(most.name.lowercased())" }
         return "Mostly \(most.name.lowercased()), with \(ReadWords.figure(hard / 60, .minutes)) hard or harder"
+    }
+}
+
+/// Who else was on it.
+enum OutingCompany {
+    struct Person: Decodable, Hashable {
+        let name: String
+        /// Of the outing, 0 to 1.
+        let share: Double
+    }
+
+    /// "A group walk"
+    static func title(_ sport: String) -> String { "A group \(OutingLine.noun(sport))" }
+
+    /// "With Sam and Alex". Somebody who came for part of it is said apart.
+    static func words(_ people: [Person]) -> String? {
+        let all = people.filter { $0.share >= 0.8 }.map(\.name), part = people.filter { $0.share < 0.8 }.map(\.name)
+        guard !people.isEmpty else { return nil }
+        if all.isEmpty { return "With \(OutingLine.listed(part)) for part of it" }
+        return "With \(OutingLine.listed(all))" + (part.isEmpty ? "" : ", and \(OutingLine.listed(part)) for part of it")
     }
 }
 

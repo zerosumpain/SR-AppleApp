@@ -205,4 +205,27 @@ final class OutingLineTests: XCTestCase {
         XCTAssertFalse(picture.years.isEmpty, "a segment new this year is told by its months")
         XCTAssertFalse(efforts([240], every: 1).drawable)
     }
+
+    func testAPressOnTheRingIsForTheStretchUnderIt() throws {
+        // Easy for a quarter, steady for a half, hard for a quarter, round from the top.
+        let parts = OutingZones.parts([(zone: 2, seconds: 300), (zone: 3, seconds: 600), (zone: 4, seconds: 300)])
+        XCTAssertEqual(OutingZones.part(atX: 0.32, y: -0.32, of: parts)?.zone, 2)
+        XCTAssertEqual(OutingZones.part(atX: 0, y: 0.45, of: parts)?.zone, 3)
+        XCTAssertEqual(OutingZones.part(atX: -0.32, y: -0.32, of: parts)?.zone, 4)
+        XCTAssertNotNil(OutingZones.part(atX: 0.45, y: 0, of: parts), "in the gap it's one or the other")
+        XCTAssertNil(OutingZones.part(atX: 0.05, y: 0.1, of: parts), "the route, and not the ring")
+        XCTAssertNil(OutingZones.part(atX: 0.32, y: -0.32, of: []))
+        XCTAssertEqual(OutingZones.share(parts[1], of: parts), "50% of the time")
+        XCTAssertEqual(OutingZones.band(3), "70 to 80% of your top heart rate")
+        XCTAssertEqual(OutingZones.band(5), "Over 90% of your top heart rate")
+    }
+
+    func testWhoElseWasOnIt() {
+        func one(_ name: String, _ share: Double) -> OutingCompany.Person { .init(name: name, share: share) }
+        XCTAssertNil(OutingCompany.words([]))
+        XCTAssertEqual(OutingCompany.title("walk"), "A group walk")
+        XCTAssertEqual(OutingCompany.words([one("Sam", 1), one("Alex", 0.9)]), "With Sam and Alex")
+        XCTAssertEqual(OutingCompany.words([one("Sam", 1), one("Alex", 0.5)]), "With Sam, and Alex for part of it")
+        XCTAssertEqual(OutingCompany.words([one("Alex", 0.5)]), "With Alex for part of it")
+    }
 }

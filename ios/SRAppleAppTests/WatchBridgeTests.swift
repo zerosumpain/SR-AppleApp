@@ -111,6 +111,7 @@ final class WatchBridgeTests: XCTestCase {
 
     func testEveryCommandSurvivesTheTrip() {
         let commands: [WatchCommand] = [
+            .segments(lat: 50.1, lon: -1.2, sport: "walk"),
             .markRead(id: "a1"), .clearFromToday(id: "a1"), .syncNow,
             .runFlow(slug: "morning"), .refresh,
             .say(text: "Slow down a little.", by: Date(timeIntervalSince1970: 1_800_000_004), anyway: true),
@@ -163,6 +164,7 @@ final class WatchBridgeTests: XCTestCase {
     func testARepliesDefaultsAreHonest() {
         XCTAssertEqual(WatchReply(message: [:]), WatchReply(ok: false, text: "The iPhone did not answer."))
         XCTAssertEqual(WatchReply(message: WatchReply(ok: true, text: "Synced").message).text, "Synced")
+        XCTAssertEqual(WatchReply(message: WatchReply(ok: true, text: "Here", data: Data([1, 2])).message).data, Data([1, 2]))
     }
 
     // MARK: - Pins

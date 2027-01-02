@@ -88,11 +88,15 @@ private struct LivePage: View {
     @State private var chosen: WorkoutLens? = WorkoutDemo.lens
     /// Stood back from, so all of it can be seen.
     @State private var whole = WorkoutDemo.name?.hasPrefix("whole") == true
+    /// Being led home, and looking at the figures for a moment.
+    @State private var aside = false
     @FocusState private var turning: Bool
+
+    private var leading: Bool { recorder.home != nil && !aside }
 
     private var lenses: [WorkoutLens] {
         guard let choice = recorder.choice else { return [.heart] }
-        return WorkoutLens.all(for: choice.sport, indoors: choice.indoors, hasPower: recorder.now.power != nil)
+        return WorkoutLens.all(for: choice.sport, indoors: choice.indoors, hasPower: recorder.now.power != nil, hasSegments: !recorder.chase.isEmpty)
     }
 
     /// Opens on whatever this is held to.
@@ -103,7 +107,9 @@ private struct LivePage: View {
 
     var body: some View {
         ZStack {
-            if whole {
+            if leading, let home = recorder.home {
+                HomePage(home: home, facing: recorder.facing)
+            } else if whole {
                 WholeLine()
             } else {
                 StretchView(lens: lens, place: lenses.firstIndex(of: lens) ?? 0, of: lenses.count)
@@ -123,7 +129,7 @@ private struct LivePage: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            if let cue = recorder.cue, cue.kind != .soon { recorder.seen() } else { withAnimation(.snappy) { whole.toggle() } }
+            if let cue = recorder.cue, cue.kind != .soon { recorder.seen() } else { withAnimation(.snappy) { if recorder.home != nil { aside.toggle() } else { whole.toggle() } } }
         }
         .animation(.easeOut(duration: 0.2), value: recorder.cue)
         .onAppear {
@@ -131,6 +137,8 @@ private struct LivePage: View {
             turning = true
         }
         .onChange(of: whole) { _, whole in if !whole { turning = true } }
+        .onChange(of: leading) { _, leading in if !leading { turning = true } }
+        .onChange(of: recorder.home == nil) { _, _ in aside = false }
         .onChange(of: crown) { _, turned in
             let next = lenses[max(0, min(lenses.count - 1, Int(turned.rounded())))]
             if next != lens { withAnimation(.snappy(duration: 0.35)) { chosen = next } }
@@ -179,7 +187,9 @@ private struct StretchView: View {
                         .padding(.horizontal, -12)
                 }
                 line(wide: rail, top: top, foot: foot, down: down, across: across, bends: bends, stretch: stretch, tint: paused ? WatchInk.warn : said.state)
-                words(stretch, said, wide: wide, tall: tall)
+                Group {
+                    if lens == .zones { ZoneWords(n: n, max: recorder.heartMax, paused: paused, wide: wide) } else { words(stretch, said, wide: wide, tall: tall) }
+                }
                     .padding(.leading, rail + 3)
                     .padding(.trailing, 9)
                     .padding(.top, top - 11)
@@ -234,10 +244,10 @@ private struct StretchView: View {
     // MARK: The words
 
     private func words(_ stretch: WorkoutStretch, _ said: Reading, wide: CGFloat, tall: CGFloat) -> some View {
-        let size = min(wide * 0.5, tall * 0.42)
+        let size = min(wide * 0.5, tall * 0.42) * (said.also.isEmpty ? 1 : 0.8)
         return VStack(alignment: .leading, spacing: 0) {
             // The time of day is in the other half of this.
-            Text(stretch.title)
+            Text(said.title ?? stretch.title)
                 .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: wide * 0.45, height: 22, alignment: .leading)
@@ -267,11 +277,14 @@ private struct StretchView: View {
                 more(Array(said.more.prefix(2)), size: wide * 0.085)
                 more(Array(said.more.prefix(2)), size: wide * 0.085, squeezed: true)
             }
+            if !said.also.isEmpty { more(said.also, size: wide * 0.085, squeezed: true) }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline) {
-                Text(stretch.next).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
+                Text(said.foot?.0 ?? stretch.next).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
                 Spacer(minLength: 4)
-                if let left = stretch.left {
+                if let foot = said.foot {
+                    Text(foot.1).font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+                } else if let left = stretch.left {
                     Text(WorkoutWords.clock(left.rounded(.up))).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
                 }
             }
@@ -313,6 +326,10 @@ private struct StretchView: View {
         let state: Color
         var wrong = false
         var more: [(value: String, unit: String)] = []
+        /// A second row of them, where it takes two.
+        var also: [(value: String, unit: String)] = []
+        var title: String?
+        var foot: (String, String)?
     }
 
     /// Against what this is held to, whichever figure is being looked at.
@@ -344,7 +361,8 @@ private struct StretchView: View {
             return Reading(value: value, unit: unit, verdict: verdict, state: state.tint, wrong: here && state.wrong, more: more)
         }
         switch lens {
-        case .heart:
+        case .chase: return chasing(pace.value, far, state)
+        case .heart, .zones:
             return say(beats.value, beats.unit, sport.travels ? [pace, far] : [(WorkoutWords.whole(n.kcal), "kcal"), (WorkoutWords.whole(n.bpmMean), "avg")])
         case .pace: return say(pace.value, pace.unit, state.by == .pace ? [beats, far] : [mean, far])
         case .form:
@@ -355,6 +373,136 @@ private struct StretchView: View {
             return say(WorkoutWords.whole(n.climb), "m up", [(WorkoutWords.whole(n.altitude), "m high"), (WorkoutWords.whole(n.kcal), "kcal")],
                        own: n.fix == nil ? "no GPS" : (n.fix ?? 0) > 20 ? "weak GPS" : "")
         }
+    }
+
+    /// Against the best go at the segment it's on, or the next one.
+    private func chasing(_ pace: String, _ far: (value: String, unit: String), _ state: (tint: Color, verdict: String, wrong: Bool, by: WorkoutLens?)) -> Reading {
+        guard let s = recorder.standing else {
+            return Reading(value: "—", unit: "none just here", state: state.tint, more: [(pace, "now"), far], title: "Segment")
+        }
+        func rate(_ perKm: Double?) -> String { sport.isRide ? WorkoutWords.one(perKm.map { 3600 / $0 }) : WorkoutWords.pace(perKm) }
+        let tint: Color = switch s.hope {
+        case .on: WatchInk.good
+        case .near: WatchInk.accent
+        case .hard: WatchInk.warn
+        case .unlikely: WatchInk.bad
+        case .gone: WatchInk.creamFaint
+        }
+        let beats = s.beats(speed: n.speed, bpm: n.bpm).map { [(value: String(format: "%.2f", $0.need), unit: "m a beat"), (value: String(format: "%.2f", $0.now), unit: "now")] } ?? []
+        let value: String, unit: String
+        if let ahead = s.ahead { (value, unit) = ("\(Int((ahead / 10).rounded()) * 10)", "m to it") } else {
+            (value, unit) = (s.gapWords ?? "—", (s.gap ?? 0) > 0 ? "behind" : "in front")
+        }
+        return Reading(value: value, unit: unit, verdict: s.word, state: tint, wrong: s.ahead == nil && s.hope != .gone, more: [(rate(s.pace), "needed"), (pace, "now")],
+                       also: beats, title: s.ahead == nil ? "Segment" : "Next segment", foot: (s.ask ?? "best \(WorkoutWords.clock(s.segment.best.seconds))", WayHome.words(s.left)))
+    }
+}
+
+/// How long in each, hardest at the top, and which it's in now.
+private struct ZoneWords: View {
+    let n: WorkoutFigures
+    let max: Double
+    let paused: Bool
+    let wide: CGFloat
+
+    var body: some View {
+        let now = n.bpm.flatMap { ZoneClock.zone($0, max: max) }, most = Swift.max(1, n.zones.seconds.max() ?? 1)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Heart zones").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.cream)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: wide * 0.45, height: 22, alignment: .leading)
+            ForEach((0..<5).reversed(), id: \.self) { i in
+                let here = i == now
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(ZoneClock.names[i]).foregroundStyle(here ? WorkoutInk.zones[i] : WatchInk.creamSoft)
+                        Spacer(minLength: 2)
+                        Text(WorkoutWords.clock(n.zones.seconds[i])).monospacedDigit().foregroundStyle(here ? WatchInk.cream : WatchInk.creamSoft)
+                    }
+                    .font(.system(size: here ? 15 : 12.5, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(WatchInk.cream.opacity(0.14))
+                            Capsule().fill(WorkoutInk.zones[i]).frame(width: n.zones.seconds[i] < 1 ? 0 : Swift.max(geo.size.height, geo.size.width * n.zones.seconds[i] / most))
+                        }
+                    }
+                    .frame(height: here ? 8 : 5)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline) {
+                (Text(WorkoutWords.whole(n.bpm)).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
+                    + Text(" bpm").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(WatchInk.creamFaint))
+                Spacer(minLength: 4)
+                Text(paused ? "Paused" : WorkoutWords.clock(n.elapsed)).font(.system(size: 15, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(paused ? WatchInk.warn : WatchInk.creamSoft)
+            }
+            .lineLimit(1)
+            .frame(height: 24)
+        }
+    }
+}
+
+/// The way back: the path that was walked, turned so that up is where the wrist
+/// points, and an arrow along it. No map under it, so it needs no signal.
+private struct HomePage: View {
+    let home: WayHome
+    let facing: Double?
+
+    var body: some View {
+        let now = home.reading, up = facing ?? 0, tint = now.astray ? WatchInk.warn : WatchInk.accent
+        GeometryReader { geo in
+            let inset = geo.safeAreaInsets, wide = geo.size.width, tall = geo.size.height + inset.top + inset.bottom
+            let me = CGPoint(x: wide * 0.56, y: tall * 0.6)
+            ZStack(alignment: .topLeading) {
+                Canvas { context, _ in
+                    // A hundred and fifty metres is from the middle to the top.
+                    let scale = tall * 0.42 / 150, turn = -up * .pi / 180
+                    func at(_ p: Flat) -> CGPoint {
+                        let d = p - home.here
+                        return CGPoint(x: me.x + (d.x * cos(turn) + d.y * sin(turn)) * scale, y: me.y - (d.y * cos(turn) - d.x * sin(turn)) * scale)
+                    }
+                    func line(_ points: [Flat]) -> Path { Path { $0.addLines(points.map(at)) } }
+                    context.stroke(line(home.behind), with: .color(WatchInk.cream.opacity(0.45)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.1, 8]))
+                    context.stroke(line(home.ahead), with: .color(tint), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                    let end = at(home.path[home.path.count - 1]), spot = CGRect(x: end.x - 12, y: end.y - 12, width: 24, height: 24)
+                    context.fill(Path(ellipseIn: spot), with: .color(WatchInk.good))
+                    context.draw(Text(Image(systemName: "house.fill")).font(.system(size: 12, weight: .bold)).foregroundColor(WatchInk.ground), at: end)
+                }
+                .accessibilityHidden(true)
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 24, weight: .heavy))
+                    .foregroundStyle(WatchInk.ground)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(tint))
+                    .overlay(Circle().stroke(WatchInk.ground, lineWidth: 3))
+                    .rotationEffect(.degrees(Flat.turn(from: up, to: now.bearing)))
+                    .position(me)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Way back").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft).frame(height: 22)
+                    Text(WayHome.words(now.left)).font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+                        .shadow(color: .black, radius: 4)
+                    Spacer(minLength: 0)
+                    Text(now.astray ? "\(WayHome.words(now.off)) off it" : now.turn.map { "\($0.word) in \(WayHome.words($0.metres))" } ?? "Follow the arrow")
+                        .font(.system(size: 19, weight: .heavy, design: .rounded)).foregroundStyle(now.astray ? WatchInk.warn : WatchInk.cream)
+                        .shadow(color: .black, radius: 4)
+                    if facing == nil { Text("North is up").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(WatchInk.creamFaint) }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.leading, 8)
+                .padding(.trailing, 6)
+                .padding(.top, Swift.max(3, inset.top * 0.75 - 25))
+                .padding(.bottom, Swift.max(6, inset.bottom * 0.5))
+            }
+            .frame(width: wide, height: tall)
+            .offset(y: -inset.top)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -414,8 +562,10 @@ private struct CuePoster: View {
         case .step: return cue.word == "Hard" ? .orange : .petrol
         case .start, .faster: return .orange
         case .slower, .high: return .pale
-        case .good, .done: return .olive
-        case .split, .time, .soon: return .sky
+        case .good, .done, .best: return .olive
+        case .split, .time, .soon, .way: return .sky
+        case .chase: return .petrol
+        case .astray: return .orange
         }
     }
 
@@ -555,39 +705,74 @@ private struct WorkoutControls: View {
     @EnvironmentObject private var recorder: WorkoutRecorder
     @AppStorage(WorkoutSetting.voice) private var voice = VoiceFrom.auto.rawValue
     @State private var ending = false
+    @State private var coaching = false
 
+    private var leading: Bool { recorder.home != nil }
+    private var canCoach: Bool { recorder.guide?.canCoach ?? false }
+    private var coached: Bool { recorder.guide?.step?.bpm != nil }
     private var paused: Bool { recorder.stage == .paused }
     private var silent: Bool { voice == VoiceFrom.off.rawValue }
 
     /// Words, and big enough to hit at a run. The two that matter first.
     var body: some View {
         GeometryReader { geo in
-            let gap: CGFloat = 6, unit = (geo.size.height - gap * 2) / 10
+            // Two more, when there's somewhere to go back to or nobody's plan to keep.
+            let more = recorder.canGoHome || leading || canCoach
+            let gap: CGFloat = more ? 5 : 6, unit = (geo.size.height - gap * (more ? 3 : 2)) / (more ? 11.4 : 10)
             VStack(spacing: gap) {
                 Button(paused ? "Carry on" : "Pause") {
                     recorder.togglePause()
                     back()
                 }
-                .buttonStyle(WatchBlock(ink: WatchPoster.cream.ground, ground: WatchPoster.cream.words, tall: unit * 4, size: 26))
+                .buttonStyle(WatchBlock(ink: WatchPoster.cream.ground, ground: WatchPoster.cream.words, tall: unit * (more ? 3.3 : 4), size: 26))
                 Button("End") { ending = true }
-                    .buttonStyle(WatchBlock(ink: WatchPoster.orange.ground, ground: WatchPoster.orange.words, tall: unit * 3.2, size: 24))
+                    .buttonStyle(WatchBlock(ink: WatchPoster.orange.ground, ground: WatchPoster.orange.words, tall: unit * (more ? 2.9 : 3.2), size: 24))
+                if more {
+                    HStack(spacing: gap) {
+                        if recorder.canGoHome || leading {
+                            Button(leading ? "Found it" : "Way back") {
+                                recorder.toggleHome()
+                                back()
+                            }
+                            .buttonStyle(WatchBlock(ink: WatchInk.good, ground: WatchInk.ground, filled: leading, tall: unit * 2.6, size: 16))
+                        }
+                        if canCoach {
+                            Button("Coach") { coaching = true }
+                                .buttonStyle(WatchBlock(ink: WatchInk.accent, ground: WatchInk.ground, filled: coached, tall: unit * 2.6, size: 16))
+                        }
+                    }
+                }
                 HStack(spacing: gap) {
                     Button { voice = (silent ? VoiceFrom.auto : .off).rawValue } label: {
                         Image(systemName: silent ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     }
-                    .buttonStyle(WatchBlock(ink: silent ? WatchInk.creamFaint : WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * 2.8))
+                    .buttonStyle(WatchBlock(ink: silent ? WatchInk.creamFaint : WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * (more ? 2.6 : 2.8)))
                     .accessibilityLabel(silent ? "Voice is off" : "Voice is on")
                     Button {
                         back()
                         WKInterfaceDevice.current().enableWaterLock()
                     } label: { Image(systemName: "drop.fill") }
-                        .buttonStyle(WatchBlock(ink: WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * 2.8))
+                        .buttonStyle(WatchBlock(ink: WatchInk.cream, ground: WatchInk.ground, filled: false, tall: unit * (more ? 2.6 : 2.8)))
                         .accessibilityLabel("Lock the screen")
                 }
             }
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 6)
+        .confirmationDialog("How hard?", isPresented: $coaching, titleVisibility: .visible) {
+            ForEach(WorkoutGuide.Effort.allCases) { effort in
+                Button(effort.name) {
+                    recorder.coach(effort)
+                    back()
+                }
+            }
+            if coached {
+                Button("No coaching") {
+                    recorder.coach(nil)
+                    back()
+                }
+            }
+        }
         .confirmationDialog("End this?", isPresented: $ending, titleVisibility: .visible) {
             Button("Save it") { recorder.end(save: true) }
             Button("Throw it away", role: .destructive) { recorder.end(save: false) }

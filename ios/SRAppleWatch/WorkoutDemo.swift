@@ -17,14 +17,14 @@ enum WorkoutDemo {
 
     static var side: WorkoutScreen.Side {
         switch name {
-        case "controls": return .controls
+        case "controls", "controls-free": return .controls
         case "music": return .music
         case "lifts": return .lifts
         default: return .line
         }
     }
 
-    static var lens: WorkoutLens? { name.flatMap { WorkoutLens(rawValue: $0.replacingOccurrences(of: "ride-", with: "")) } }
+    static var lens: WorkoutLens? { name.flatMap { WorkoutLens(rawValue: $0.replacingOccurrences(of: "ride-", with: "").replacingOccurrences(of: "-ahead", with: "")) } }
 
     #if DEBUG
     static let plan: WristPlan = {
@@ -84,7 +84,7 @@ enum WorkoutDemo {
         }
         guard !["alerts", "flows", "status", "today", "train", "train-foot", "session", "session-foot", "free", "voice"].contains(name) else { return }
 
-        let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : name == "open" ? .free : .reps
+        let kind: Kind = name.hasPrefix("ride") ? .ride : name == "lifts" ? .lifts : ["over", "easy", "cue-slow", "whole-easy"].contains(name) ? .easy : ["open", "controls-free", "zones", "chase", "chase-ahead"].contains(name) || name.hasPrefix("home") ? .free : .reps
         let choice: WorkoutChoice
         let end: Int
         switch kind {
@@ -128,8 +128,23 @@ enum WorkoutDemo {
         (n.bpmMean, n.kcal, n.climb, n.altitude, n.fix) = (kind == .lifts ? 109 : 152, kind == .ride ? 412 : kind == .lifts ? 131 : 286, kind == .ride ? 214 : 31, 58, 6)
         (n.stride, n.bounce, n.contact) = (1.19, 8.4, 236)
         let stage: WorkoutRecorder.Stage = name == "count" ? .counting(3) : name.hasPrefix("saved") ? .saved : name == "paused" ? .paused : .running
-        WorkoutRecorder.shared.pretend(choice, guide: guide, now: n, story: story, track: track, lifts: [0, 1], cue: cue, stage: stage)
+        var (chase, standing, home, facing): (SegmentChase, SegmentChase.Standing?, WayHome?, Double?) = (SegmentChase(), nil, nil, nil)
+        if name.hasPrefix("chase") {
+            chase.take([segment], lat: 0, lon: 0)
+            standing = name == "chase" ? .init(segment: segment, ahead: nil, left: 460, gap: 12, quicker: 0.07, pace: 338, hope: .hard)
+                : .init(segment: segment, ahead: 240, left: 1100, gap: nil, quicker: 0.03, pace: 355, hope: .near)
+        }
+        if name.hasPrefix("home"), var way = WayHome(track: track) {
+            for spot in track.reversed().prefix(name == "home-astray" ? 42 : 29) { _ = way.add(lat: spot.lat, lon: spot.lon) }
+            if name == "home-astray", let at = track.reversed().dropFirst(41).first { _ = way.add(lat: at.lat + 0.0004, lon: at.lon - 0.0004) }
+            (home, facing) = (way, way.reading.bearing - 25)
+        }
+        WorkoutRecorder.shared.pretend(choice, guide: guide, now: n, story: story, track: track, lifts: [0, 1], cue: cue, stage: stage,
+                                       chase: chase, standing: standing, home: home, facing: facing)
     }
+
+    private static let segment = LiveSegment(id: 1, name: "otter.lantern.hill", metres: 1100, climbM: 24, efforts: 6, best: .init(seconds: 390, bpm: 158), usual: 421,
+                                             line: [[0, 0, 0, 0], [0.01, 0, 1100, 390]])
 
     private static func wants(_ name: String, _ cue: WorkoutGuide.Cue) -> Bool {
         switch name {

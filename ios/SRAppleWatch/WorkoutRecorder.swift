@@ -65,6 +65,13 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     @Published private(set) var story = WorkoutStory()
     /// Where it has been, a fix every few metres.
     private(set) var track: [(lat: Double, lon: Double)] = []
+    /// The segments round about, and how it stands on the one that matters.
+    @Published private(set) var chase = SegmentChase()
+    @Published private(set) var standing: SegmentChase.Standing?
+    /// Being led back the way it came.
+    @Published private(set) var home: WayHome?
+    /// Which way the wrist points, in degrees from north, while it is.
+    @Published private(set) var facing: Double?
     @Published private(set) var liftsDone: Set<Int> = []
     /// The last thing said, on the screen for a few seconds.
     @Published private(set) var cue: WorkoutGuide.Cue?
@@ -89,6 +96,8 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     private var lastFix: CLLocation?
     private var keeping = true
     private var finishing = false
+    private var askingSegments = false
+    private var askSegmentsAt = Date.distantPast
     private var cueTask: Task<Void, Never>?
 
     var isOn: Bool { stage != .idle }
@@ -221,6 +230,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     private func startSensors(_ choice: WorkoutChoice) {
         if outdoors(choice) {
             place.onFixes = { [weak self] in self?.took($0) }
+            place.onFacing = { [weak self] in self?.facing = $0 }
             place.start()
             if CMAltimeter.isRelativeAltitudeAvailable() {
                 altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
@@ -265,6 +275,65 @@ final class WorkoutRecorder: NSObject, ObservableObject {
             }
         }
         route?.insertRouteData(good) { _, _ in }
+        for fix in good where fix.horizontalAccuracy <= 30 {
+            let (lat, lon) = (fix.coordinate.latitude, fix.coordinate.longitude)
+            chase.add(lat: lat, lon: lon, at: fix.timestamp.timeIntervalSince1970).map(\.cue).forEach(give)
+            if var way = home {
+                let said = way.add(lat: lat, lon: lon)
+                home = way
+                said.map(\.cue).forEach(give)
+                if way.arrived { leave() }
+            }
+        }
+        askForSegments(latest)
+    }
+
+    /// Only the iPhone can ask the site. Without it there are none, and the rest
+    /// of the workout is none the worse.
+    private func askForSegments(_ here: CLLocation) {
+        guard let sport = choice?.sport, !askingSegments, Date() > askSegmentsAt,
+              chase.wantsMore(lat: here.coordinate.latitude, lon: here.coordinate.longitude) else { return }
+        askingSegments = true
+        Task {
+            let (lat, lon) = (here.coordinate.latitude, here.coordinate.longitude)
+            let reply = await WatchModel.shared.tell(.segments(lat: lat, lon: lon, sport: sport.rawValue), within: 20)
+            askingSegments = false
+            askSegmentsAt = Date().addingTimeInterval(90)
+            // It may have been ended, or another begun, in the meantime.
+            guard isOn, choice?.sport == sport, let found = reply?.data.flatMap(SegmentPack.unpack) else { return }
+            chase.take(found, lat: lat, lon: lon)
+        }
+    }
+
+    // MARK: - Back the way it came
+
+    var canGoHome: Bool { choice.map(outdoors) == true && track.count > 5 }
+
+    func toggleHome() {
+        if home != nil { return leave() }
+        guard let way = WayHome(track: track) else { return }
+        home = way
+        place.face(true)
+        keepStory()
+        give(.init(kind: .way, say: "Follow the arrow. It’s \(WayHome.spell(way.length)) back the way you came.", word: "Way back", line: "\(WayHome.words(way.length)) the way you came"))
+    }
+
+    private func leave() {
+        home = nil
+        facing = nil
+        place.face(false)
+        keepStory()
+    }
+
+    // MARK: - Coached from here
+
+    func coach(_ effort: WorkoutGuide.Effort?) {
+        guard var guide, stage == .running || stage == .paused else { return }
+        let cues = guide.coach(effort, at: now.elapsed)
+        self.guide = guide
+        story.entered(guide.index, at: guide.stepBegan)
+        cues.forEach(give)
+        keep()
     }
 
     // MARK: - A second going by
@@ -319,6 +388,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
             n.cadence = latest(.cyclingCadence, beats, within: 20)
         }
         now = n
+        standing = chase.standing(at: Date().timeIntervalSince1970, speed: n.speed)
 
         let cues = guide.tick(.init(at: at, bpm: n.bpm, pace: n.pace, split: split))
         self.guide = guide
@@ -486,6 +556,8 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         now = WorkoutFigures()
         (story, track, liftsDone) = (WorkoutStory(), [], [])
         (lastAt, gpsMetres, steps, lastFix) = (0, 0, nil, nil)
+        (chase, standing, home, facing) = (SegmentChase(), nil, nil, nil)
+        askSegmentsAt = .distantPast
         climb = ClimbCounter()
         (keeping, finishing) = (true, false)
     }
@@ -508,6 +580,8 @@ final class WorkoutRecorder: NSObject, ObservableObject {
         let story: WorkoutStory
         let track: [[Double]]
         let lifts: Set<Int>
+        /// Somebody lost is still lost after a crash.
+        let home: WayHome?
     }
 
     private static let keptKey = "workout.kept"
@@ -522,7 +596,7 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     }
 
     private func keepStory() {
-        let kept = KeptStory(story: story, track: track.map { [$0.lat, $0.lon] }, lifts: liftsDone)
+        let kept = KeptStory(story: story, track: track.map { [$0.lat, $0.lon] }, lifts: liftsDone, home: home)
         try? JSONEncoder().encode(kept).write(to: Self.storyFile, options: .atomic)
     }
 
@@ -557,9 +631,11 @@ final class WorkoutRecorder: NSObject, ObservableObject {
             story = kept.story
             track = kept.track.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
             liftsDone = kept.lifts
+            home = kept.home
         }
         lastAt = builder?.elapsedTime ?? 0
         startSensors(choice)
+        if home != nil { place.face(true) }
         stage = session.state == .paused ? .paused : .running
         startTicking()
     }
@@ -567,7 +643,9 @@ final class WorkoutRecorder: NSObject, ObservableObject {
     #if DEBUG
     /// A screen with figures on it, for the simulator, which has no heart and
     /// goes nowhere. See `WorkoutDemo`.
-    func pretend(_ choice: WorkoutChoice, guide: WorkoutGuide?, now: WorkoutFigures, story: WorkoutStory, track: [(lat: Double, lon: Double)], lifts: Set<Int>, cue: WorkoutGuide.Cue?, stage: Stage) {
+    func pretend(_ choice: WorkoutChoice, guide: WorkoutGuide?, now: WorkoutFigures, story: WorkoutStory, track: [(lat: Double, lon: Double)], lifts: Set<Int>, cue: WorkoutGuide.Cue?, stage: Stage,
+                 chase: SegmentChase = SegmentChase(), standing: SegmentChase.Standing? = nil, home: WayHome? = nil, facing: Double? = nil) {
+        (self.chase, self.standing, self.home, self.facing) = (chase, standing, home, facing)
         (self.story, self.track, liftsDone) = (story, track, lifts)
         self.choice = choice
         self.guide = guide
@@ -606,6 +684,7 @@ extension WorkoutRecorder: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegat
 @MainActor
 final class WorkoutPlace: NSObject, CLLocationManagerDelegate {
     var onFixes: (([CLLocation]) -> Void)?
+    var onFacing: ((Double) -> Void)?
     private let manager = CLLocationManager()
     private var waiting: CheckedContinuation<Void, Never>?
 
@@ -631,9 +710,18 @@ final class WorkoutPlace: NSObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
     }
 
+    /// The compass, which is only on while somebody is being led.
+    func face(_ on: Bool) {
+        guard CLLocationManager.headingAvailable() else { return }
+        manager.headingFilter = 4
+        if on { manager.startUpdatingHeading() } else { manager.stopUpdatingHeading() }
+    }
+
     func stop() {
         manager.stopUpdatingLocation()
+        manager.stopUpdatingHeading()
         onFixes = nil
+        onFacing = nil
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -646,6 +734,12 @@ final class WorkoutPlace: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in self.onFixes?(locations) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
+        guard heading.headingAccuracy >= 0 else { return }
+        let way = heading.trueHeading >= 0 ? heading.trueHeading : heading.magneticHeading
+        Task { @MainActor in self.onFacing?(way) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
@@ -679,12 +773,12 @@ private extension WorkoutGuide.Cue.Kind {
     var tap: WKHapticType {
         switch self {
         case .start: return .start
-        case .step, .time: return .notification
+        case .step, .time, .chase, .way: return .notification
         case .soon, .split: return .click
         case .slower: return .directionDown
         case .faster: return .directionUp
-        case .good, .done: return .success
-        case .high: return .failure
+        case .good, .done, .best: return .success
+        case .high, .astray: return .failure
         }
     }
 }

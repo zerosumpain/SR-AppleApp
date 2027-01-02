@@ -258,4 +258,28 @@ final class WorkoutGuideTests: XCTestCase {
         XCTAssertEqual(WorkoutWords.spell(4200), "1 hour 10")
         XCTAssertEqual(WorkoutWords.spellPace(360), "6 minutes")
     }
+
+    // MARK: Coached on the way
+
+    func testCoachedInTheMiddleOfAnOutingNobodyPlanned() {
+        var guide = WorkoutGuide(.free(.walk, indoors: false, minutes: nil, easy: false, heart: .init(rest: 50, max: 180, easy: nil)))
+        _ = guide.tick(.init(at: 0))
+        XCTAssertTrue(guide.canCoach)
+        XCTAssertEqual(guide.coach(.easy, at: 600).first?.word, "Easy")
+        XCTAssertEqual(guide.step?.bpm, [108, 126])
+        var said: [WorkoutGuide.Cue] = []
+        for t in 601...900 { said += guide.tick(.init(at: Double(t), bpm: 150)) }
+        XCTAssertEqual(said.first?.kind, .slower)
+        XCTAssertTrue(guide.canCoach, "and it can be changed again")
+        _ = guide.coach(nil, at: 901)
+        said = []
+        for t in 902...1500 { said += guide.tick(.init(at: Double(t), bpm: 150)) }
+        XCTAssertTrue(said.isEmpty)
+    }
+
+    func testAPlanIsNotWrittenOver() {
+        var guide = WorkoutGuide(WorkoutChoice(sport: .run, indoors: false, title: "Easy", steps: [WristStep(kind: .steady, seconds: 1800)], heartMax: 180))
+        XCTAssertFalse(guide.canCoach)
+        XCTAssertTrue(guide.coach(.hard, at: 10).isEmpty)
+    }
 }

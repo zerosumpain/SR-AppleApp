@@ -155,6 +155,9 @@ enum WatchCommand: Equatable {
     /// otherwise it speaks only with something playing or headphones in, and the
     /// wrist does it instead.
     case say(text: String, by: Date, anyway: Bool)
+    /// The segments round here, each with its best go. The Watch does the sums,
+    /// so this is asked once every few kilometres and not once a second.
+    case segments(lat: Double, lon: Double, sport: String)
 
     static let key = "command"
 
@@ -167,6 +170,7 @@ enum WatchCommand: Equatable {
         case .refresh: return [Self.key: "refresh"]
         case .say(let text, let by, let anyway):
             return [Self.key: "say", "text": text, "by": by.timeIntervalSince1970, "anyway": anyway]
+        case .segments(let lat, let lon, let sport): return [Self.key: "segments", "lat": lat, "lon": lon, "sport": sport]
         }
     }
 
@@ -186,6 +190,9 @@ enum WatchCommand: Equatable {
         case "say":
             guard let text = message["text"] as? String, !text.isEmpty, let by = message["by"] as? Double else { return nil }
             self = .say(text: text, by: Date(timeIntervalSince1970: by), anyway: message["anyway"] as? Bool ?? false)
+        case "segments":
+            guard let lat = message["lat"] as? Double, let lon = message["lon"] as? Double, let sport = message["sport"] as? String, !sport.isEmpty else { return nil }
+            self = .segments(lat: lat, lon: lon, sport: sport)
         default: return nil
         }
     }
@@ -195,20 +202,29 @@ enum WatchCommand: Equatable {
 struct WatchReply: Equatable {
     let ok: Bool
     let text: String
+    /// What was asked for, when that was more than a word.
+    var data: Data?
 
     static let okKey = "ok"
     static let textKey = "text"
+    static let dataKey = "data"
 
-    var message: [String: Any] { [Self.okKey: ok, Self.textKey: text] }
+    var message: [String: Any] {
+        var out: [String: Any] = [Self.okKey: ok, Self.textKey: text]
+        if let data { out[Self.dataKey] = data }
+        return out
+    }
 
-    init(ok: Bool, text: String) {
+    init(ok: Bool, text: String, data: Data? = nil) {
         self.ok = ok
         self.text = text
+        self.data = data
     }
 
     init(message: [String: Any]) {
         ok = message[Self.okKey] as? Bool ?? false
         text = message[Self.textKey] as? String ?? (ok ? "Done" : "The iPhone did not answer.")
+        data = message[Self.dataKey] as? Data
     }
 }
 

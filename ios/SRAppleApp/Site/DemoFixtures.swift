@@ -843,7 +843,8 @@ enum SRDemoFixtures {
             "bounds": \(boundsJSON(route)),
             "elevation": \(list(elevation)),
             "heartRate": \(list(heartRate)),
-            "splits": \(list(splits))
+            "splits": \(list(splits)),
+            "together": [{"name": "Sam", "share": 0.97}, {"name": "Alex", "share": 0.55}]
           },
           "physio": \(physio),
           "highlights": \(list(highlights)),

@@ -122,6 +122,12 @@ struct ActivityDetailBody: View {
 
     @ViewBuilder
     private var went: some View {
+        if let with = OutingCompany.words(activity.together) {
+            SRStopRow(stop: SRStop(mark: .symbol("person.2.fill", .family), title: OutingCompany.title(row.activityType), detail: with,
+                                   titleLines: 2, detailLines: 4, tint: SR.Hue.family.onPage))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("outing-together")
+        }
         ReadPicture(symbol: activity.route.isEmpty ? "calendar" : "map.fill", hue: activity.route.isEmpty ? hue : .trips,
                     title: activity.route.isEmpty ? "When" : "Where it went", detail: when) {
             if !activity.route.isEmpty { RouteMap(route: activity.route, height: 200) }
@@ -395,7 +401,8 @@ struct OutingHead: View {
         .padding(.horizontal, SRLine.trailing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(figures.map { "\($0.value) \($0.label)" }.joined(separator: ", ") + (OutingZones.words(zones).map { ". \($0)" } ?? ""))
+        .accessibilityLabel(figures.map { "\($0.value) \($0.label)" }.joined(separator: ", ") + (OutingZones.words(zones).map { ". \($0)" } ?? "")
+            + zones.map { ". \($0.name), \(ReadWords.duration($0.seconds))" }.joined())
         .accessibilityIdentifier("outing-head")
     }
 
@@ -447,30 +454,57 @@ struct OutingRing: View {
     let symbol: String
     let zones: [OutingZones.Part]
     let hue: SR.Hue
+    /// Pressed, a stretch of the ring says what it is, where the route was.
+    @State private var pressed: Int?
     @Environment(\.srPoster) private var poster
 
     var body: some View {
         let ink = poster?.mark ?? hue.onPage, behind = poster?.ground ?? SR.paper
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height), line = side * 0.085
+            let picked = zones.first { $0.zone == pressed }
             ZStack {
                 Circle().stroke(ink.opacity(0.14), lineWidth: line).padding(line / 2)
                 ForEach(zones) { part in
                     Circle()
                         .trim(from: part.from, to: part.to)
-                        .stroke(ink.opacity(part.strength), style: StrokeStyle(lineWidth: line, lineCap: .butt))
+                        .stroke(ink.opacity(picked == nil ? part.strength : part == picked ? 1 : 0.16), style: StrokeStyle(lineWidth: part == picked ? line * 1.45 : line, lineCap: .butt))
                         .rotationEffect(.degrees(-90))
                         .padding(line / 2)
                 }
-                if shape.count > 1 {
+                if let picked {
+                    says(picked, side: side)
+                } else if shape.count > 1 {
                     route(side: side, ink: ink, behind: behind)
                 } else {
                     Image(systemName: symbol).font(.system(size: side * 0.3, weight: .semibold)).foregroundStyle(ink)
                 }
             }
             .frame(width: side, height: side)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { at in
+                let part = OutingZones.part(atX: at.x / side - 0.5, y: at.y / side - 0.5, of: zones)
+                guard part != nil || pressed != nil else { return }
+                SRHaptic.tap()
+                // The same one again, or anywhere off the ring, puts the route back.
+                withAnimation(.snappy(duration: 0.25)) { pressed = part?.zone == pressed ? nil : part?.zone }
+            }
         }
         .accessibilityHidden(true)
+    }
+
+    private func says(_ part: OutingZones.Part, side: CGFloat) -> some View {
+        VStack(spacing: 1) {
+            Text(part.name).font(SRType.rounded(side * 0.12, .heavy, .title3)).foregroundStyle(SR.ink)
+            Text(ReadWords.duration(part.seconds)).font(SRType.rounded(side * 0.105, .heavy, .headline).monospacedDigit()).foregroundStyle(SR.ink)
+            Text(OutingZones.share(part, of: zones)).font(SR.Text.secondary(12)).foregroundStyle(SR.inkSecondary)
+            Text(OutingZones.band(part.zone)).font(SR.Text.secondary(11)).foregroundStyle(SR.inkSecondary).lineLimit(2).padding(.top, 2)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .multilineTextAlignment(.center)
+        .frame(width: side * 0.64, height: side * 0.64)
+        .transition(.opacity)
     }
 
     private func route(side: CGFloat, ink: Color, behind: Color) -> some View {

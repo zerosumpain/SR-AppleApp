@@ -23,13 +23,14 @@ struct WorkoutSample: Codable, Equatable {
 
 /// What the line is drawn from. The crown goes from one to the next.
 enum WorkoutLens: String, Codable, CaseIterable, Identifiable {
-    case heart, pace, form, power, climb
+    case heart, zones, pace, chase, form, power, climb
     var id: String { rawValue }
 
     /// Only what this one can have. A ride has power when something on it measures it.
-    static func all(for sport: WristSport, indoors: Bool, hasPower: Bool) -> [WorkoutLens] {
-        var out: [WorkoutLens] = [.heart]
+    static func all(for sport: WristSport, indoors: Bool, hasPower: Bool, hasSegments: Bool = false) -> [WorkoutLens] {
+        var out: [WorkoutLens] = [.heart, .zones]
         if sport.travels { out.append(.pace) }
+        if hasSegments { out.append(.chase) }
         if sport.isRun { out.append(.form) }
         if hasPower { out.append(.power) }
         if sport.travels, !indoors { out.append(.climb) }
@@ -40,8 +41,8 @@ enum WorkoutLens: String, Codable, CaseIterable, Identifiable {
     /// and not a mountain range.
     fileprivate var least: Double {
         switch self {
-        case .heart: return 24
-        case .pace: return 90
+        case .heart, .zones: return 24
+        case .pace, .chase: return 90
         case .form: return 24
         case .power: return 120
         case .climb: return 16
@@ -50,9 +51,9 @@ enum WorkoutLens: String, Codable, CaseIterable, Identifiable {
 
     fileprivate func value(_ s: WorkoutSample) -> Double? {
         switch self {
-        case .heart: return s.bpm
+        case .heart, .zones: return s.bpm
         // Upside down, so that harder is always the same way.
-        case .pace: return s.pace.map { -min($0, 1200) }
+        case .pace, .chase: return s.pace.map { -min($0, 1200) }
         case .form: return s.cadence
         case .power: return s.power
         case .climb: return s.height
@@ -61,7 +62,7 @@ enum WorkoutLens: String, Codable, CaseIterable, Identifiable {
 
     fileprivate func band(of step: WristStep?) -> (lo: Double, hi: Double)? {
         switch self {
-        case .heart: return step?.bpm.map { ($0[0], $0[1]) }
+        case .heart, .zones: return step?.bpm.map { ($0[0], $0[1]) }
         case .pace where step?.bpm == nil: return step?.pace.map { (-$0[1], -$0[0]) }
         default: return nil
         }

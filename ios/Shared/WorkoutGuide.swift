@@ -15,7 +15,7 @@ import Foundation
 //  - Nothing is said in a step's last seconds, over the count to the next one.
 struct WorkoutGuide: Codable, Equatable {
     struct Cue: Codable, Equatable {
-        enum Kind: String, Codable { case start, step, soon, slower, faster, good, time, split, done, high }
+        enum Kind: String, Codable { case start, step, soon, slower, faster, good, time, split, done, high, chase, best, way, astray }
         let kind: Kind
         /// Nil is a tap on the wrist and nothing said.
         let say: String?
@@ -39,7 +39,7 @@ struct WorkoutGuide: Codable, Equatable {
         var split: SplitBook.Split?
     }
 
-    let steps: [WristStep]
+    private(set) var steps: [WristStep]
     let sport: WristSport
     let title: String
     let heartMax: Double?
@@ -101,6 +101,35 @@ struct WorkoutGuide: Codable, Equatable {
         if let band = step.bpm { return bpm.map { $0 > band[1] ? 1 : $0 < band[0] ? -1 : 0 } }
         if let band = step.pace { return pace.map { $0 < band[0] ? 1 : $0 > band[1] ? -1 : 0 } }
         return nil
+    }
+
+    // MARK: Coached on the way
+
+    /// How hard, for an outing nobody planned, decided in the middle of it.
+    enum Effort: String, Codable, CaseIterable, Identifiable {
+        case easy, steady, hard
+        var id: String { rawValue }
+        var name: String { ["easy": "Easy", "steady": "Steady", "hard": "Hard"][rawValue]! }
+        /// Shares of the most the heart does, cut where the zones are.
+        var band: (Double, Double) { self == .easy ? (0.6, 0.7) : self == .steady ? (0.7, 0.8) : (0.8, 0.9) }
+    }
+
+    /// A plan is already coached, and isn't to be written over.
+    var canCoach: Bool { heartMax != nil && (steps.isEmpty || (steps.count == 1 && isOpen)) }
+
+    /// Hold it to this from here, or to nothing.
+    mutating func coach(_ effort: Effort?, at: Double) -> [Cue] {
+        guard canCoach, let heartMax else { return [] }
+        (index, stepBegan, finished) = (0, at, false)
+        (offSince, okSince, toldAt, told, offWay, backs) = (nil, nil, nil, 0, 0, 0)
+        guard let effort else {
+            steps = []
+            return [Cue(kind: .good, say: "I’ll leave you to it.", word: "On your own", line: "No coaching")]
+        }
+        let band = [(effort.band.0 * heartMax).rounded(), (effort.band.1 * heartMax).rounded()]
+        let step = WristStep(kind: effort == .hard ? .work : .steady, seconds: .greatestFiniteMagnitude, bpm: band)
+        steps = [step]
+        return [Cue(kind: .start, say: "\(effort.name). \(target(step) ?? "")", word: effort.name, line: step.target ?? "")]
     }
 
     // MARK: A second going by

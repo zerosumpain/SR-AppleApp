@@ -97,10 +97,11 @@ final class WorkoutStoryTests: XCTestCase {
     }
 
     func testOnlyWhatCanBeMeasuredIsOffered() {
-        XCTAssertEqual(WorkoutLens.all(for: .run, indoors: false, hasPower: true), [.heart, .pace, .form, .power, .climb])
-        XCTAssertEqual(WorkoutLens.all(for: .run, indoors: true, hasPower: false), [.heart, .pace, .form])
-        XCTAssertEqual(WorkoutLens.all(for: .ride, indoors: false, hasPower: false), [.heart, .pace, .climb])
-        XCTAssertEqual(WorkoutLens.all(for: .strength, indoors: true, hasPower: false), [.heart])
+        XCTAssertEqual(WorkoutLens.all(for: .run, indoors: false, hasPower: true), [.heart, .zones, .pace, .form, .power, .climb])
+        XCTAssertEqual(WorkoutLens.all(for: .run, indoors: true, hasPower: false), [.heart, .zones, .pace, .form])
+        XCTAssertEqual(WorkoutLens.all(for: .ride, indoors: false, hasPower: false), [.heart, .zones, .pace, .climb])
+        XCTAssertEqual(WorkoutLens.all(for: .strength, indoors: true, hasPower: false), [.heart, .zones])
+        XCTAssertEqual(WorkoutLens.all(for: .walk, indoors: false, hasPower: false, hasSegments: true), [.heart, .zones, .pace, .chase, .climb])
     }
 
     func testAnHoursWorthIsSmallEnoughToKeep() throws {
