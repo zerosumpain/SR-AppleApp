@@ -280,10 +280,10 @@ private struct StretchView: View {
             if !said.also.isEmpty { more(said.also, size: wide * 0.085, squeezed: true) }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline) {
-                Text(said.foot?.0 ?? stretch.next).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
+                Text(said.foot?.0 ?? stretch.next).font(.system(size: said.foot == nil ? 16 : min(16, wide * 0.105), weight: .heavy, design: .rounded)).foregroundStyle(WatchInk.creamSoft)
                 Spacer(minLength: 4)
                 if let foot = said.foot {
-                    Text(foot.1).font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
+                    Text(foot.1).font(.system(size: min(18, wide * 0.122), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
                 } else if let left = stretch.left {
                     Text(WorkoutWords.clock(left.rounded(.up))).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(WatchInk.cream)
                 }
@@ -434,10 +434,10 @@ private struct ZoneWords: View {
             }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline) {
-                (Text(WorkoutWords.whole(n.bpm)).font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
+                (Text(WorkoutWords.whole(n.bpm)).font(.system(size: min(20, wide * 0.15), weight: .heavy, design: .rounded).monospacedDigit()).foregroundColor(WatchInk.cream)
                     + Text(" bpm").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(WatchInk.creamFaint))
                 Spacer(minLength: 4)
-                Text(paused ? "Paused" : WorkoutWords.clock(n.elapsed)).font(.system(size: 15, weight: .heavy, design: .rounded).monospacedDigit())
+                Text(paused ? "Paused" : WorkoutWords.clock(n.elapsed)).font(.system(size: min(15, wide * 0.12), weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(paused ? WatchInk.warn : WatchInk.creamSoft)
             }
             .lineLimit(1)
@@ -472,6 +472,8 @@ private struct HomePage: View {
                     context.fill(Path(ellipseIn: spot), with: .color(WatchInk.good))
                     context.draw(Text(Image(systemName: "house.fill")).font(.system(size: 12, weight: .bold)).foregroundColor(WatchInk.ground), at: end)
                 }
+                // Faint where the words are, so that they can be read.
+                .mask(LinearGradient(stops: [.init(color: .white.opacity(0.25), location: 0.3), .init(color: .white, location: 0.42), .init(color: .white, location: 0.8), .init(color: .white.opacity(0.25), location: 0.88)], startPoint: .top, endPoint: .bottom))
                 .accessibilityHidden(true)
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 24, weight: .heavy))
@@ -734,11 +736,11 @@ private struct WorkoutControls: View {
                                 recorder.toggleHome()
                                 back()
                             }
-                            .buttonStyle(WatchBlock(ink: WatchInk.good, ground: WatchInk.ground, filled: leading, tall: unit * 2.6, size: 16))
+                            .buttonStyle(WatchBlock(ink: WatchInk.good, ground: WatchInk.ground, filled: leading, tall: unit * 2.6, size: min(16, unit * 1.4)))
                         }
                         if canCoach {
                             Button("Coach") { coaching = true }
-                                .buttonStyle(WatchBlock(ink: WatchInk.accent, ground: WatchInk.ground, filled: coached, tall: unit * 2.6, size: 16))
+                                .buttonStyle(WatchBlock(ink: WatchInk.accent, ground: WatchInk.ground, filled: coached, tall: unit * 2.6, size: min(16, unit * 1.4)))
                         }
                     }
                 }
