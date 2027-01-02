@@ -371,7 +371,7 @@ private struct StretchView: View {
             return Reading(value: "", unit: "", state: tint)
         case .heart, .zones:
             return say(beats.value, beats.unit, sport.travels ? [pace, far] : [(WorkoutWords.whole(n.kcal), "kcal"), (WorkoutWords.whole(n.bpmMean), "avg")])
-        case .pace: return say(pace.value, pace.unit, state.by == .pace ? [beats, far] : [mean, far])
+        case .pace: return say(pace.value, pace.unit, state.by == .pace ? [beats, far] : [far, mean])
         case .form:
             return say(WorkoutWords.whole(n.cadence), "steps/min", [(WorkoutWords.whole(n.contact), "ms"), (WorkoutWords.one(n.bounce), "cm"), (n.stride.map { String(format: "%.2f", $0) } ?? "—", "m")])
         case .power:

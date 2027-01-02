@@ -15,7 +15,7 @@ struct ZoneBars: View {
                 ForEach(0..<5, id: \.self) { i in
                     let here = i == now, tint = WorkoutInk.zones[i]
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(tint.opacity(here || now == nil ? 1 : 0.5))
+                        .fill(tint.opacity(here || now == nil ? 1 : 0.75))
                         // A zone never been in is a sliver, so that there are always five.
                         .frame(height: seconds[i] < 1 && !here ? 4 : max(10, geo.size.height * seconds[i] / most))
                         .overlay { if here { RoundedRectangle(cornerRadius: 5).strokeBorder(WatchInk.cream, lineWidth: 2.5) } }
@@ -45,7 +45,7 @@ struct HeartScale: View {
             let wide = geo.size.width, now = bpm.flatMap { ZoneClock.zone($0, max: max) }
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 2) {
-                    ForEach(0..<5, id: \.self) { i in RoundedRectangle(cornerRadius: 3).fill(WorkoutInk.zones[i].opacity(i == now ? 1 : 0.45)) }
+                    ForEach(0..<5, id: \.self) { i in RoundedRectangle(cornerRadius: 3).fill(WorkoutInk.zones[i].opacity(i == now ? 1 : 0.6)) }
                 }
                 .frame(height: 12)
                 .offset(y: 8)
