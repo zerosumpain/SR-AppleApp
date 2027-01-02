@@ -1393,7 +1393,12 @@ final class ShowcaseTests: XCTestCase {
             let app = launch(["-SRDemoCoach", whose])
             app.open(URL(string: "sr://family/steps")!)
             settle(app, on: byId(app, "family-steps-screen"), seconds: 2)
-            if whose == "full", scroll(app, to: byId(app, "steps-percent"), swipes: 8) { attach(app, "Showcase — Steps, against last year") }
+            if whose == "full" {
+                for index in 1...3 {
+                    attach(app, "Showcase — Steps, page \(index)")
+                    pageDown(app)
+                }
+            }
             let door = byId(app, "steps-coach")
             guard scroll(app, to: door, swipes: 14) else { soft(false, "no way in to the coach"); continue }
             attach(app, "Showcase — Steps, the coach offered, \(whose)")

@@ -227,6 +227,7 @@ private struct CoachTrackPart: View {
     /// Its line is the bill's own, over it.
     let told: Bool
     @EnvironmentObject private var router: Router
+    @Environment(\.coachForFamily) private var family
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -238,12 +239,14 @@ private struct CoachTrackPart: View {
                 HStack {
                     Text(track.goal).font(SR.Text.display(22))
                     Spacer(minLength: 8)
-                    Image(systemName: "arrow.right").accessibilityHidden(true)
+                    if !family { Image(systemName: "arrow.right").accessibilityHidden(true) }
                 }
                 .frame(minHeight: SR.tapTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .allowsHitTesting(!family)
+            .accessibilityRemoveTraits(family ? .isButton : [])
             .accessibilityIdentifier("coach-goal")
             BillFacts(facts: facts)
             if let share = track.share { BillBar(share: share) }
